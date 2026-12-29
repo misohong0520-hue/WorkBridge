@@ -360,7 +360,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 1. 지원·직접 의뢰·계약 등에서 [`notify`](./backend/src/modules/notifications/notification.service.ts)를 호출한다. 같은 회원에게 두 업무가 동시에 알리면 [DB 함수](./backend/prisma/migrations/202612290002_notification_order/migration.sql)가 먼저 저장 중인 업무가 끝난 다음 새 알림 시각을 정한다. 저장이 확정되면 [소켓](./backend/src/realtime/notification.socket.ts)으로 수신자의 탭에 알림 ID만 보낸다.
 2. [헤더와 알림함](./frontend/src/features/notifications/useNotifications.ts)은 같은 회원의 목록과 미확인 수를 공유한다. 서버는 두 값을 같은 시점에 맞춰 돌려준다. 첫 응답을 기다리는 중 새 알림이 오면 [실시간 조회 함수](./frontend/src/lib/realtime-query.ts)가 이전 요청을 취소하고 다시 읽는다. 개별·일괄 읽음 뒤에도 목록을 확인한다. 로그인 만료나 이용 제한으로 조회가 거절되면 해당 목록을 비우고 회원 상태를 다시 확인한다.
 3. [알림함](./frontend/src/features/notifications/NotificationInbox.tsx)에서 한 건을 누르면 처음 읽은 시각을 기록하고 [허용된 화면](./frontend/src/features/notifications/notification.utils.ts)으로 이동한다. 직접 의뢰 도착·거절·취소는 의뢰 목록, 수락은 해당 계약으로 이어진다. 후기 알림은 이미 읽었어도 [읽음 응답](./frontend/src/features/notifications/notification.api.ts)의 최신 주소를 따른다. 후기를 받은 역할의 프로필이 닫혀 있다면 본인 계약 상세에서 후기를 본다.
-4. **모두 읽음**은 맨 위 알림의 ID를 [서버](./backend/src/modules/notifications/notification.controller.ts)에 보낸다. 이전 페이지까지 읽음 처리하되 그 뒤에 도착한 알림은 남긴다. 같은 회원의 다른 탭도 알림 수를 다시 확인한다.
+4. **모두 읽음**은 맨 위 알림의 ID를 [서버](./backend/src/modules/notifications/notification.controller.ts)에 보낸다. 이전 페이지까지 읽음 처리하되 그 뒤에 도착한 알림은 남긴다. 같은 회원의 다른 탭도 알림 수를 다시 확인한다. [재접속 검사](./frontend/e2e/direct-invitations.spec.ts)에서는 연결이 끊긴 사이 받은 의뢰를 한 번만 복구하고, 읽은 뒤에는 새 알림만 세는지 본다.
 
 ### 계약 전 문의와 메시지함
 
@@ -585,14 +585,14 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 
 ## 검증하기
 
-먼저 확인하려는 동작에 맞춰 명령을 고른다. [루트 실행 설정](./package.json)의 테스트 명령 중 거래·마켓 검사는 [전용 실행기](./backend/scripts/test-trade.mjs)가 임시 PostgreSQL을 준비한 뒤 실행한다.
+먼저 확인하려는 동작에 맞춰 명령을 고른다. [루트 실행 설정](./package.json)의 테스트 명령 중 거래·마켓 검사는 [전용 실행기](./backend/scripts/test-trade.mjs)가 임시 PostgreSQL을 준비한 뒤 실행한다. 앱 계정으로 테이블·외래 키·RLS 적용 수와 정책 수를 출력하고 인증 테이블 4개를 제외한 업무 테이블에 RLS가 적용되지 않으면 중단한다.
 
 | 확인하려는 내용 | 루트에서 쓰는 명령 | 검사 범위 |
 | --- | --- | --- |
 | 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. [요청 처리](./backend/tests/app.test.ts)와 [서버 시작·종료](./backend/tests/server.test.ts)는 실제 계정이나 DB 없이 검사한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:e2e`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
 | 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [신고·회원 이력 접근과 동시 처리](./backend/tests/moderation-integration.test.ts), [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
-| 일반 브라우저 동작 | `npm run test:e2e` | Playwright로 [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/direct-invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/admin-metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/helpers/admin.ts)을 확인한다. 마켓 전용 화면 검사는 `test:market`에서 따로 실행한다. |
+| 일반 브라우저 동작 | `npm run test:e2e` | Playwright로 [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/direct-invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 연결이 끊긴 동안 받은 의뢰 복구, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/admin-metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/helpers/admin.ts)을 확인한다. 마켓 전용 화면 검사는 `test:market`에서 따로 실행한다. |
 | 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market/member-trades.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/market/practice-trades.spec.ts), 카드 실패 후 재시도 안내를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
@@ -1403,7 +1403,7 @@ npm run test:e2e
 | --- | --- |
 | [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 두 회원의 공고 등록과 견적 재시도, 예산 반영, 지원과 선정을 검사한다. 정상 정산과 환불을 별도 거래로 진행하고, 모바일 프로필 공개 설정과 재로그인도 확인한다. |
 | [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 한 계정의 두 역할, 모바일 의뢰문 유지, 조건 변경, 실시간 수락과 계약 연결을 검사한다. 협의 중에는 계약서 버튼이 없는지 확인한다. |
-| [`direct-invitations.spec.ts`](./frontend/e2e/direct-invitations.spec.ts) | 첫 알림 조회가 끝나기 전에 받은 의뢰를 열고 공고 주소와 다른 탭의 읽음 상태를 대조한다. 로그인 만료 시 개별·일괄 읽음 거절, 추가 조회와 거절·취소·만료도 검사한다. |
+| [`direct-invitations.spec.ts`](./frontend/e2e/direct-invitations.spec.ts) | 첫 알림 조회가 끝나기 전에 받은 의뢰를 열고 공고 주소와 다른 탭의 읽음 상태를 대조한다. 오프라인 중 받은 의뢰 복구와 이후 실시간 알림의 중복 여부를 확인한다. 로그인 만료 시 개별·일괄 읽음 거절, 추가 조회와 거절·취소·만료도 검사한다. |
 | [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 공고와 지원자 목록에서 같은 문의를 다시 열고, 지원자 프로필의 별도 문의와 선정 후 계약 대화를 구분한다. 모바일 메시지함에서 대화별 읽음 처리를 확인한다. |
 | [`admin-metrics.spec.ts`](./frontend/e2e/admin-metrics.spec.ts) | 임시 관리자 권한을 부여하고 회수하면서 통계 조회와 차단을 확인한다. 월 변경, 날짜 오류, 윤년 비교, 조회 조건 복원과 모바일 표시를 검사한다. |
 | [`google.spec.ts`](./frontend/e2e/google.spec.ts) | Google 인증 응답을 모의로 처리해 인증을 중단한 회원이 가입 또는 로그인 화면에서 계속 진행할 수 있는지 확인한다. |
@@ -1517,7 +1517,7 @@ npm run test:e2e
 | --- | --- |
 | [`setup.mjs`](./backend/scripts/setup.mjs) | 최초 설치에서 없는 환경 파일을 만들고 로컬 DB를 준비한다. Prisma Client 생성과 미적용 마이그레이션만 실행하며 예시 계정이나 공고는 넣지 않는다. |
 | [`postgres.mjs`](./backend/scripts/postgres.mjs) | 주소 오류에 접속 정보를 표시하지 않고 앱·소유자 계정을 검사한다. 프로젝트 밖의 개발용 PostgreSQL을 시작하고 종료할 때도 대상 서버를 확인한다. |
-| [`test-trade.mjs`](./backend/scripts/test-trade.mjs) | 문의·거래·마켓 등 선택한 검사마다 임시 PostgreSQL에 마이그레이션을 적용하고 회원·공고·계약 등이 비어 있는지 확인한다. 마켓 화면 검사에만 예시 자료를 준비하고 Playwright에 실행 모드를 전달한다. 종료 시 DB가 멈췄는지와 경로를 확인한 뒤 해당 임시 폴더만 정리한다. |
+| [`test-trade.mjs`](./backend/scripts/test-trade.mjs) | 문의·거래·마켓 등 선택한 검사마다 임시 PostgreSQL에 마이그레이션을 적용하고 회원·공고·계약 등이 비어 있는지 확인한다. 업무 테이블의 행별 접근 제한을 앱 계정으로 확인하고 외래 키와 정책 수를 집계한다. 마켓 화면 검사에만 예시 자료를 준비하고 Playwright에 실행 모드를 전달한다. 종료 시 DB가 멈췄는지와 경로를 확인한 뒤 해당 임시 폴더만 정리한다. |
 | [`export-openapi.ts`](./backend/scripts/export-openapi.ts) | 서버에 등록한 API 명세를 JSON으로 내보낸다. 웹의 타입 생성 단계에서 이 JSON을 읽는다. |
 
 [이 장의 목차](#테스트와-운영-도구) · [읽는 순서](#코드를-읽는-순서) · [파일 색인 처음으로](#파일별-역할-색인)

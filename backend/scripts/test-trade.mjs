@@ -1,6 +1,6 @@
 /*
  * backend/scripts는 개발 환경 준비와 반복 작업을 명령줄에서 실행할 수 있게 한다.
- * 임시 PostgreSQL을 만들고 지정된 거래 또는 화면 테스트를 실행한 뒤 이번 실행의 파일만 정리한다.
+ * 임시 PostgreSQL에서 앱 계정의 행별 접근 제한을 확인하고 거래 또는 화면 테스트를 실행한 뒤 정리한다.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -155,6 +155,35 @@ async function checkEmptyMarket() {
   }
 }
 
+/** 마이그레이션 결과를 앱 계정으로 집계한다. 업무 테이블에서 행별 접근 제한이 작동하지 않으면 검사를 중단한다. */
+async function checkRowSecurity() {
+  const client = new pg.Client({ connectionString: env.DATABASE_URL });
+  await client.connect();
+  try {
+    // 소유자는 정책을 우회할 수 있어 실제 요청에 쓰는 계정에서 적용 여부를 확인한다.
+    const { rows } = await client.query(`
+      SELECT relname, row_security_active(oid) AS active,
+        (SELECT count(*)::int FROM pg_policy WHERE polrelid = t.oid) AS policies,
+        (SELECT count(*)::int FROM pg_constraint WHERE conrelid = t.oid AND contype = 'f') AS refs
+      FROM pg_class t WHERE relnamespace = 'public'::regnamespace
+        AND relkind IN ('r', 'p') AND relname <> '_prisma_migrations'
+      ORDER BY relname`);
+    // Better Auth가 직접 관리하는 네 테이블만 업무 정책 적용 대상에서 제외한다.
+    const auth = new Set(['users', 'sessions', 'accounts', 'verifications']);
+    const missing = rows.filter((table) => !auth.has(table.relname) && !table.active);
+    if (missing.length)
+      throw Error('앱 계정에 RLS가 적용되지 않습니다. ' + missing.map((t) => t.relname).join(', '));
+    const active = rows.filter((table) => table.active).length;
+    const policies = rows.reduce((sum, table) => sum + table.policies, 0);
+    const refs = rows.reduce((sum, table) => sum + table.refs, 0);
+    console.log(
+      `앱 계정 확인 · 테이블 ${rows.length}개 · 외래 키 ${refs}개 · RLS ${active}개 · 정책 ${policies}개`,
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 /** 스키마 준비 후 실행 옵션에 맞게 거래 API, 마켓, 브라우저 또는 외부 연동 검사를 선택한다. */
 async function runTests() {
   const backend = join(root, 'backend');
@@ -162,6 +191,7 @@ async function runTests() {
   if (!existsSync(join(backend, 'src/generated/prisma/client.ts'))) cli(prisma, ['generate'], backend);
   cli(prisma, ['migrate', 'deploy'], backend);
   await checkEmptyMarket();
+  await checkRowSecurity();
   if (codexLive) {
     cli('vitest/vitest.mjs', ['run', 'backend/tests/codex-live.test.ts'], root, { NODE_ENV: 'test' });
     return;

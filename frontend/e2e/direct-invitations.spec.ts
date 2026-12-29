@@ -1,9 +1,9 @@
 /*
  * frontend/e2e는 실제 브라우저에서 회원별 화면과 서버 응답을 함께 검증한다.
- * 이 파일은 공통 도구로 준비한 두 회원 사이에 직접 의뢰를 보내고 알림과 읽음, 의뢰 목록과 처리 결과를 확인한다.
+ * 이 파일은 두 회원 사이의 직접 의뢰와 알림, 연결 복구와 읽음, 의뢰 목록과 처리 결과를 확인한다.
  */
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test, type WebSocketRoute } from '@playwright/test';
 import { z } from 'zod';
 
 import { postTrade, publishTradeProject, registerTradeMembers, tradeWeb } from './helpers/trade-setup';
@@ -134,6 +134,70 @@ test('첫 조회 중 받은 직접 의뢰 알림을 열면 의뢰 목록으로 �
     ]);
   } finally {
     await workerSession.close();
+  }
+});
+
+/** 실제 서버로 통신을 그대로 전달하고, 폴링에서 웹소켓으로 전환을 마친 연결의 양 끝을 기록한다. */
+async function watchInboxConnections(page: Page) {
+  const connections: WebSocketRoute[][] = [];
+  // Socket.IO가 사용하는 Engine.IO의 전환 완료 패킷이다. 개발 서버의 화면 갱신용 연결은 제외한다.
+  const upgradePacket = '5';
+  await page.routeWebSocket(
+    (url) => url.pathname === '/socket.io/',
+    (browserSide) => {
+      const serverSide = browserSide.connectToServer();
+      browserSide.onMessage((message) => {
+        serverSide.send(message);
+        if (message === upgradePacket) connections.push([browserSide, serverSide]);
+      });
+    },
+  );
+  return connections;
+}
+
+// 수신자만 오프라인으로 전환한다. 새로고침 없이 누락된 의뢰를 한 번만 복구하고 이후 실시간 알림도 받아야 한다.
+test('재접속하면 끊긴 동안 받은 의뢰 한 건을 복구하고 읽은 뒤 새 알림만 센다', async ({
+  page: client,
+  browser,
+  baseURL,
+}) => {
+  expect(baseURL).toBe(tradeWeb);
+  const worker = await browser.newPage({ baseURL });
+  try {
+    const workerId = await registerTradeMembers(client, worker, members);
+    const connections = await watchInboxConnections(worker);
+    await worker.goto('/notifications');
+    await expect(worker.getByText('아직 알림이 없어요')).toBeVisible();
+    await expect.poll(() => connections.length).toBe(1);
+    const first = worker.getByRole('button', { name: /강의실 예약 1호/ });
+    // 오프라인 전환만으로는 기존 로컬 웹소켓이 살아 있을 수 있어 양쪽 연결도 함께 닫는다.
+    await worker.context().setOffline(true);
+    await Promise.all(connections[0].map((side) => side.close()));
+    await sendInvitation(client, workerId, 1);
+    await expect(first).toHaveCount(0);
+    await expect(worker.getByText('읽지 않은 알림 0개')).toBeVisible();
+
+    // 놓친 알림은 서버에 저장된 목록에서 복구한다. 화면의 새 연결과 실제 목록 응답을 모두 기다린다.
+    await Promise.all([
+      worker.waitForResponse(
+        (reply) => new URL(reply.url()).pathname === '/api/v1/notifications' && reply.ok(),
+      ),
+      worker.context().setOffline(false),
+    ]);
+    await expect.poll(() => connections.length).toBe(2);
+    await expect(first).toHaveCount(1);
+    await expect(worker.getByText('읽지 않은 알림 1개')).toBeVisible();
+    await worker.getByRole('button', { name: '모두 읽음' }).click();
+    await expect(worker.getByText('읽지 않은 알림 0개')).toBeVisible();
+
+    // 두 번째 의뢰는 복구한 소켓으로 받아야 한다. 목록 재조회만으로는 새 알림 안내가 뜨지 않는다.
+    await sendInvitation(client, workerId, 2);
+    await expect(worker.getByText('새 알림이 도착했습니다.')).toBeVisible();
+    await expect(worker.getByRole('button', { name: /읽지 않음.*강의실 예약 2호/ })).toHaveCount(1);
+    await expect(first).toHaveCount(1);
+    await expect(worker.getByRole('link', { name: '알림, 읽지 않음 1개' })).toBeVisible();
+  } finally {
+    await worker.close();
   }
 });
 
