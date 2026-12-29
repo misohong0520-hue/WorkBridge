@@ -23,7 +23,7 @@
 
 **이 버전의 API를 시작하기 전**에 [알림 저장 순서 변경](./backend/prisma/migrations/202612290002_notification_order/migration.sql)을 적용한다. 이 변경은 기존 알림을 그대로 두고 `wb_notification_time` 함수를 추가한다. 함수가 없으면 알림을 함께 저장하는 지원·직접 의뢰·계약 요청도 실패한다.
 
-처음 설치하는 PC에서는 Node.js 22.23 이상을 준비한 뒤 다음 순서로 실행한다.
+처음 설치할 때는 [자동 검사](./.github/workflows/verify.yml)와 같은 Node.js 22.23.4를 권장한다. [루트 설정](./package.json)은 22.23.0 이상인 22.x, 24.x, 26 이상을 허용한다. 23과 25는 현재 테스트 도구의 지원 범위에서 빠진다.
 
 ```powershell
 npm ci
@@ -118,24 +118,24 @@ project3/
 
 | 파일 | 역할과 읽는 방법 |
 | --- | --- |
-| [`package.json`](./package.json) | `workspaces`는 npm이 함께 관리할 두 앱을, `scripts`는 명령 이름과 실제 실행할 작업을 담는다. `engines`에서 필요한 Node.js 버전을, `devDependencies`에서 공통 개발 도구를 찾는다. 앱별 라이브러리는 [웹](./frontend/package.json)과 [서버](./backend/package.json)에도 따로 적혀 있다. |
-| [`package-lock.json`](./package-lock.json) | npm이 두 앱의 패키지와 그 패키지가 다시 사용하는 라이브러리의 정확한 버전을 기록한다. 서버의 실시간 통신 테스트와 웹에서 함께 쓰는 `socket.io-client`도 여기서 버전을 확인한다. 다른 PC에서 `npm ci`를 실행하면 이 구성을 기준으로 설치한다. 버전 범위는 `package.json`에서 확인하고, 잠금 파일은 npm이 갱신하도록 둔다. |
+| [`package.json`](./package.json) | `workspaces`는 npm이 함께 관리할 두 앱을, `scripts`는 명령 이름과 실제 실행할 작업을 담는다. `engines`에서 Node.js 버전 범위를, `devDependencies`에서 공통 도구와 루트 ESLint 설정이 불러오는 `eslint-config-next`를 찾는다. 앱별 라이브러리는 [웹](./frontend/package.json)과 [서버](./backend/package.json)에도 따로 적혀 있다. |
+| [`package-lock.json`](./package-lock.json) | npm이 두 앱의 패키지와 그 패키지가 다시 사용하는 라이브러리의 정확한 버전을 기록한다. 서버와 웹의 브라우저 검사가 함께 쓰는 `pg`처럼 여러 곳에서 선언한 패키지의 실제 설치 버전도 여기서 확인한다. 다른 PC에서 `npm ci`를 실행하면 이 구성을 기준으로 설치한다. 버전 범위는 `package.json`에서 확인하고, 잠금 파일은 npm이 갱신하도록 둔다. |
 
 **Git과 코드 작성 규칙을 정하는 파일 4개**
 
 | 파일 | 역할과 실제 적용 예시 |
 | --- | --- |
-| [`.gitignore`](./.gitignore) | Git이 새 파일을 추적할 때 제외할 경로를 정한다. `.env`, `.local/`, 설치·빌드 결과는 제외하고, 설정 항목을 공유하기 위한 `.env.example`은 허용한다. 이미 추적 중인 파일의 이력을 지우는 기능은 없다. |
-| [`eslint.config.mjs`](./eslint.config.mjs) | `npm run lint`가 검사할 코드 규칙을 정한다. 사용하지 않는 변수, 잘못된 가져오기 순서, 겹쳐 쓴 삼항 연산자 등을 찾는다. Next.js 전용 규칙은 웹 소스에 적용한다. |
+| [`.gitignore`](./.gitignore) | Git이 새 파일을 추적할 때 제외할 경로를 정한다. `.env`와 `.env.local`, 이름이 붙은 `*.env` 파일, `.local/`과 빌드 결과를 제외한다. 두 앱의 `.env.example`은 공유한다. 이미 추적 중인 파일의 이력을 지우는 기능은 없다. |
+| [`eslint.config.mjs`](./eslint.config.mjs) | `npm run lint`가 검사할 코드 규칙을 정한다. 사용하지 않는 변수, 잘못된 가져오기 순서, 겹쳐 쓴 삼항 연산자 등을 찾는다. Next.js 규칙은 웹 소스에만 적용하고 검사 결과와 빌드 폴더는 건너뛴다. Express 요청 타입을 확장하는 선언은 인증 미들웨어에서만 허용한다. |
 | [`.prettierrc.json`](./.prettierrc.json) | Prettier가 따옴표, 줄 나눔, 마지막 쉼표 등을 정리하는 기준이다. 현재 작은따옴표를 선호하고 한 줄의 목표 너비는 105자다. Tailwind CSS 클래스 순서도 정리한다. |
-| [`.prettierignore`](./.prettierignore) | Prettier가 서식을 검사하거나 바꿀 때 건너뛸 파일을 정한다. 이 README를 포함한 Markdown 문서, 잠금 파일, 자동 생성 코드와 검사 결과 등이 해당한다. |
+| [`.prettierignore`](./.prettierignore) | Prettier가 서식을 검사하거나 바꿀 때 건너뛸 파일을 정한다. Markdown 문서, 잠금 파일, 자동 생성 코드, 정적 출력 폴더 `out/`과 검사 결과 등을 건너뛴다. |
 
 **자동 테스트를 설정하는 파일 2개**
 
 | 파일 | 어떤 검사를 담당하나? | 검사 코드가 있는 곳 |
 | --- | --- | --- |
-| [`vitest.config.ts`](./vitest.config.ts) | `npm test`가 찾을 테스트 파일과 실행 환경을 정한다. 입력값이나 수수료 계산처럼 정해진 조건에서 기대한 결과가 나오는지 코드로 확인한다. | [서버 검사](./backend/tests)의 `*.test.ts`·`*.test.mjs`와 [웹 소스](./frontend/src)의 `*.test.ts` |
-| [`playwright.config.ts`](./playwright.config.ts) | `npm run test:e2e`로 브라우저에서 입력·클릭·화면 이동을 확인한다. [검사 실행기](./backend/scripts/test-trade.mjs)가 임시 DB를 준비하고, Playwright가 검사용 웹(3101번)과 API(4101번)를 실행한다. 마켓 예시 자료를 준비한 경우에만 `market/`의 검사를 선택한다. | [일반·마켓 검사와 공통 절차](#브라우저에서-확인하는-동작) |
+| [`vitest.config.ts`](./vitest.config.ts) | `npm test`가 찾을 파일과 제한 시간을 정한다. Vite가 루트 환경 파일을 자동으로 읽지 않게 한다. 통합 검사에는 전용 실행기가 설정을 전달한다. | [서버 검사](./backend/tests)의 `*.test.ts`·`*.test.mjs`와 [웹 소스](./frontend/src)의 `*.test.ts`·`*.test.tsx` |
+| [`playwright.config.ts`](./playwright.config.ts) | `npm run test:e2e`로 브라우저에서 입력·클릭·화면 이동을 확인한다. [검사 실행기](./backend/scripts/test-trade.mjs)가 임시 DB를 준비하고, Playwright가 검사용 웹(3101번)과 API(4101번)를 실행한다. 웹 서버에는 DB 접속 정보와 세션 키를 넘기지 않는다. 마켓 계정의 임시 비밀번호는 검사 코드에서만 쓴다. | [일반·마켓 검사와 공통 절차](#브라우저에서-확인하는-동작) |
 
 **파일이 안 보이거나 검사에서 빠졌을 때** 각각의 설정은 서로 다른 도구에 적용된다. 예를 들어 [웹 API 타입](./frontend/src/generated/api.d.ts)은 VS Code 탐색기에서 숨겨지고 Prettier도 건너뛰지만, Git으로 관리할 수 있다. GitHub 검사에서는 이 파일을 다시 생성해 저장소에 올린 내용과 같은지 비교한다.
 
@@ -277,7 +277,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 1. [루트 `package.json`](./package.json)에서 `workspaces`를 찾는다. 여기에 등록된 `frontend`와 `backend`가 각각 하나의 앱이다. 처음 설치할 때는 `scripts`의 `setup`에서 [초기 설정](./backend/scripts/setup.mjs)으로, 평소 실행할 때는 `predev`와 `dev`로 이어진다.
 2. `npm run dev`를 요청하면 npm이 먼저 `predev`를 실행한다. 이어지는 `db:start`는 [`postgres.mjs`](./backend/scripts/postgres.mjs)를 통해 `backend/.env`의 로컬 마켓 주소와 두 계정을 확인하고 PostgreSQL을 준비한다. API를 직접 실행할 때도 [`env.ts`](./backend/src/config/env.ts)가 앱 연결에 마켓 소유자 계정을 쓰는 것을 막는다.
 3. 이어서 `dev`의 `concurrently`가 웹과 서버 명령을 동시에 실행한다. `-w frontend`는 웹의 `package.json`에서, `-w backend`는 서버의 `package.json`에서 같은 이름의 `dev` 명령을 찾으라는 뜻이다.
-4. **웹 쪽**은 [웹 실행 설정](./frontend/package.json) → [공통 레이아웃](./frontend/src/app/layout.tsx) → [첫 페이지](./frontend/src/app/page.tsx) 순으로 읽는다. Next.js가 3000번에서 보여 주는 첫 화면에 공고 목록이 어떻게 들어오는지 볼 수 있다.
+4. **웹 쪽**은 [웹 실행 설정](./frontend/package.json) → [API 주소와 빌드 모드 확인](./frontend/next.config.ts) → [공통 레이아웃](./frontend/src/app/layout.tsx) → [첫 페이지](./frontend/src/app/page.tsx) 순으로 읽는다. Next.js가 3000번에서 보여 주는 첫 화면에 공고 목록이 어떻게 들어오는지 볼 수 있다.
 5. **서버 쪽**은 [서버 실행 설정](./backend/package.json) → [`server.ts`](./backend/src/server.ts) 순으로 읽는다. [`app.ts`](./backend/src/app.ts)가 구성한 API와 [`socket.ts`](./backend/src/realtime/socket.ts)가 담당하는 실시간 통신이 4000번 포트를 함께 쓴다.
 6. `startServer`는 DB 점검이 끝나고 포트가 실제로 열린 뒤에만 [`startDeadlineJob`](./backend/src/modules/projects/project.close.ts)을 호출한다. 다른 서버가 해당 포트를 쓰고 있다면 새 서버는 공고를 바꾸지 않고 종료한다. `Ctrl+C` 등으로 서버를 종료하면 새 요청과 예약을 막고 처리 중인 요청과 공고 작업을 마친 뒤 DB 연결을 닫는다.
 
@@ -579,9 +579,9 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 | 확인하려는 내용 | 루트에서 쓰는 명령 | 검사 범위 |
 | --- | --- | --- |
 | 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. [요청 처리](./backend/tests/app.test.ts)와 [서버 시작·종료](./backend/tests/server.test.ts)는 실제 계정이나 DB 없이 검사한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
-| 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
+| 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:e2e`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
 | 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [신고·회원 이력 접근과 동시 처리](./backend/tests/moderation-integration.test.ts), [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
-| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/direct-invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/admin-metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/helpers/admin.ts)을 확인한다. 마켓 전용 화면 검사는 `test:market`에서 따로 실행한다. |
+| 일반 브라우저 동작 | `npm run test:e2e` | Playwright로 [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/direct-invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/admin-metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/helpers/admin.ts)을 확인한다. 마켓 전용 화면 검사는 `test:market`에서 따로 실행한다. |
 | 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market/member-trades.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/market/practice-trades.spec.ts), 카드 실패 후 재시도 안내를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
@@ -604,7 +604,7 @@ npm run test:e2e
 - 임시 DB는 프로젝트 밖에서 만든다. [접속 검사](./backend/tests/trade-database.ts)는 PostgreSQL이 `postmaster.pid`에 남긴 프로세스 번호와 시작 시각, `ready` 상태를 확인하고 저장 경로·주소·포트를 대조한다. 서버가 시작 또는 종료 중이거나 파일이 불완전하면 연결을 거부한다. [`cleanRun`](./backend/scripts/test-trade.mjs)은 이번 검사에 사용한 경로와 DB 종료를 확인한 뒤 정리한다. 확인할 수 없을 때는 임시 폴더를 남긴다.
 - Playwright는 설치된 Chromium 또는 Chrome을 사용한다. 둘 다 없으면 `npx playwright install chromium`으로 설치한다. 테스트 전용 서버가 `localhost:3101`과 `localhost:4101`에 뜨며, 별도 테스트 DB에 임의 계정과 거래 기록을 만든다. 외부 AI와 실제 PG 호출은 비활성화한다.
 - [GitHub Actions 설정](./.github/workflows/verify.yml)은 Linux에서 API 명세 비교, 정적 검사, 기본 테스트와 거래 API 검사를 실행한다. 빌드 후에는 일반 브라우저 검사와 마켓 검사를 순서대로 실행한다. AWS 자동 배포는 포함하지 않는다.
-- 빌드한 앱을 검사할 때는 빌드 전에 `WORKBRIDGE_E2E=1`, `NEXT_PUBLIC_API_URL=http://localhost:4101`, `API_INTERNAL_URL=http://127.0.0.1:4101`을 설정한다. `npm run build` 후 같은 셸에서 `E2E_USE_BUILD=1`로 `npm run test:e2e` 또는 `npm run test:market`을 실행한다. [Next.js 설정](./frontend/next.config.ts)에 따라 이때 쓰는 폴더는 `frontend/.next-e2e`다. 일반 빌드는 `frontend/.next`만 갱신한다.
+- 빌드한 앱을 검사하려면 `WORKBRIDGE_STANDALONE`을 끄고 빌드 전에 `WORKBRIDGE_E2E=1`, `NEXT_PUBLIC_API_URL=http://localhost:4101`, `API_INTERNAL_URL=http://127.0.0.1:4101`을 설정한다. `npm run build` 후 같은 셸에서 `E2E_USE_BUILD=1`로 `npm run test:e2e` 또는 `npm run test:market`을 실행한다. [Next.js 설정](./frontend/next.config.ts)에 따라 이때 쓰는 폴더는 `frontend/.next-e2e`다. 일반 빌드는 `frontend/.next`만 갱신한다. 검사 모드와 배포 모드를 함께 켜거나 검사 전용 API 주소가 다르면 빌드가 중단된다.
 
 ## 파일별 역할 색인
 
@@ -982,14 +982,21 @@ npm run test:e2e
 
 ### 웹 설정과 이미지
 
-[`frontend/`](./frontend) · 앱의 실행 조건과 스타일 설정을 찾는 곳이다. `public/`의 정적 파일은 주소에 `public`을 붙이지 않고 불러온다.
+[`frontend/`](./frontend)에서 앱의 실행 조건과 스타일 설정을 찾는다. `public/`의 정적 파일은 주소에 `public`을 붙이지 않고 불러온다.
+
+**웹에서 API를 찾는 방법**
+
+최초 설치 때 `npm run setup`은 `frontend/.env`가 없을 때만 아래 예제를 복사한다. 이 PC에서 쓸 주소는 `frontend/.env`에 두고 Git에는 예제만 올린다. [API 요청 코드](./frontend/src/lib/api.ts)가 경로를 붙이므로 주소에 끝 슬래시, `/api`, 계정 정보, 쿼리나 `#`을 넣지 않는다.
+
+- `NEXT_PUBLIC_API_URL`은 브라우저가 호출할 주소다. 빌드할 때 공개되므로 비밀값을 넣지 않는다. 운영에서 웹과 API를 같은 주소로 제공하면 빈 값으로 빌드한다. 변경한 뒤에는 다시 빌드한다.
+- `API_INTERNAL_URL`은 Next.js 서버가 호출할 주소다. 생략하면 로컬 API를 사용한다. [브라우저 검사](#검증하기)는 별도 포트를 쓴다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`package.json`](./frontend/package.json) | Next.js 개발·빌드 명령과 React, 폼, 상태 관리, 스타일에 사용하는 패키지를 선언한다. |
-| [`next.config.ts`](./frontend/next.config.ts) | Next.js 실행 방식에 따라 배포용 결과물과 브라우저 검사용 빌드 경로를 선택한다. |
-| [`tsconfig.json`](./frontend/tsconfig.json) | 웹 소스, 브라우저 검사와 루트 Playwright 설정을 타입 검사에 포함한다. React 문법과 `@/`로 시작하는 경로를 `src/`에서 찾는 규칙도 정한다. |
-| [`.env.example`](./frontend/.env.example) | 웹에서 사용할 API 주소 등 설정값의 예시다. `NEXT_PUBLIC_`으로 시작하는 값은 브라우저에 공개될 수 있다. |
+| [`package.json`](./frontend/package.json) | Next.js 개발·빌드·시작·타입 검사 명령과 웹 패키지를 선언한다. 브라우저 검사의 DB 확인에 필요한 `pg`와 `@types/pg`는 개발용으로 둔다. |
+| [`next.config.ts`](./frontend/next.config.ts) | API 주소를 검사하고 브라우저 검사 결과는 `.next-e2e`에 분리한다. 배포용 빌드에서만 `WORKBRIDGE_STANDALONE=1`을 켠다. |
+| [`tsconfig.json`](./frontend/tsconfig.json) | 웹 소스, 브라우저 검사와 루트 Playwright·Vitest 설정을 검사한다. 전역 타입은 Node.js, React와 React DOM으로 한정하고 `@/` 경로는 `src/`에서 찾는다. |
+| [`.env.example`](./frontend/.env.example) | 브라우저용 공개 주소와 Next.js 서버용 내부 주소를 구분한 최초 설치용 예제다. |
 | [`components.json`](./frontend/components.json) | shadcn/ui가 컴포넌트를 추가할 때 사용할 스타일과 파일 위치, 가져오기 경로를 정한다. |
 | [`postcss.config.mjs`](./frontend/postcss.config.mjs) | PostCSS에서 Tailwind CSS를 실행해 화면에 사용한 유틸리티 클래스의 스타일을 생성한다. |
 | [`public/bridge.png`](./frontend/public/bridge.png) | 프로젝트 탐색 상단의 다리 그림이다. 화면 크기에 따라 같은 파일을 한 번만 배치한다. |

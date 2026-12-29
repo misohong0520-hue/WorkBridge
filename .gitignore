@@ -9,14 +9,13 @@ dist/
 coverage/
 
 # 실제 로그인, DB와 외부 연결 정보는 로컬에 두고 공유 가능한 환경 변수 예제만 포함한다.
-.env
-.env.*
+*.env
+*.env.*
 !.env.example
 *.pem
 *.key
 client_secret*.json
 google-client.json
-production.env
 
 # 개인별 로그와 컴파일 캐시, Prisma 생성 코드, 로컬 실행 자료와 테스트 결과를 제외한다.
 *.log

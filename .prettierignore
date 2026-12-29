@@ -3,8 +3,8 @@
 node_modules
 .next
 .next-e2e
-**/.next-e2e
 dist
+out
 *.md
 **/src/generated
 **/next-env.d.ts

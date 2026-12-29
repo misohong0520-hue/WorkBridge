@@ -7,7 +7,7 @@
     "backend"
   ],
   "engines": {
-    "node": ">=22.23.0"
+    "node": "^22.23.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "predev": "npm run db:start",
@@ -27,18 +27,17 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:e2e": "node backend/scripts/test-trade.mjs --ui",
-    "test:trade": "npm run test:trade:api && npm run test:trade:ui",
-    "test:trade:api": "node backend/scripts/test-trade.mjs",
-    "test:trade:ui": "node backend/scripts/test-trade.mjs --ui"
+    "test:trade": "npm run test:trade:api && npm run test:e2e",
+    "test:trade:api": "node backend/scripts/test-trade.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
-    "@axe-core/playwright": "^4.14.1",
     "@types/node": "^22",
     "typescript": "5.9.3",
     "typescript-eslint": "^8",
     "concurrently": "^10",
     "eslint": "^9.39.1",
+    "eslint-config-next": "16.5.3",
     "eslint-plugin-simple-import-sort": "^12",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.7",
