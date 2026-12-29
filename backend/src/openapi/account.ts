@@ -1,6 +1,6 @@
 /*
  * openapi는 API 입력과 응답을 문서화한다. 화면에서 쓰는 API 타입도 이 규격에서 만든다.
- * 인증 엔드포인트와 본인 전용 정보, 다른 회원에게 공개되는 프로필의 응답 범위를 구분한다.
+ * 인증과 본인 전용 정보, 역할별 프로필의 공개 범위, 사진·작업물 등록 조건을 구분한다.
  */
 
 import { z } from 'zod';
@@ -18,6 +18,18 @@ import { endpoint, errorBody, person, timestamp } from './registry.js';
 const storageUnavailable = {
   description: '저장소 접근 실패 또는 일시적 장애 (STORAGE_UNAVAILABLE)',
   content: { 'application/json': { schema: errorBody } },
+};
+// 첫 활동을 등록한 회원이면 어느 쪽으로 시작했든 본인 사진이나 작업물을 올릴 수 있다.
+const uploadErrors = {
+  400: {
+    description: '입력, 파일 형식 또는 용량 오류. 이미지 본문을 읽지 못한 경우 BAD_FILE을 반환합니다.',
+    content: { 'application/json': { schema: errorBody } },
+  },
+  403: {
+    description: '기본 프로필 미등록 또는 회원 이용 제한',
+    content: { 'application/json': { schema: errorBody } },
+  },
+  503: storageUnavailable,
 };
 
 const authUser = z
@@ -186,6 +198,7 @@ function registerAvatars() {
     tag,
     path: '/me/avatar',
     summary: '공개 프로필 사진 등록·교체',
+    description: '기본 프로필을 등록한 본인만 5 MiB 이하의 PNG·JPEG·WebP 사진 한 장을 올릴 수 있습니다.',
     requestBody: {
       required: true,
       content: {
@@ -199,7 +212,7 @@ function registerAvatars() {
       },
     },
     result: z.object({ image: z.string() }),
-    responses: { 503: storageUnavailable },
+    responses: uploadErrors,
   });
   endpoint({
     method: 'get',
@@ -224,6 +237,7 @@ function registerPublicProfiles() {
     path: '/clients/{id}',
     params,
     summary: '의뢰인 공개 프로필과 받은 후기',
+    description: '의뢰인으로 시작했거나 회사명과 사업 분야를 모두 등록한 회원을 조회합니다.',
     public: true,
     result: z
       .object({
@@ -261,7 +275,8 @@ function registerPublicProfiles() {
     tag,
     path: '/freelancers/{id}',
     params,
-    summary: '공개 프로필',
+    summary: '프리랜서 공개 프로필과 받은 후기',
+    description: '프리랜서로 시작했거나 활동 분야와 기술을 모두 등록한 회원을 조회합니다.',
     public: true,
     result: z
       .object({
@@ -273,19 +288,23 @@ function registerPublicProfiles() {
   });
 }
 
-/** 링크 또는 파일을 등록하는 방법과 작업 삭제, 첨부 파일 열람에 필요한 경로 변수를 정의한다. */
+/** 링크 또는 파일 등록과 공개 범위 변경, 첨부 파일 열람에 필요한 입력을 정의한다. */
 function registerPortfolio() {
+  const fields = {
+    title: { type: 'string', minLength: 1, maxLength: 120 },
+    isPublic: { type: 'boolean' },
+  } as const;
   endpoint({
     method: 'post',
     tag,
     path: '/me/portfolio',
-    summary: '프리랜서 포트폴리오 등록',
+    summary: '기본 프로필을 등록한 회원의 포트폴리오 등록',
     requestBody: {
       required: true,
       description: 'HTTPS 링크 또는 1바이트~5 MiB의 PNG·JPEG·WebP·PDF 한 개. 기본 비공개',
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             title: portfolioSchema.shape.title,
             url: portfolioSchema.shape.url.unwrap(),
             isPublic: z.boolean().optional(),
@@ -293,21 +312,31 @@ function registerPortfolio() {
         },
         'multipart/form-data': {
           schema: {
-            type: 'object',
-            required: ['title'],
-            properties: {
-              title: { type: 'string', maxLength: 120 },
-              url: { type: 'string', format: 'uri' },
-              isPublic: { type: 'boolean' },
-              file: { type: 'string', format: 'binary' },
-            },
+            // 파일과 주소 중 하나만 필요하다. 화면의 타입에도 각 방식의 필수 항목을 따로 표시한다.
+            oneOf: [
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['title', 'file'],
+                properties: { ...fields, file: { type: 'string', format: 'binary' } },
+              },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['title', 'url'],
+                properties: {
+                  ...fields,
+                  url: { type: 'string', format: 'uri', pattern: '^https://', maxLength: 2000 },
+                },
+              },
+            ],
           },
         },
       },
     },
     result: portfolio,
     success: 201,
-    responses: { 503: storageUnavailable },
+    responses: uploadErrors,
   });
   endpoint({
     method: 'patch',

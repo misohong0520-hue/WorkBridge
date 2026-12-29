@@ -5,9 +5,10 @@
 
 import { AppError } from '../../middleware/error.middleware.js';
 import { updateContract } from '../contracts/contract.transaction.js';
+import { reviewEventKey } from '../notifications/notification.service.js';
 import { type ReviewInput, validTags } from './review.schema.js';
 
-/** 완료한 계약에서 작성자당 한 번만 후기를 저장한다. 상대방이 이 계약에서 맡은 역할에 맞춰 알림을 해당 프로필의 후기 목록으로 연결한다. */
+/** 완료한 계약에서 작성자당 한 번만 후기를 저장한다. 알림에는 상대 역할의 후기 주소를 남겨 두고 열 때 공개 여부를 다시 확인한다. */
 export function createReview(userId: string, id: string, input: ReviewInput) {
   return updateContract(id, userId, async (tx, contract, targetId) => {
     if (contract.status !== 'COMPLETED')
@@ -37,7 +38,7 @@ export function createReview(userId: string, id: string, input: ReviewInput) {
         link: (targetRole === 'CLIENT' ? '/clients/' : '/freelancers/') + targetId + '#reviews',
         title: '새로운 리뷰',
         message: '거래 상대가 후기를 남겼어요.',
-        eventKey: 'review:' + result.id,
+        eventKey: reviewEventKey(result.id),
       },
     };
   });

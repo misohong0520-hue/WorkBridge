@@ -1,6 +1,6 @@
 /*
  * modules/notifications 폴더는 회원별 알림을 기록하고 목록과 읽음 상태를 여러 화면에서 공유하도록 돕는다.
- * 이 파일은 업무 변경과 알림을 함께 저장하고, 수신자별 도착 순서에 따라 조회와 읽음 범위를 정한다.
+ * 이 파일은 업무 변경과 알림을 함께 저장하고, 수신자별 조회와 읽음 범위, 후기 알림에서 열 수 있는 화면을 정한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { withActor } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { emitRead, type NotificationEvent } from '../../realtime/notification.socket.js';
+import { clientProfileFilter, freelancerProfileFilter } from '../profile/profile.requirements.js';
 
 export type NotificationInput = {
   recipientId: string;
@@ -21,8 +22,9 @@ export type NotificationInput = {
 };
 
 const PAGE_SIZE = 20;
-const publicFields = {
+const notificationFields = {
   id: true,
+  eventKey: true,
   type: true,
   title: true,
   message: true,
@@ -30,6 +32,45 @@ const publicFields = {
   readAt: true,
   createdAt: true,
 } as const;
+type StoredNotification = Prisma.NotificationGetPayload<{ select: typeof notificationFields }>;
+const reviewPrefix = 'review:';
+
+/** 후기 작성과 알림 조회가 같은 사건 번호로 해당 후기를 찾게 한다. */
+export function reviewEventKey(id: string) {
+  return reviewPrefix + id;
+}
+
+/** 수신한 후기의 공개 프로필이 닫혔으면 당사자만 보는 계약 상세로 연결한다. 내부 사건 번호는 응답에 포함하지 않는다. */
+async function publicNotifications(
+  tx: Prisma.TransactionClient,
+  recipientId: string,
+  rows: StoredNotification[],
+) {
+  const ids = rows
+    .filter(({ type, eventKey }) => type === 'REVIEW_CREATED' && eventKey.startsWith(reviewPrefix))
+    .map(({ eventKey }) => eventKey.slice(reviewPrefix.length));
+  const links = new Map<string, string>();
+  // 후기 등록 뒤에 회사명이나 활동 분야를 지울 수 있다. 현재 페이지의 후기만 한 번에 대조하고 원래 링크는 보존한다.
+  if (ids.length) {
+    const hidden = await tx.review.findMany({
+      where: {
+        id: { in: ids },
+        targetId: recipientId,
+        contract: { OR: [{ clientId: recipientId }, { freelancerId: recipientId }] },
+        OR: [
+          { targetRole: 'CLIENT', target: { profile: { isNot: clientProfileFilter } } },
+          { targetRole: 'FREELANCER', target: { profile: { isNot: freelancerProfileFilter } } },
+        ],
+      },
+      select: { id: true, contractId: true },
+    });
+    for (const review of hidden) links.set(reviewEventKey(review.id), '/contracts/' + review.contractId);
+  }
+  return rows.map(({ eventKey, ...notice }) => ({
+    ...notice,
+    link: links.get(eventKey) ?? notice.link,
+  }));
+}
 
 /** 수신자별 저장 순서가 정해지면 알림을 한 번에 저장한다. 커밋 후 소켓으로 알릴 ID와 수신자 ID만 돌려준다. */
 export async function notify(
@@ -64,14 +105,14 @@ export function getNotifications(recipientId: string, cursor?: string) {
     }
     const rows = await tx.notification.findMany({
       where: { recipientId },
-      select: publicFields,
+      select: notificationFields,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       // 기준 알림은 지난 페이지에 이미 표시했다. 그다음부터 한 건 더 읽어 다음 페이지 유무를 판단한다.
       ...(cursor && { cursor: { id: cursor }, skip: 1 }),
       take: PAGE_SIZE + 1,
     });
     const unreadCount = await tx.notification.count({ where: { recipientId, readAt: null } });
-    const items = rows.slice(0, PAGE_SIZE);
+    const items = await publicNotifications(tx, recipientId, rows.slice(0, PAGE_SIZE));
     const nextCursor = rows.length > PAGE_SIZE ? items.at(-1)?.id : null;
     return { items, unreadCount, nextCursor: nextCursor ?? null };
   }
@@ -117,11 +158,12 @@ export async function readNotification(recipientId: string, id: string) {
       data: { readAt: new Date() },
     });
     // 변경 건수가 0이어도 이미 읽은 알림일 수 있다. 같은 수신자 조건으로 조회해 기존 기록과 없는 알림을 구별한다.
-    const notification = await tx.notification.findFirst({
+    const row = await tx.notification.findFirst({
       where: { id, recipientId },
-      select: publicFields,
+      select: notificationFields,
     });
-    if (!notification) throw new AppError(404, '알림을 찾을 수 없습니다.');
+    if (!row) throw new AppError(404, '알림을 찾을 수 없습니다.');
+    const [notification] = await publicNotifications(tx, recipientId, [row]);
     return { notification, changed: updated.count === 1 };
   });
   if (changed) emitRead({ id, recipientId });

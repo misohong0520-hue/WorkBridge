@@ -290,6 +290,8 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 공고 게시 또는 직접 의뢰 보내기 | 소개, 회사명, 사업 분야 | [공고 게시](./backend/src/modules/projects/project.service.ts) · [의뢰 발송](./backend/src/modules/invitations/invitation.service.ts) |
 | 공고 지원 또는 직접 의뢰 수락 | 소개, 활동 분야, 보유 기술, 경력 연수(0년 가능), 시간당 단가, 포트폴리오 1개 이상 | [지원서 제출](./backend/src/modules/applications/application.service.ts) · [의뢰 수락](./backend/src/modules/invitations/invitation.service.ts) |
 
+**사진과 작업물 등록**은 첫 활동을 등록한 본인이 할 수 있다. [프로필 경로](./backend/src/modules/profile/profile.route.ts)가 등록 자격을 먼저 확인하고 [파일 검사](./backend/src/modules/profile/portfolio.file.ts)가 크기·종류와 이미지 본문까지 읽을 수 있는지 검사한다. 사진·포트폴리오·채팅에 손상된 이미지를 첨부하면 저장 전에 거절한다.
+
 **프리랜서 찾기**에는 프리랜서로 시작한 회원과, 다른 활동으로 시작했어도 분야와 기술을 모두 등록한 회원이 검색 대상이 된다. 목록에 보여도 실제 지원 시에는 위 항목을 더 채워야 할 수 있다. [검색 화면](./frontend/src/features/profile/components/FreelancerSearch.tsx) → [검색 조건](./frontend/src/features/profile/hooks/useFreelancers.ts) → [조회 요청](./frontend/src/features/profile/profile.api.ts) → [서버 조회](./backend/src/modules/profile/freelancer.query.ts) 순으로 읽는다.
 
 - 검색어는 이름·소개·경력·기술에 일부만 들어 있어도 일치한다. 기술 필터는 대소문자를 구분하지 않고 기술명 전체를 비교한다.
@@ -322,7 +324,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 1. 지원·직접 의뢰·계약 등에서 [`notify`](./backend/src/modules/notifications/notification.service.ts)를 호출한다. 같은 회원에게 두 업무가 동시에 알리면 [DB 함수](./backend/prisma/migrations/202612290002_notification_order/migration.sql)가 먼저 저장 중인 업무가 끝난 다음 새 알림 시각을 정한다. 저장이 확정되면 [소켓](./backend/src/realtime/notification.socket.ts)으로 수신자의 탭에 알림 ID만 보낸다.
 2. [헤더와 알림함](./frontend/src/features/notifications/useNotifications.ts)은 같은 회원의 목록과 미확인 수를 공유한다. 서버는 두 값을 같은 시점에 맞춰 돌려준다. 첫 조회 중에 새 알림이 오면 이전 요청을 취소하고 다시 조회한다. 개별·일괄 읽음 후에도 목록을 확인하고, 로그인 만료나 이용 제한으로 조회가 거절되면 기존 내용을 숨긴다.
-3. [알림함](./frontend/src/features/notifications/NotificationInbox.tsx)에서 한 건을 누르면 처음 읽은 시각을 기록하고 [허용된 화면](./frontend/src/features/notifications/notification.utils.ts)으로 이동한다. 직접 의뢰 도착·거절·취소는 의뢰 목록, 수락은 해당 계약으로 이어진다.
+3. [알림함](./frontend/src/features/notifications/NotificationInbox.tsx)에서 한 건을 누르면 처음 읽은 시각을 기록하고 [허용된 화면](./frontend/src/features/notifications/notification.utils.ts)으로 이동한다. 직접 의뢰 도착·거절·취소는 의뢰 목록, 수락은 해당 계약으로 이어진다. 후기 알림은 이미 읽었어도 [읽음 응답](./frontend/src/features/notifications/notification.api.ts)의 최신 주소를 따른다. 후기를 받은 역할의 프로필이 닫혀 있다면 본인 계약 상세에서 후기를 본다.
 4. **모두 읽음**은 맨 위 알림의 ID를 [서버](./backend/src/modules/notifications/notification.controller.ts)에 보낸다. 이전 페이지까지 읽음 처리하되 그 뒤에 도착한 알림은 남긴다. 같은 회원의 다른 탭도 알림 수를 다시 확인한다.
 
 ### 계약 전 문의와 메시지함
@@ -390,7 +392,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 결제사 통지 | 브라우저 복귀와 별도로 결제사가 서버에 직접 보낸다. | [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts)의 `POST /api/v1/webhooks/toss` → [`payment-sync.service.ts`](./backend/src/modules/payments/payment-sync.service.ts)의 `syncToss`에서 주문 정보와 결제사의 최신 상태를 대조한다. |
 | 납품과 검수 | [`WorkProgress.tsx`](./frontend/src/features/contracts/components/WorkProgress.tsx) → [`Delivery.tsx`](./frontend/src/features/contracts/components/Delivery.tsx) → [`DeliveryReview.tsx`](./frontend/src/features/contracts/components/DeliveryReview.tsx) | 진행률 100%만으로 정산되지 않는다. 검수 중 옛 버전 승인은 거절하고 완료 뒤 재요청에는 기존 결과를 돌려준다. [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts)의 `completeContract`에서 의뢰인의 최신 납품 승인과 수정 요청 여부를 확인한다. |
 | 모의 정산 | [`TradeLedger.tsx`](./frontend/src/features/payments/ledger/TradeLedger.tsx)에서 수익과 지출 확인 | [`settlement.ts`](./backend/src/modules/contracts/settlement.ts)의 `settlementAmounts`가 계약의 수수료율로 계산한다. 1,000원에 10%라면 수수료 100원, 순지급액 900원이다. [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts)에서 결제 `RELEASED`와 계약 `COMPLETED`를 기록한다. |
-| 상호 후기 | [`ReviewPanel.tsx`](./frontend/src/features/reviews/components/ReviewPanel.tsx) → [`ReviewForm.tsx`](./frontend/src/features/reviews/components/ReviewForm.tsx) | [`review.service.ts`](./backend/src/modules/reviews/review.service.ts)의 `createReview`에서 계약 완료 여부, 당사자와 중복 작성 여부를 검사한다. |
+| 상호 후기 | [`ReviewPanel.tsx`](./frontend/src/features/reviews/components/ReviewPanel.tsx) → [`ReviewForm.tsx`](./frontend/src/features/reviews/components/ReviewForm.tsx) | [`review.service.ts`](./backend/src/modules/reviews/review.service.ts)의 `createReview`에서 계약 완료 여부, 당사자와 중복 작성 여부를 검사한다. 받는 사람이 계약에서 맡은 역할을 `targetRole`에 기록한다. [공개 프로필](./backend/src/modules/profile/profile.service.ts)에서는 해당 역할로 받은 후기만 집계한다. |
 
 **결제 상태를 확인하는 동안**
 
@@ -541,7 +543,7 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 | 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
 | 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [신고·회원 이력 접근과 동시 처리](./backend/tests/moderation-integration.test.ts), [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
-| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/admin.ts)을 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
+| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/admin.ts)을 확인한다. 마켓 전용 화면 검사는 `test:market`에서 따로 실행한다. |
 | 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/practice.spec.ts), 카드 실패 후 재시도 안내를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
@@ -692,7 +694,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 공고 검색 조건, 개인 거래 승인·재조회 오류, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 작업물 등록 방식, 후기의 `targetRole`과 태그, 공고 검색 조건, 개인 거래 승인·재조회 오류, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -833,9 +835,9 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`NotificationBell.tsx`](./frontend/src/features/notifications/NotificationBell.tsx) | 로그인한 회원에게 알림함 링크와 읽지 않은 알림 수를 표시한다. |
-| [`NotificationInbox.tsx`](./frontend/src/features/notifications/NotificationInbox.tsx) | 읽음에 성공하면 관련 화면을 열고 실패하면 목록과 로그인 상태를 다시 확인한다. 새 알림을 반영하는 동안 이전 알림 더 보기를 잠시 막는다. |
+| [`NotificationInbox.tsx`](./frontend/src/features/notifications/NotificationInbox.tsx) | 읽음에 성공하면 응답에 있는 화면을 연다. 후기 알림은 다시 눌러도 최신 주소를 확인한다. 실패하면 목록과 로그인 상태를 다시 확인한다. |
 | [`useNotifications.ts`](./frontend/src/features/notifications/useNotifications.ts) | 알림과 채팅 이벤트를 구분하고 재접속 때 목록을 복구한다. 첫 응답보다 먼저 온 알림을 반영하고 접근 거절 시 로그인 상태를 다시 확인한다. |
-| [`notification.api.ts`](./frontend/src/features/notifications/notification.api.ts) | 알림 페이지를 요청하고 읽음 처리할 한 건 또는 범위를 서버에 전달한다. |
+| [`notification.api.ts`](./frontend/src/features/notifications/notification.api.ts) | 알림 목록을 가져오고 개별·일괄 읽음을 요청한다. 개별 읽음은 최신 이동 주소를 포함한 알림 한 건을 반환한다. |
 | [`notification.utils.ts`](./frontend/src/features/notifications/notification.utils.ts) | 페이지 사이에 겹친 알림을 정리하고 직접 의뢰 목록 등 허용된 내부 경로를 판별한다. |
 | [`notification.utils.test.ts`](./frontend/src/features/notifications/notification.utils.test.ts) | 페이지 경계의 중복 제거, 의뢰 목록 이동과 임의 하위 경로·외부 주소 차단을 검증한다. |
 
@@ -994,15 +996,15 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`profile.route.ts`](./backend/src/modules/profile/profile.route.ts) | 내 정보 변경과 공개 프로필 조회 경로를 구분하고, 사진과 포트폴리오 등록에 파일 수와 크기 제한을 적용한다. |
+| [`profile.route.ts`](./backend/src/modules/profile/profile.route.ts) | 내 정보 변경과 공개 프로필 조회 경로를 구분한다. 사진·작업물은 기본 프로필을 확인한 뒤 파일 수와 크기를 제한한다. |
 | [`profile.schema.ts`](./backend/src/modules/profile/profile.schema.ts) | 프리랜서 검색 조건과 프로필·포트폴리오 입력값의 형식, 길이, 허용 범위를 정한다. |
 | [`profile.controller.ts`](./backend/src/modules/profile/profile.controller.ts) | 내 프로필과 공개 프로필의 조회 대상을 구분하고, 프로필 변경과 작업물 등록·공개 설정·다운로드 요청에 응답한다. |
-| [`profile.service.ts`](./backend/src/modules/profile/profile.service.ts) | 본인에게 필요한 계정 정보와 역할별 공개 정보를 구분한다. 받은 후기 통계와 작업물의 등록·열람 권한도 관리한다. |
-| [`profile.requirements.ts`](./backend/src/modules/profile/profile.requirements.ts) | 첫 활동에 맞는 입력 항목과 공개할 프리랜서 조건을 정하고, 게시나 지원 등 현재 행동에 필요한 프로필 정보가 있는지 확인한다. |
+| [`profile.service.ts`](./backend/src/modules/profile/profile.service.ts) | 본인 계정과 공개 정보를 구분하고, 후기 알림과 같은 공개 조건으로 프로필과 역할별 평판을 조회한다. 작업물 등록·열람 권한도 관리한다. |
+| [`profile.requirements.ts`](./backend/src/modules/profile/profile.requirements.ts) | 첫 활동의 입력 기준, 의뢰인·프리랜서 프로필과 후기 알림이 공유하는 공개 조건, 게시와 지원에 필요한 정보를 정한다. |
 | [`freelancer.query.ts`](./backend/src/modules/profile/freelancer.query.ts) | 이름·소개·경력·기술을 검색해 조건에 맞는 회원과 공개 작업물 수, 프리랜서로 받은 평점과 후기 수를 조회한다. |
 | [`avatar.controller.ts`](./backend/src/modules/profile/avatar.controller.ts) | 사진 등록 요청에서 현재 회원과 업로드 파일을 꺼내고, 사진 조회 요청에는 저장소의 반환 방식에 맞춰 응답한다. |
 | [`avatar.service.ts`](./backend/src/modules/profile/avatar.service.ts) | 프로필 사진을 검사해 저장소에 올리고, 회원별로 현재 사용할 이미지와 화면에 표시할 주소를 관리한다. |
-| [`portfolio.file.ts`](./backend/src/modules/profile/portfolio.file.ts) | 사진과 작업물 업로드에 허용할 파일 크기와 실제 파일 형식을 검사한다. |
+| [`portfolio.file.ts`](./backend/src/modules/profile/portfolio.file.ts) | 사진·작업물·대화 첨부의 크기와 실제 형식을 검사한다. PNG·JPEG·WebP는 이미지 본문이 읽혀야 저장 단계로 원본을 넘긴다. |
 
 ### 공고 API
 
@@ -1084,7 +1086,7 @@ npm run test:e2e
 | --- | --- |
 | [`notification.route.ts`](./backend/src/modules/notifications/notification.route.ts) | 로그인한 사용자가 자신의 알림을 조회하거나 한 건 또는 여러 건을 읽음으로 바꿀 경로를 등록한다. |
 | [`notification.controller.ts`](./backend/src/modules/notifications/notification.controller.ts) | 조회 시작점이나 읽음 기준이 되는 알림 ID를 검증하고 로그인한 수신자의 요청을 처리한다. |
-| [`notification.service.ts`](./backend/src/modules/notifications/notification.service.ts) | 수신자별 도착 순서를 지켜 업무 변경과 알림을 함께 저장한다. 목록과 미확인 수를 같은 시점에 맞춰 조회하고 본인 알림의 읽음 범위를 정한다. |
+| [`notification.service.ts`](./backend/src/modules/notifications/notification.service.ts) | 업무 변경과 알림을 수신 순서에 맞춰 함께 저장한다. 목록과 미확인 수를 한 시점에 조회하고, 후기 알림의 공개 조건과 본인의 읽음 범위를 확인한다. |
 
 ### 실시간 연결과 전송
 
@@ -1172,7 +1174,7 @@ npm run test:e2e
 | [`review.route.ts`](./backend/src/modules/reviews/review.route.ts) | 계약별 후기 등록 경로에서 인증과 본문 검사를 차례로 거친 뒤 등록 요청을 컨트롤러에 넘긴다. |
 | [`review.schema.ts`](./backend/src/modules/reviews/review.schema.ts) | 별점은 1~5점, 글은 공백을 다듬어 2~1,000자로 제한한다. 평가 태그는 중복 없이 최대 다섯 개까지 허용한다. |
 | [`review.controller.ts`](./backend/src/modules/reviews/review.controller.ts) | 로그인 정보와 경로에서 작성자와 계약을 정하고, 저장된 후기를 생성 응답으로 보낸다. |
-| [`review.service.ts`](./backend/src/modules/reviews/review.service.ts) | 계약 완료 여부와 태그·중복 작성 여부를 확인하고 후기 저장과 상대방 알림을 함께 처리한다. |
+| [`review.service.ts`](./backend/src/modules/reviews/review.service.ts) | 계약 완료 여부와 역할별 태그·중복을 검사하고, 대상 역할이 담긴 후기와 같은 후기를 가리키는 알림을 함께 저장한다. |
 
 ### 통계 API
 
@@ -1233,11 +1235,11 @@ npm run test:e2e
 | --- | --- |
 | [`index.ts`](./backend/src/openapi/index.ts) | 서비스 상태와 각 기능의 경로를 등록한 뒤 서버 문서 화면과 JSON 내보내기가 공유할 명세를 만든다. |
 | [`registry.ts`](./backend/src/openapi/registry.ts) | 각 경로의 요약과 선택 상세 설명, Zod 스키마를 공통 규칙에 따라 OpenAPI 문서 항목으로 변환한다. |
-| [`account.ts`](./backend/src/openapi/account.ts) | 인증 엔드포인트와 본인 전용 정보, 다른 회원에게 공개되는 프로필의 응답 범위를 구분한다. |
-| [`market.ts`](./backend/src/openapi/market.ts) | 공고 검색어와 필터의 일치 기준, 북마크와 추천의 프로필 조건, 추천 건수, 지원 결정과 마감 알림을 명세에 담는다. |
+| [`account.ts`](./backend/src/openapi/account.ts) | 인증과 본인 전용 정보, 역할별 프로필 공개 조건, 사진·포트폴리오 등록 방법과 파일 검사 오류를 정의한다. |
+| [`market.ts`](./backend/src/openapi/market.ts) | 공고 검색어와 필터의 일치 기준, 북마크와 추천의 프로필 조건, 추천 건수, 지원 결정과 마감 알림, 후기 알림 이동 주소를 명세에 담는다. |
 | [`invitations.ts`](./backend/src/openapi/invitations.ts) | 직접 의뢰 발송·응답과 목록, 방향·상태별 이력 조회, 공고 조건·만료 사유의 통신 규격을 정의한다. |
-| [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적 미리보기·생성·이력·상세·반영과 거래 API를 정의한다. 계약 상세의 결제 대조 표시, 서명·PDF와 검수 재요청의 처리 조건도 설명한다. |
-| [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 API 경로와 데이터 형식을 정의한다. |
+| [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적·계약·결제·서명·PDF·검수와 후기의 규격을 정의한다. 작성할 때 생략할 수 있는 태그와 항상 응답하는 태그·대상 역할을 구분한다. |
+| [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 입출력과 이미지 오류를 설명한다. |
 | [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출·수익·정산 목록의 환불 신청·처리 가능 여부, 전액 취소와 재조회, 결제 통지의 입출력 규격을 정의한다. |
 | [`practice.ts`](./backend/src/openapi/practice.ts) | 개인 거래의 단계와 카드 승인·재조회, 실패 및 주문 변경 시 응답을 정리한다. |
 | [`metrics.ts`](./backend/src/openapi/metrics.ts) | 운영 통계의 권한과 기본 기간, `compare=previous` 요청 및 응답 형식을 명세에 연결한다. |
@@ -1330,7 +1332,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저에서 모집부터 후기, 환불과 회원 관리, 권한 회수 후 검색란과 이력 숨김을 검사한다. 모의 견적의 재시도, 소계와 차액, 모바일 비교, 임시 DB 예산 반영을 확인한다. |
-| [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공백과 0원 예산, 분야별 검색을 구분하고 프리랜서와 포트폴리오를 찾은 뒤 두 계정의 거래를 검증한다. |
+| [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공백과 0원 예산, 분야별 검색을 구분하고 프리랜서와 포트폴리오를 찾은 뒤 두 계정의 거래를 검증한다. 후기 알림을 처음 열 때와 다시 열 때 최신 주소로 이동하는지 확인한다. |
 | [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 선택과 다른 활동으로 공고를 수정하고 모바일에서 의뢰문 유지, 새 조건 확인, 실시간 수락과 계약 연결을 검사한다. |
 | [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 의뢰 알림의 첫 조회 지연과 화면 이동, 두 탭 읽음 동기화, 로그인 만료를 검사한다. 의뢰 목록 추가 조회와 거절·취소·만료도 확인한다. |
 | [`metrics.spec.ts`](./frontend/e2e/metrics.spec.ts) | 과거 기간의 첫 응답으로 월 변경을 재현한다. 같은 화면에서 다음 조회의 날짜 갱신과 권한 회수 후 결과 숨김, 날짜 오류, 윤년 비교, 조건 복원, 모바일 표시를 검사한다. |
@@ -1366,8 +1368,8 @@ npm run test:e2e
 | [`profile.test.ts`](./backend/tests/profile.test.ts) | 프리랜서 찾기의 조건과 기본값, 프로필 부분 수정, 포트폴리오 링크 및 공개 범위의 입력 규칙을 검사한다. |
 | [`profile-requirements.test.ts`](./backend/tests/profile-requirements.test.ts) | 활동별로 필요한 필드와 기술명 표준화, 평가 대상에 맞는 후기 태그 및 기존 입력 형식의 호환성을 확인한다. |
 | [`profile-completion.test.ts`](./backend/tests/profile-completion.test.ts) | 공고 게시와 지원 전에 빠진 프로필 항목을 정확히 알려주는지 검사한다. 신입 경력 0년도 입력값으로 본다. |
-| [`profile-integration.test.ts`](./backend/tests/profile-integration.test.ts) | 프로필과 이미지 저장을 실제 테스트 DB와 연결해 본인 수정 범위와 타인에게 보이는 정보를 검증한다. |
-| [`portfolio-storage.test.ts`](./backend/tests/portfolio-storage.test.ts) | S3 호출과 DB 접근을 대체해 파일 검증, 등록 실패 시 정리, 접근 확인 후 서명 주소 발급을 검사한다. |
+| [`profile-integration.test.ts`](./backend/tests/profile-integration.test.ts) | 임시 DB로 프로필 수정 권한과 공개 범위를 대조하고, 손상된 사진을 저장 전에 거절하는지 확인한다. |
+| [`portfolio-storage.test.ts`](./backend/tests/portfolio-storage.test.ts) | S3와 DB 호출을 대체해 기본 프로필 확인, 손상 이미지 차단과 원본 보존, 등록 실패 시 정리, 권한 확인 후 서명 주소 발급을 검사한다. |
 | [`google-oauth-integration.test.ts`](./backend/tests/google-oauth-integration.test.ts) | 실제 인증 모듈에 모의 Google 응답을 전달해 상태 쿠키, 로그인 복귀 요청과 계정 생성을 함께 검사한다. |
 | [`local-google.test.ts`](./backend/tests/local-google.test.ts) | 개발용 Google 설정이 다른 환경이나 DB 주소를 덮어쓰지 않고 로그인 상태 쿠키가 발급되는지 검사한다. |
 | [`market.test.ts`](./backend/tests/market.test.ts) | 공고와 지원 입력, 검색 조건을 검증하고 작성자나 게시 상태를 사용자가 지정하지 못하는지 확인한다. |
@@ -1403,10 +1405,10 @@ npm run test:e2e
 | [`contract-pdf.test.ts`](./backend/tests/contract-pdf.test.ts) | 가상 그림으로 양쪽 서명과 이름 서명, 긴 문안, 손상된 그림, 이미지 크기 제한과 원본 대조 값을 검사한다. |
 | [`commerce-integration.test.ts`](./backend/tests/commerce-integration.test.ts) | 격리 DB와 모의 응답으로 견적·계약·결제·납품·검수·평가를 검사한다. 승인 도중의 취소, 잔액 오류, 중복 환불 차단과 중단 후 복구, 권한 회수도 확인한다. |
 | [`chat.test.ts`](./backend/tests/chat.test.ts) | 대화 입력 규칙을 검증한다. 재전송 식별자와 읽음 위치, 과거 메시지 조회 기준이 유효한지 확인한다. |
-| [`chat-integration.test.ts`](./backend/tests/chat-integration.test.ts) | 공고 선정 전후의 알림과 대화, 첨부, 계약 접근 범위를 검증한다. 자필 서명 저장과 PDF, 계약 상세에서 원본 제외도 확인한다. |
-| [`inquiry-integration.test.ts`](./backend/tests/inquiry-integration.test.ts) | 공고·프로필·지원자 문의의 권한과 재사용, 중복 발송, 과거 대화와 읽음, 첨부 격리 및 소켓 수신자를 검사한다. |
+| [`chat-integration.test.ts`](./backend/tests/chat-integration.test.ts) | 선정 전후의 알림과 대화, 손상 이미지 거절과 정상 첨부, 계약 접근 범위를 검증한다. 자필 서명 저장과 PDF, 계약 상세에서 원본 제외도 확인한다. |
+| [`inquiry-integration.test.ts`](./backend/tests/inquiry-integration.test.ts) | 공고·프로필·지원자 문의의 권한과 재사용, 전송 번호가 같지만 이미지가 다른 요청, 과거 대화와 읽음, 첨부 격리 및 소켓 수신자를 검사한다. |
 | [`settlement.test.ts`](./backend/tests/settlement.test.ts) | 과거 전액 정산 기록과 수수료가 적용된 정산을 구분해 원 단위 차감액과 순지급액을 검증한다. |
-| [`reputation-integration.test.ts`](./backend/tests/reputation-integration.test.ts) | 완료한 계약을 기반으로 양측의 후기 작성 권한, 중복 방지와 프로필에 노출되는 평판을 검증한다. |
+| [`reputation-integration.test.ts`](./backend/tests/reputation-integration.test.ts) | 양측 후기의 권한과 중복, API 응답과 명세의 일치, 역할별 평판과 프로필 공개 변경 후 알림 경로를 확인한다. |
 | [`metrics.test.ts`](./backend/tests/metrics.test.ts) | 한국 자정, 연말과 윤일을 지나는 직전 기간 계산과 조회 조건 검증을 확인한다. |
 | [`metrics-integration.test.ts`](./backend/tests/metrics-integration.test.ts) | 통계와 원본 거래를 대조하고 기본 응답 유지, 승인·환불 날짜 경계, 비교 기간의 자료 구분과 권한 회수를 검사한다. |
 | [`moderation-integration.test.ts`](./backend/tests/moderation-integration.test.ts) | 신고·회원 목록 조건, 동시 처리와 세션 삭제를 확인한다. API와 DB에서 당사자·제한된 담당자·권한을 잃은 작성자의 이력 접근을 검사한다. |
@@ -1430,8 +1432,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 공고 검색과 마감 알림, 개인 거래 승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
+| [`api.md`](./backend/docs/api.md) | 이미지 검사, 후기 공개 범위와 이동 주소, 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 작업물 등록, 후기 응답과 알림 주소, 공고 검색과 마감 알림, 개인 거래 승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
 | [`erd.md`](./backend/docs/erd.md) | 환불 재시도와 정산 불일치 이력, 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 

@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 완료한 계약을 기반으로 양측의 후기 작성 권한, 중복 방지와 프로필에 노출되는 평판을 검증한다.
+ * 완료한 계약의 후기 작성 권한과 응답 명세, 중복 방지, 역할별 평판과 프로필 공개 여부에 따른 알림의 도착 화면을 검증한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -10,6 +10,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Prisma } from '../src/generated/prisma/client.js';
+import { openapiDocument } from '../src/openapi/index.js';
 import { fixtures, localIntegrationUrl } from './test-owner.js';
 
 vi.mock('../src/lib/auth.js', () => ({
@@ -81,10 +82,10 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('완료 거래의 양
     vi.stubEnv('BETTER_AUTH_SECRET', randomUUID() + randomUUID());
     db = await import('../src/lib/prisma.js');
     const { profileRouter } = await import('../src/modules/profile/profile.route.js');
-    const { reviewRouter } = await import('../src/modules/reviews/review.route.js');
+    const { commerceRouter } = await import('../src/modules/contracts/contract.route.js');
     const { notificationRouter } = await import('../src/modules/notifications/notification.route.js');
     const { errorHandler } = await import('../src/middleware/error.middleware.js');
-    app.use(express.json(), profileRouter, reviewRouter, notificationRouter, errorHandler);
+    app.use(express.json(), profileRouter, commerceRouter, notificationRouter, errorHandler);
     current = await fixtures((owner) =>
       owner.$transaction(async (tx) => {
         for (const id of users) {
@@ -128,11 +129,10 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('완료 거래의 양
         await fixtures((owner) =>
           owner.$transaction(async (tx) => {
             await tx.review.deleteMany({ where: { authorId: { in: users } } });
-            await tx.contract.deleteMany({ where: { clientId: { in: owners } } });
-            await tx.application.deleteMany({
-              where: { freelancerId: { in: [freelancer, anotherFreelancer] } },
-            });
-            await tx.project.deleteMany({ where: { ownerId: { in: owners } } });
+            // 첫 활동과 반대 역할로 참여한 거래도 이번 검사에서 만든 회원 기준으로만 정리한다.
+            await tx.contract.deleteMany({ where: { clientId: { in: users } } });
+            await tx.application.deleteMany({ where: { freelancerId: { in: users } } });
+            await tx.project.deleteMany({ where: { ownerId: { in: users } } });
             await tx.user.deleteMany({ where: { id: { in: users } } });
           }),
         );
@@ -171,6 +171,74 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('완료 거래의 양
       }
       const notices = await request(app).get('/notifications').set('actor', id).expect(200);
       expect(notices.body.items).toMatchObject([{ type: 'REVIEW_CREATED', link: profile + '#reviews' }]);
+    }
+  });
+
+  it('첫 활동과 반대 역할의 프로필을 닫아도 받은 후기는 계약에서 열리고 다시 공개하면 원래 주소로 돌아간다', async () => {
+    const id = await fixtures((owner) =>
+      owner.$transaction((tx) => completedTrade(tx, anotherFreelancer, anotherClient)),
+    );
+    const contract = '/contracts/' + id;
+    for (const [recipient, author, role, page, visible, hidden] of [
+      [
+        anotherClient,
+        anotherFreelancer,
+        'FREELANCER',
+        'freelancers',
+        { category: '개발', skills: ['React'] },
+        { category: null },
+      ],
+      [
+        anotherFreelancer,
+        anotherClient,
+        'CLIENT',
+        'clients',
+        { companyName: '개인', industry: '교육' },
+        { industry: '' },
+      ],
+    ] as const) {
+      /** 후기를 받는 회원의 프로필 항목을 바꿔 공개 조건을 조절한다. */
+      const edit = () => request(app).patch('/me/profile').set('actor', recipient);
+      /** 같은 수신자의 알림 목록을 다시 요청해 현재 열 수 있는 주소를 확인한다. */
+      const inbox = () => request(app).get('/notifications').set('actor', recipient).expect(200);
+      const profile = '/' + page + '/' + recipient;
+      await edit().send(visible).expect(200);
+      const review = await request(app)
+        .post(contract + '/reviews')
+        .set('actor', author)
+        .send({ rating: 5, comment: '다음에도 함께해요.' })
+        .expect(201);
+      expect(review.body).toMatchObject({ targetId: recipient, targetRole: role, tags: [] });
+      // 명세는 추가 필드를 허용하지 않는다. 실제 응답의 역할과 태그 등 모든 필드가 빠짐없이 문서화되어야 한다.
+      const schema = openapiDocument.components?.schemas?.Review;
+      expect(schema).toMatchObject({
+        required: expect.arrayContaining(['targetRole', 'tags']),
+        properties: { targetRole: { enum: expect.arrayContaining([role, null]) } },
+      });
+      if (!schema || !('properties' in schema) || !schema.properties)
+        throw new Error('후기 응답 명세가 없습니다.');
+      expect(Object.keys(schema.properties).sort()).toEqual(Object.keys(review.body).sort());
+      const [notice] = (await inbox()).body.items;
+      expect(notice.link).toBe(profile + '#reviews');
+      expect(notice).not.toHaveProperty('eventKey');
+
+      // 알림 목록을 열어 둔 사이 공개 조건이 바뀌면 클릭 시 받는 응답에서 최신 경로를 확인해야 한다.
+      await edit().send(hidden).expect(200);
+      await request(app).get(profile).expect(404);
+      const path = '/notifications/' + notice.id + '/read';
+      await request(app).patch(path).set('actor', author).expect(404);
+      const read = await request(app).patch(path).set('actor', recipient).expect(200);
+      expect(read.body.link).toBe(contract);
+      expect(read.body).not.toHaveProperty('eventKey');
+      expect((await inbox()).body.items[0].link).toBe(contract);
+      const detail = await request(app).get(contract).set('actor', recipient).expect(200);
+      expect(detail.body.reviews).toContainEqual(review.body);
+
+      await edit().send(visible).expect(200);
+      const reopened = await request(app).patch(path).set('actor', recipient).expect(200);
+      expect(reopened.body).toMatchObject({ link: notice.link, readAt: read.body.readAt });
+      const published = await request(app).get(profile).expect(200);
+      expect(published.body.reviewsReceived).toMatchObject([{ id: review.body.id }]);
     }
   });
 });

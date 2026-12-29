@@ -985,7 +985,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 공개 프로필 사진 등록·교체 */
+        /**
+         * 공개 프로필 사진 등록·교체
+         * @description 기본 프로필을 등록한 본인만 5 MiB 이하의 PNG·JPEG·WebP 사진 한 장을 올릴 수 있습니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1011,6 +1014,24 @@ export interface paths {
                         "application/json": {
                             image: string;
                         };
+                    };
+                };
+                /** @description 입력, 파일 형식 또는 용량 오류. 이미지 본문을 읽지 못한 경우 BAD_FILE을 반환합니다. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 기본 프로필 미등록 또는 회원 이용 제한 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description 저장소 접근 실패 또는 일시적 장애 (STORAGE_UNAVAILABLE) */
@@ -1107,7 +1128,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 의뢰인 공개 프로필과 받은 후기 */
+        /**
+         * 의뢰인 공개 프로필과 받은 후기
+         * @description 의뢰인으로 시작했거나 회사명과 사업 분야를 모두 등록한 회원을 조회합니다.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1204,7 +1228,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 공개 프로필 */
+        /**
+         * 프리랜서 공개 프로필과 받은 후기
+         * @description 프리랜서로 시작했거나 활동 분야와 기술을 모두 등록한 회원을 조회합니다.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1253,7 +1280,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 프리랜서 포트폴리오 등록 */
+        /** 기본 프로필을 등록한 회원의 포트폴리오 등록 */
         post: {
             parameters: {
                 query?: never;
@@ -1271,11 +1298,14 @@ export interface paths {
                     };
                     "multipart/form-data": {
                         title: string;
-                        /** Format: uri */
-                        url?: string;
                         isPublic?: boolean;
                         /** Format: binary */
-                        file?: string;
+                        file: string;
+                    } | {
+                        title: string;
+                        isPublic?: boolean;
+                        /** Format: uri */
+                        url: string;
                     };
                 };
             };
@@ -1287,6 +1317,24 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["PortfolioItem"];
+                    };
+                };
+                /** @description 입력, 파일 형식 또는 용량 오류. 이미지 본문을 읽지 못한 경우 BAD_FILE을 반환합니다. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 기본 프로필 미등록 또는 회원 이용 제한 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description 저장소 접근 실패 또는 일시적 장애 (STORAGE_UNAVAILABLE) */
@@ -2233,7 +2281,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 내 알림 최대 20건과 전체 미확인 수 */
+        /**
+         * 내 알림 최대 20건과 전체 미확인 수
+         * @description 후기를 받은 역할의 공개 프로필이 닫혀 있으면 해당 계약의 상세 주소를 제공합니다.
+         */
         get: {
             parameters: {
                 query?: {
@@ -2340,7 +2391,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** 최초 읽음 시각 저장 */
+        /**
+         * 최초 읽음 시각 저장
+         * @description 다시 읽어도 최초 읽음 시각은 유지합니다. 후기 알림의 이동 주소는 현재 공개 범위로 다시 확인합니다.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -3463,7 +3517,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 완료 계약의 상대방 평가 */
+        /**
+         * 완료 계약의 상대방 평가
+         * @description 대상과 대상 역할은 계약에서 정합니다. 작성자는 한 번만 등록할 수 있으며 태그를 생략하면 빈 배열을 반환합니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3966,7 +4023,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 5 MiB 이하 이미지 또는 PDF 메시지 전송 */
+        /**
+         * 5 MiB 이하 이미지 또는 PDF 메시지 전송
+         * @description PNG·JPEG·WebP는 이미지 본문을 읽을 수 있어야 합니다. 손상된 이미지는 저장 전에 400 BAD_FILE로 거절합니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4238,7 +4298,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 5 MiB 이하 이미지 또는 PDF 메시지 전송 */
+        /**
+         * 5 MiB 이하 이미지 또는 PDF 메시지 전송
+         * @description PNG·JPEG·WebP는 이미지 본문을 읽을 수 있어야 합니다. 손상된 이미지는 저장 전에 400 BAD_FILE로 거절합니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -5993,13 +6056,15 @@ export interface components {
         Review: {
             rating: number;
             comment: string;
-            tags?: string[];
+            tags: string[];
             id: string;
             contractId: string;
             authorId: string;
             /** Format: date-time */
             createdAt: string;
             targetId: string;
+            /** @enum {string|null} */
+            targetRole: "CLIENT" | "FREELANCER" | null;
         };
         Order: {
             orderId: string;

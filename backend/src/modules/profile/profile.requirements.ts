@@ -1,6 +1,6 @@
 /*
  * modules/profile 폴더는 회원의 기본 정보와 활동별 공개 프로필, 사진·포트폴리오를 관리하고 프리랜서 검색을 제공한다.
- * 이 파일은 첫 활동에 맞는 입력 항목과 공개할 프리랜서 조건을 정하고, 게시나 지원 등 현재 행동에 필요한 프로필 정보가 있는지 확인한다.
+ * 이 파일은 첫 활동에 맞는 입력 항목과 역할별 공개 조건을 정하고, 게시나 지원 등 현재 행동에 필요한 프로필 정보가 있는지 확인한다.
  */
 
 import type { z } from 'zod';
@@ -8,6 +8,18 @@ import type { z } from 'zod';
 import type { Prisma, Profile, Role } from '../../generated/prisma/client.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import type { profileSchema } from './profile.schema.js';
+
+// 공개 프로필 조회와 후기 알림의 이동 경로가 같은 기준을 쓰도록 첫 활동과 보완한 항목을 함께 확인한다.
+export const clientProfileFilter = {
+  OR: [
+    { role: 'CLIENT' },
+    {
+      companyName: { not: null },
+      industry: { not: null },
+      NOT: [{ companyName: '' }, { industry: '' }],
+    },
+  ],
+} satisfies Prisma.ProfileWhereInput;
 
 // 의뢰인으로 시작해도 분야와 기술을 등록하면 프리랜서로 활동할 수 있다.
 // 프로필 공개와 직접 의뢰 대상을 같은 기준으로 찾고, 실제 수락 시에는 필수 항목을 모두 검사한다.

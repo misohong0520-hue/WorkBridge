@@ -23,7 +23,7 @@ export function readAllNotifications(throughId: string) {
   });
 }
 
-/** 선택한 알림 하나만 읽음으로 바꾸도록 ID를 경로에 담아 요청한다. */
+/** 선택한 알림을 읽음 처리하고 서버가 현재 열 수 있는 화면으로 연결한 알림 한 건을 받는다. */
 export function readNotification(id: string) {
-  return api(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
+  return api<Notification>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
 }

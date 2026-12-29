@@ -212,10 +212,14 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')(
           .field('requestId', randomUUID())
           .attach('file', Buffer.from('wrong'), { filename: 'x.png', contentType: 'image/png' })
           .expect(400);
-        const file = Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a43oAAAAASUVORK5CYII=',
-          'base64',
-        );
+        const file = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'blue' } })
+          .png()
+          .toBuffer();
+        await client.agent
+          .post(path + '/attachments')
+          .field('requestId', randomUUID())
+          .attach('file', file.subarray(0, -28), 'broken.png')
+          .expect(400);
         const attachment = await client.agent
           .post(path + '/attachments')
           .field('requestId', randomUUID())

@@ -119,6 +119,8 @@ function registerConversation(inquiry: boolean) {
     method: 'post',
     path: root + '/attachments',
     summary: '5 MiB 이하 이미지 또는 PDF 메시지 전송',
+    description:
+      'PNG·JPEG·WebP는 이미지 본문을 읽을 수 있어야 합니다. 손상된 이미지는 저장 전에 400 BAD_FILE로 거절합니다.',
     requestBody: {
       required: true,
       content: {

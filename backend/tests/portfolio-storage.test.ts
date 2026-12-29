@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * S3 호출과 DB 접근을 대체해 파일 검증, 등록 실패 시 정리, 접근 확인 후 서명 주소 발급을 검사한다.
+ * S3 호출과 DB 접근을 대체해 이미지 손상과 용량 검사, 등록 실패 시 정리, 접근 확인 후 서명 주소 발급을 검사한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -12,6 +12,7 @@ import {
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import express from 'express';
+import sharp from 'sharp';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,7 +48,11 @@ vi.mock('../src/lib/prisma.js', () => ({
       portfolioItem: { create: mocks.create, findFirst: mocks.find },
     }),
   prisma: {
-    profile: { findUnique: vi.fn().mockResolvedValue({ role: 'FREELANCER' }) },
+    profile: {
+      /** 로그인만 한 회원과 첫 활동을 등록한 회원을 구분한다. */
+      findUnique: async ({ where }: { where: { userId: string } }) =>
+        where.userId === 'onboarding' ? null : { role: 'FREELANCER' },
+    },
     portfolioItem: { create: mocks.create, findFirst: mocks.find },
   },
 }));
@@ -100,6 +105,39 @@ it('비공개 채팅은 기존 허용 경로 안에서 포트폴리오와 서로
 });
 
 describe('포트폴리오 업로드', () => {
+  it('첫 활동을 등록하지 않은 회원은 사진과 작업물을 올릴 때 저장소에 접근하기 전에 거절한다', async () => {
+    const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'blue' } })
+      .png()
+      .toBuffer();
+    await request(app)
+      .post('/me/avatar')
+      .set('actor', 'onboarding')
+      .attach('file', image, 'photo.png')
+      .expect(403);
+    await form().set('actor', 'onboarding').attach('file', image, 'work.png').expect(403);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['png', 'jpeg', 'webp'] as const)(
+    '%s 형식의 앞부분이 정상이어도 이미지가 잘렸으면 거절하고 온전한 파일은 그대로 저장한다',
+    async (format) => {
+      const image = await sharp({
+        create: { width: 64, height: 64, channels: 3, background: '#006699' },
+      })
+        .toFormat(format)
+        .toBuffer();
+      // 형식을 알려 주는 앞부분은 남겨 둬서 실제로 사진을 읽어 봐야 손상을 알 수 있게 한다.
+      const name = 'work.' + format;
+      const broken = await form().attach('file', image.subarray(0, -28), name).expect(400);
+      expect(broken.body.code).toBe('BAD_FILE');
+      expect(mocks.send).not.toHaveBeenCalled();
+      expect(mocks.create).not.toHaveBeenCalled();
+      await form().attach('file', image, name).expect(201);
+      expect(mocks.send.mock.calls[0][0].input.Body).toEqual(image);
+    },
+  );
+
   it('정확히 5 MiB는 업로드하고 원래 파일명 대신 전용 경로와 임의 ID를 사용한다', async () => {
     // 용량 제한과 파일 형식 검사를 분리하기 위해 정확히 한도만큼 공간을 준비하고 맨 앞에 PDF 데이터를 복사한다.
     const file = Buffer.alloc(limit);

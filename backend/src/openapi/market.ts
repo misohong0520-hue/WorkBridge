@@ -251,6 +251,7 @@ function registerNotifications() {
     tag: '알림',
     path: '/notifications',
     summary: '내 알림 최대 20건과 전체 미확인 수',
+    description: '후기를 받은 역할의 공개 프로필이 닫혀 있으면 해당 계약의 상세 주소를 제공합니다.',
     query: z.object({ cursor: id.optional() }),
     result: z
       .object({
@@ -274,6 +275,8 @@ function registerNotifications() {
     path: '/notifications/{id}/read',
     params,
     summary: '최초 읽음 시각 저장',
+    description:
+      '다시 읽어도 최초 읽음 시각은 유지합니다. 후기 알림의 이동 주소는 현재 공개 범위로 다시 확인합니다.',
     result: notification,
   });
 }

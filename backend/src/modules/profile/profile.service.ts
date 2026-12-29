@@ -12,6 +12,7 @@ import { permissionsFor } from '../../middleware/admin.middleware.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { validatePortfolioFile } from './portfolio.file.js';
 import {
+  clientProfileFilter,
   freelancerProfileFilter,
   missingProfileFields,
   prepareProfile,
@@ -121,19 +122,7 @@ function reputation<T extends { reviewsReceived: { rating: number }[] }>(user: T
 /** 의뢰인으로 시작했거나 회사명과 업종을 모두 등록한 회원의 회사 정보와 의뢰인으로 받은 평판을 반환한다. */
 export async function getClient(id: string) {
   const user = await prisma.user.findFirst({
-    where: {
-      id,
-      profile: {
-        OR: [
-          { role: 'CLIENT' },
-          {
-            companyName: { not: null },
-            industry: { not: null },
-            NOT: [{ companyName: '' }, { industry: '' }],
-          },
-        ],
-      },
-    },
+    where: { id, profile: clientProfileFilter },
     select: {
       ...userFields,
       profile: { select: { bio: true, companyName: true, industry: true, website: true } },

@@ -2,7 +2,7 @@
 
 /*
  * features/notifications 폴더는 실시간 알림 수신과 알림함 조회, 개별·일괄 읽음 처리를 담당한다.
- * 이 파일은 알림 목록을 이어 붙이고 읽음 처리 후 관련 화면으로 연결한다.
+ * 이 파일은 알림 목록을 이어 붙이고 읽음 처리 후 현재 열 수 있는 업무 화면으로 연결한다.
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -114,13 +114,13 @@ function MessageRow({ message, userId }: { message: Notification; userId: string
     onError: (error) => toast.error(error.message),
   });
   /** 허용된 앱 내부 경로가 확인된 경우에만 해당 화면으로 이동한다. */
-  const openMessage = () => {
-    const destination = getNotificationPath(message.link);
+  const openMessage = (notice: Notification) => {
+    const destination = getNotificationPath(notice.link);
     if (destination) router.push(destination);
   };
-  /** 이미 읽은 알림은 바로 연다. 새 알림은 읽음 요청에 성공한 뒤에만 이동한다. */
+  /** 이미 읽은 후기도 프로필 공개 상태가 달라질 수 있어 클릭할 때 최신 경로를 확인한다. 나머지 읽은 알림은 바로 연다. */
   const handleOpen = () => {
-    if (message.readAt) return openMessage();
+    if (message.readAt && message.type !== 'REVIEW_CREATED') return openMessage(message);
     // 알림 ID는 위에서 이미 정했다. 첫 인수는 비워 두고 이번 요청이 성공했을 때 실행할 이동 함수만 넘긴다.
     mutate(undefined, { onSuccess: openMessage });
   };

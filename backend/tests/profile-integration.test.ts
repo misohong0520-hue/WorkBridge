@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 
 import express from 'express';
+import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -156,15 +157,16 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')(
     });
     it('프로필 사진은 이미지 형식을 검사하고 공개 조회 시 저장소 키를 노출하지 않는다', async () => {
       const fields = { objectKey: 'portfolio/' + randomUUID(), contentType: 'image/png' };
-      const png = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAwMCAO+jR1sAAAAASUVORK5CYII=',
-        'base64',
-      );
-      storage.upload.mockResolvedValue({ fields, discard: vi.fn() });
+      const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'blue' } })
+        .png()
+        .toBuffer();
+      storage.upload.mockClear().mockResolvedValue({ fields, discard: vi.fn() });
       storage.download.mockResolvedValue('https://example.org/temporary');
       /** 같은 의뢰인의 이미지 등록 요청을 만들고 첨부 형식이나 저장 결과를 바꿔 검증한다. */
       const upload = () => request(app).post('/me/avatar').set('actor', client);
       await upload().attach('file', Buffer.from('%PDF-1.4\n%%EOF'), 'avatar.png').expect(400);
+      await upload().attach('file', png.subarray(0, -28), 'avatar.png').expect(400);
+      expect(storage.upload).not.toHaveBeenCalled();
       const result = await upload().attach('file', png, 'avatar.png').expect(200);
       expect(result.body.image).toContain('/api/v1/avatars/' + client + '?v=');
       expect(result.body).not.toHaveProperty('objectKey');

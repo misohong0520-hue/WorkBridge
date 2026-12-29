@@ -1,6 +1,6 @@
 /*
  * openapi는 API 입력과 응답을 문서화한다. 화면에서 쓰는 API 타입도 이 규격에서 만든다.
- * 공고 초안의 견적부터 양측 계약, 결제, 납품과 후기까지 거래 단계별 요청과 응답을 모은다.
+ * 공고 초안의 견적부터 양측 계약, 결제, 납품과 후기까지 거래 단계별 요청과 응답을 구분한다.
  */
 
 import { z } from 'zod';
@@ -78,7 +78,15 @@ const delivery = z
     url: z.string().nullable(),
   })
   .meta({ id: 'Delivery' });
-const review = reviewSchema.extend({ ...record, targetId: id }).meta({ id: 'Review' });
+// 작성할 때 생략한 태그도 조회하면 빈 배열이다. 역할을 따로 기록하지 않던 시기의 후기는 대상 역할이 null이다.
+const review = reviewSchema
+  .extend({
+    ...record,
+    targetId: id,
+    targetRole: z.enum(['CLIENT', 'FREELANCER']).nullable(),
+    tags: reviewSchema.shape.tags.unwrap(),
+  })
+  .meta({ id: 'Review' });
 const summary = z
   .object({
     id,
@@ -392,6 +400,8 @@ function registerDeliveryAndReviews() {
     tag: '리뷰',
     path: '/contracts/{id}/reviews',
     summary: '완료 계약의 상대방 평가',
+    description:
+      '대상과 대상 역할은 계약에서 정합니다. 작성자는 한 번만 등록할 수 있으며 태그를 생략하면 빈 배열을 반환합니다.',
     body: reviewSchema,
     success: 201,
     result: review,

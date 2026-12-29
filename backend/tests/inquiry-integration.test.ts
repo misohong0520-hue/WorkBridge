@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import sharp from 'sharp';
 import { io } from 'socket.io-client';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -221,10 +222,12 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약 전 문의와
   it('문의 첨부와 대화 내역은 API와 DB 양쪽에서 참여자만 볼 수 있다', async () => {
     const { owner, worker, path, id } = await projectWithInquiry();
     const outsider = await signup('FREELANCER');
-    const image = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a43oAAAAASUVORK5CYII=',
-      'base64',
-    );
+    /** 색만 다른 두 PNG를 만들어 같은 전송 번호로 파일을 바꾸는 경우를 재현한다. */
+    const png = (background: string) =>
+      sharp({ create: { width: 8, height: 8, channels: 3, background } })
+        .png()
+        .toBuffer();
+    const image = await png('blue');
     const filePath = inquiries + '/' + id + '/attachments';
     const requestId = randomUUID();
     /** 동일 파일을 재전송할 때 발송 번호를 유지해 원본 하나만 남는지 본다. */
@@ -236,7 +239,7 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약 전 문의와
     await worker.agent
       .post(filePath)
       .field('requestId', requestId)
-      .attach('file', Buffer.concat([image, Buffer.from('changed')]), 'sample.png')
+      .attach('file', await png('red'), 'sample.png')
       .expect(409);
     expect(first.body.attachment).not.toHaveProperty('objectKey');
     expect(first.body).not.toHaveProperty('objectKey');

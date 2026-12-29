@@ -75,14 +75,16 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | `PATCH /me/profile` | 본인. 아래 역할별 필드 중 하나 이상 | 수정된 프로필. 역할은 변경할 수 없다. |
 | `POST /me/avatar` | 프로필을 만든 본인. `file`로 PNG·JPEG·WebP 한 개, 최대 5 MiB | 공개 사진을 등록하거나 교체하고 캐시 갱신용 버전이 포함된 `{image}`를 돌려준다. |
 | `GET /avatars/:id` | 공개. 사용자 ID | 현재 사진을 이미지로 반환하거나 S3 서명 URL로 302 이동한다. |
-| `GET /clients/:id` | 공개 | 의뢰인 소개·회사명·사업 분야·웹사이트, 받은 후기·태그·개수·평균. 의뢰인이 아니면 404다. |
+| `GET /clients/:id` | 공개 | 의뢰인 소개·회사명·사업 분야·웹사이트, 받은 후기·태그·개수·평균. 의뢰인으로 시작했거나 회사명과 사업 분야를 모두 등록한 경우에 공개하고, 그 외에는 404다. |
 | `GET /freelancers` | 공개. `search` 200자, `skill` 40자, `page` 기본 1, `pageSize` 기본 12·최대 100 | `{items,total}`. 이름·소개·경력·기술을 검색하고 기술로 필터링한다. 각 항목은 `id,name,image,bio,skills,portfolioCount,reviewCount,averageRating`을 포함한다. |
-| `GET /freelancers/:id` | 공개 | 이름·사진·공개 프로필, 공개 포트폴리오, 받은 리뷰·태그·개수·평균. 프리랜서가 아니면 404다. |
-| `POST /me/portfolio` | 프리랜서. `title` 1~120자, `isPublic?`, HTTPS `url` 또는 `file` 중 하나 | 201, `{id,title,url,isPublic,contentType}`. 기본 비공개. PNG·JPEG·WebP·PDF 한 개, 최대 5 MiB다. 링크와 파일을 함께 보내면 400이다. |
-| `PATCH /me/portfolio/:id` | 포트폴리오를 등록한 프리랜서. `{isPublic:boolean}` | 공개 여부를 변경한 항목을 반환한다. 다른 프리랜서의 항목은 404, 의뢰인 요청은 403이다. |
+| `GET /freelancers/:id` | 공개 | 이름·사진·공개 프로필, 공개 포트폴리오, 받은 리뷰·태그·개수·평균. 프리랜서로 시작했거나 활동 분야와 기술을 모두 등록한 경우에 공개하고, 그 외에는 404다. |
+| `POST /me/portfolio` | 기본 프로필을 만든 본인. `title` 1~120자, `isPublic?`, HTTPS `url` 또는 `file` 중 하나 | 201, `{id,title,url,isPublic,contentType}`. 기본 비공개. PNG·JPEG·WebP·PDF 한 개, 최대 5 MiB다. 링크와 파일을 함께 보내면 400이다. |
+| `PATCH /me/portfolio/:id` | 기본 프로필을 만든 소유자. `{isPublic:boolean}` | 변경한 항목을 반환한다. 타인의 항목은 404, 기본 프로필 미등록은 403이다. |
 | `GET /portfolio/:id/file` | 공개 항목은 누구나, 비공개 항목은 소유자 | S3 사용 시 90초간 유효한 URL로 302 이동한다. 개발용 로컬 저장소에서는 첨부 파일을 반환한다. 미허용·링크 전용 항목은 404다. |
 
 `bio`는 공통이다. 의뢰인은 `companyName,industry,website`를, 프리랜서는 `category,career,skills,yearsExperience,hourlyRate`를 입력할 수 있다. 최초 등록은 시작 활동만으로 가능하다. 최초 등록 시 선택과 무관한 항목은 400 `PROFILE_ROLE`로 거부하며 등록 후에는 누구나 양쪽 필드를 수정할 수 있다. 공고 게시 전에는 소개·회사명·사업 분야, 지원 전에는 소개·활동 분야·기술·경력 연수·시간당 단가·포트폴리오 1건 이상을 확인한다. 누락 시 409 `PROFILE_INCOMPLETE`와 `fields`를 확인해 보완한다. 공개 프로필에는 이메일과 비공개 자료를 표시하지 않는다. 양측의 `averageRating`은 받은 후기가 없으면 `null`이다.
+
+사진과 작업물은 첫 활동을 등록한 회원이라면 어느 쪽으로 시작했든 올릴 수 있다. 미등록은 파일을 처리하기 전에 403으로 거절한다. 사진·작업물·대화 첨부에 쓰는 PNG·JPEG·WebP는 본문을 읽지 못하면 400 `BAD_FILE`로 거절한다. 정상 이미지는 원본을 저장한다.
 
 파일은 비어 있지 않아야 하며 업로드 시 선언한 MIME과 실제 바이트로 판별한 형식이 일치해야 한다. Express는 초과 용량이나 잘못된 형식을 400으로 거부한다. 운영 nginx의 요청 본문 제한인 6 MiB를 넘으면 413이 먼저 반환될 수 있다. S3 장애 또는 권한 오류는 503 `STORAGE_UNAVAILABLE`로 처리한다. 실패 후에는 파일을 다시 시도하거나 HTTPS 링크를 등록할 수 있다.
 
@@ -158,6 +160,8 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 [알림 목록](../src/modules/notifications/notification.service.ts)은 `createdAt`이 최신인 순서로, 같은 시각에는 ID 내림차순으로 정렬한다. 일괄 읽음은 기준 알림과 그보다 오래된 본인 알림에 적용하며 아직 불러오지 않은 페이지도 포함한다. [수신자별 저장 순서](../prisma/migrations/202612290002_notification_order/migration.sql)를 지키므로 먼저 시작한 업무라도 목록 조회 후에 저장이 확정된 알림은 미확인으로 남는다.
 
 직접 의뢰의 발송·거절·철회 알림은 `/invitations`로, 수락 알림은 해당 계약으로 연결된다. [알림 화면](../../frontend/src/features/notifications/NotificationInbox.tsx)은 미확인 알림을 클릭하면 읽음을 저장한 뒤 허용된 내부 경로를 연다.
+
+`REVIEW_CREATED`는 목록과 개별 읽음 응답에서 수신자가 후기를 받은 역할의 공개 조건을 확인한다. 공개된 경우에는 해당 프로필의 `#reviews`, 공개되지 않으면 당사자 전용 `/contracts/:id`로 연결한다. 이미 읽은 후기도 클릭하면 개별 읽음 응답의 최신 `link`로 이동한다. 최초 읽음 시각은 바뀌지 않는다.
 
 [Socket.IO 서버](../src/realtime/socket.ts)는 연결 시 쿠키로 세션을 검증한다. 서버가 `user:{userId}`와 `session:{sessionId}` 룸을 지정한다. 브라우저가 수신자를 지정하거나 알림을 직접 생성하는 경로는 없다.
 
@@ -277,7 +281,7 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | `POST /contracts/:id/deliveries` | 계약 프리랜서. `{message,url?,previousVersion?}`, 2~3,000자, 선택 HTTPS 링크 최대 1,500자 | 201, 납품 기록. `ACTIVE` 또는 `REVISION_REQUESTED` 계약을 `DELIVERED`로 바꾸고 알린다. 재납품에는 직전 버전이 필요하며 이전 제출본을 보존한다. |
 | `POST /deliveries/:id/revisions` | 계약 의뢰인. 최신 납품 ID와 `{reason}` 2~1,000자 | 201, 수정 요청. `REVISION_REQUESTED`로 바꾸고 프리랜서에게 알린다. |
 | `POST /contracts/:id/complete` | 계약 의뢰인. `{version?}`은 납품 버전이며 생략하면 1로 처리한다. | 검수 대기 중에는 최신 납품 버전과 다르면 409다. 승인 시 납품과 보관 금액을 확인하고 계약·공고 완료, 모의 정산·알림을 함께 기록한다. 완료 후 의뢰인이 유효한 형식으로 다시 요청하면 이전 버전을 보내도 기존 완료 계약을 200으로 돌려주며 정산과 알림을 반복하지 않는다. |
-| `POST /contracts/:id/reviews` | 완료 계약 당사자. `{rating,comment,tags?}`, 정수 1~5점, 2~1,000자, 역할별 허용 태그 최대 5개 | 201, 리뷰. 상대방은 서버가 지정한다. 받은 후기와 평균 평점은 상대방의 공개 프로필에 반영된다. 완료 전 또는 같은 작성자의 중복 등록은 409다. |
+| `POST /contracts/:id/reviews` | 완료 계약 당사자. `{rating,comment,tags?}`, 정수 1~5점, 2~1,000자, 역할별 허용 태그 최대 5개 | 201, 서버가 계약에서 정한 `targetId`, `targetRole`(`CLIENT` 또는 `FREELANCER`)과 `tags`를 포함한 후기다. 생략한 태그는 빈 배열이며 계약 상세에서 예전 후기는 역할이 `null`일 수 있다. 받은 후기와 평균 평점은 상대방의 공개 프로필에 반영된다. 완료 전 또는 같은 작성자의 중복 등록은 409다. |
 
 HTTP 200으로 결제 처리가 끝났다고 판단하면 안 된다. `CONFIRMING` 또는 `UNKNOWN`이면 기존 주문을 조회·대조한다. `FAILED`나 `EXPIRED`이면 새 주문을 요청할 수 있다. `HELD`는 테스트 대금 보관, `RELEASED`는 모의 정산 완료다. 결제창 복귀 여부만으로 승인하지 않는다. 검수 승인 시 신규 계약의 모의 수수료는 총액의 10%에서 원 미만을 버리며 나머지가 순지급액이다. 이전 계약의 0%와 기존 정산 내역은 유지한다.
 

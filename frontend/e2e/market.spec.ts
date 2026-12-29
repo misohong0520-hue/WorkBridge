@@ -1,10 +1,11 @@
 /*
  * frontend/e2e는 사용자의 화면 조작과 서버 응답을 Playwright로 함께 검증한다.
- * 임시 마켓에서 모바일 예산·분야 필터와 포트폴리오를 확인한 뒤 두 회원이 지원부터 후기까지 진행한다.
+ * 임시 마켓에서 모바일 예산·분야 필터와 포트폴리오를 확인한 뒤 두 회원이 지원부터 후기 알림 확인까지 진행한다.
  */
 
 import { expect, type Page, test } from '@playwright/test';
 
+import type { components } from '../src/generated/api';
 import { verifyCommerce } from './commerce';
 
 test.skip(process.env.WORKBRIDGE_MARKET_UI !== '1', '임시 마켓 DB가 준비된 경우에만 실행합니다.');
@@ -108,6 +109,24 @@ async function selectApplicant(client: Page, freelancer: Page) {
   return new URL(client.url()).pathname.split('/').pop()!;
 }
 
+/** 프로필이 닫혀 있을 때의 목록을 재현한다. 처음 읽을 때와 다시 열 때 모두 서버의 최신 주소를 따라가야 한다. */
+async function checkReviewLink(page: Page, contractId: string) {
+  // 저장된 후기와 읽음 응답은 임시 서버의 실제 값을 쓴다. 목록에 남은 이전 계약 주소만 바꿔 둔다.
+  await page.route('**/api/v1/notifications', async (route) => {
+    const response = await route.fetch();
+    const inbox: components['schemas']['NotificationPage'] = await response.json();
+    const notice = inbox.items.find(({ type }) => type === 'REVIEW_CREATED');
+    if (notice) notice.link = '/contracts/' + contractId;
+    await route.fulfill({ response, json: inbox });
+  });
+  for (const state of ['읽지 않음', '읽음']) {
+    await page.goto('/notifications');
+    await page.getByRole('button', { name: new RegExp(state + '.*새로운 리뷰') }).click();
+    await expect(page).toHaveURL('/freelancers/wb-market-freelancer-01#reviews');
+    await expect(page.locator('#reviews')).toContainText('합의한 일정에 맞춰 작업해 주셨어요.');
+  }
+}
+
 test('모바일 목록과 포트폴리오를 확인하고 01번 공고를 지원부터 상호 후기까지 진행한다', async ({
   page,
   browser,
@@ -131,6 +150,7 @@ test('모바일 목록과 포트폴리오를 확인하고 01번 공고를 지원
     await expect(page.locator('#results').getByRole('link', { name: projectTitle })).toHaveCount(0);
     await test.step('계약, 모의 결제, 납품, 정산과 상호 후기', () =>
       verifyCommerce(client, freelancer, id));
+    await test.step('후기 알림의 최신 이동 주소 확인', () => checkReviewLink(freelancer, id));
   } finally {
     await client.close();
     await freelancer.close();
