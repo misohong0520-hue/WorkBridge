@@ -10,7 +10,7 @@ import {
   invitationQuery,
   invitationSchema,
   invitationStatus,
-} from '../modules/invitations/invitation.schema.js';
+} from '../modules/direct-invitations/invitation.schema.js';
 import { resourceId } from '../modules/projects/project.schema.js';
 import { endpoint, timestamp } from './registry.js';
 

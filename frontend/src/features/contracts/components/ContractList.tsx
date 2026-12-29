@@ -12,7 +12,7 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
-import { PracticeList } from '@/features/practice/PracticeList';
+import { PracticeList } from '@/features/practice-trades/PracticeList';
 
 import { formatMoney, statusName } from '../contract.types';
 import { useContracts } from '../hooks/useContracts';

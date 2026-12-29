@@ -12,7 +12,7 @@ import {
   orderInput,
   practiceResult,
   startSchema,
-} from '../modules/practice/practice.schema.js';
+} from '../modules/practice-trades/practice.schema.js';
 import { endpoint, errorBody } from './registry.js';
 
 // 승인과 재조회 모두 현재 주문에 대한 결과만 돌려준다. 결제 실패와 주문 변경은 화면에서 다르게 안내한다.

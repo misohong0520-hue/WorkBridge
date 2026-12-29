@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { estimateOutput } from '../integrations/ai/estimate.schema.js';
 import { workItem } from '../integrations/ai/estimate.scope.js';
+import { reviewSchema } from '../modules/contract-reviews/review.schema.js';
 import {
   amountSchema,
   approvalSchema,
@@ -25,7 +26,6 @@ import {
   storedLines,
 } from '../modules/estimates/estimate.schema.js';
 import { confirmSchema, orderSchema } from '../modules/payments/payment.schema.js';
-import { reviewSchema } from '../modules/reviews/review.schema.js';
 import { endpoint, errorBody, timestamp } from './registry.js';
 
 const id = idSchema;

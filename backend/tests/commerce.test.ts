@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { extractScope } from '../src/integrations/ai/estimate.scope.js';
+import { reviewSchema } from '../src/modules/contract-reviews/review.schema.js';
 import { deliverySchema, signSchema } from '../src/modules/contracts/contract.schema.js';
 import { ensureVersion, getCounterparty } from '../src/modules/contracts/contract.transaction.js';
 import { calculateEstimate } from '../src/modules/estimates/estimate.rules.js';
@@ -15,7 +16,6 @@ import {
   validateOrder,
   validatePayment,
 } from '../src/modules/payments/payment.rules.js';
-import { reviewSchema } from '../src/modules/reviews/review.schema.js';
 
 // 계산과 권한 판정만 검사하므로 모듈을 읽을 때 필요한 DB와 환경 설정을 작은 대체 객체로 제공한다.
 vi.mock('../src/lib/prisma.js', () => ({ prisma: {} }));

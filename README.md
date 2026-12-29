@@ -200,6 +200,8 @@ project3/
 | 공고 등록·수정 폼 | [`features/projects/manage`](./frontend/src/features/projects/manage) | 공고를 작성하고 게시·마감하는 작업을 한곳에 모은다. |
 | 여러 화면의 확인 대화상자 | [`components/common`](./frontend/src/components/common) | 여러 기능이 같은 동작을 공유한다. 공고에서만 쓰는 카드는 [`features/projects/components`](./frontend/src/features/projects/components)에 둔다. |
 | 메시지함 | [`app/messages`](./frontend/src/app/messages) → [`features/chat`](./frontend/src/features/chat) → [`modules/chat`](./backend/src/modules/chat) | 첫 폴더는 화면 주소 `/messages`를 정하고 뒤의 두 폴더는 대화 기능을 맡는다. |
+| 직접 의뢰 목록 | [`app/invitations`](./frontend/src/app/invitations) → [`features/direct-invitations`](./frontend/src/features/direct-invitations) → [`modules/direct-invitations`](./backend/src/modules/direct-invitations) | 화면 주소는 `/invitations`다. 기능 폴더에는 공고 작성자가 특정 회원에게 직접 보낸 의뢰라는 뜻을 담는다. |
+| 개인 거래 상세 | [`app/contracts/orders/[id]`](./frontend/src/app/contracts/orders/%5Bid%5D) → [`features/practice-trades`](./frontend/src/features/practice-trades) → [`modules/practice-trades`](./backend/src/modules/practice-trades) | 회원이 예시 상대와 진행하는 거래다. 서버는 `/api/v1/practice` 아래에서 본인의 기록만 처리한다. |
 | 관리자 신고 목록 | [`app/admin/reports`](./frontend/src/app/admin/reports) → [`features/moderation`](./frontend/src/features/moderation) → [`modules/moderation`](./backend/src/modules/moderation) | `/admin/reports`는 관리자가 보는 주소다. 신고 처리와 회원 이용 제한은 `moderation`에서 함께 다룬다. |
 | 결제 금액 확인과 토스 요청 | [`modules/payments`](./backend/src/modules/payments) → [`integrations/toss`](./backend/src/integrations/toss) | 결제 규칙은 업무 이름으로, 외부 서비스와의 통신은 연동 대상 이름으로 찾는다. |
 | API 명세와 실시간 전송 | [`src/openapi`](./backend/src/openapi) · [`src/realtime`](./backend/src/realtime) | `openapi`는 요청·응답 명세 원본을 모은다. `realtime`은 Socket.IO 연결을 인증하고 알림·대화 변경을 전송한다. 두 폴더 모두 여러 기능이 함께 쓴다. |
@@ -218,15 +220,15 @@ project3/
 | 관심 공고와 맞춤 추천 | [projects 안의 SavedProjects](./frontend/src/features/projects/components/SavedProjects.tsx) | [bookmarks](./backend/src/modules/bookmarks) |
 | AI 단가 분석·견적 비교·예산 반영 | [estimates](./frontend/src/features/estimates) | [estimates](./backend/src/modules/estimates) · [AI 연동](./backend/src/integrations/ai) |
 | 공고 지원과 지원자 선택 | [applications](./frontend/src/features/applications) | [applications](./backend/src/modules/applications) |
-| 직접 의뢰와 답변 | [invitations](./frontend/src/features/invitations) | [invitations](./backend/src/modules/invitations) |
+| 직접 의뢰와 답변 | [direct-invitations](./frontend/src/features/direct-invitations) | [direct-invitations](./backend/src/modules/direct-invitations) |
 | 알림 목록과 읽음 처리 | [notifications](./frontend/src/features/notifications) | [notifications](./backend/src/modules/notifications) · [realtime](./backend/src/realtime) |
 | 계약 전 문의와 계약 대화 | [메시지함](./frontend/src/app/messages) · [chat](./frontend/src/features/chat) | [chat](./backend/src/modules/chat) · [realtime](./backend/src/realtime) |
 | 협상·서명·납품·정산 | [contracts](./frontend/src/features/contracts) | [contracts](./backend/src/modules/contracts) |
 | 결제·환불 | [payments](./frontend/src/features/payments) | [payments](./backend/src/modules/payments) |
-| 계약 완료 후 상대방에게 남기는 후기 | [reviews](./frontend/src/features/reviews) | [reviews](./backend/src/modules/reviews) |
-| 예시 상대와 혼자 진행하는 개인 거래 | [practice](./frontend/src/features/practice) | [practice](./backend/src/modules/practice) |
-| 내 지출·수익과 관리자 정산 | [payments/ledger](./frontend/src/features/payments/ledger) · [개인 거래 목록](./frontend/src/features/practice/PracticeList.tsx) | [payments/ledger.route.ts](./backend/src/modules/payments/ledger.route.ts) · [practice](./backend/src/modules/practice) |
-| [관리자 통계와 직전 기간 비교](#내-거래-내역과-관리자-통계) | [metrics](./frontend/src/features/metrics) | [metrics](./backend/src/modules/metrics) |
+| 계약 완료 후 상대방에게 남기는 후기 | [contract-reviews](./frontend/src/features/contract-reviews) | [contract-reviews](./backend/src/modules/contract-reviews) |
+| 예시 상대와 혼자 진행하는 개인 거래 | [practice-trades](./frontend/src/features/practice-trades) | [practice-trades](./backend/src/modules/practice-trades) |
+| 내 지출·수익과 관리자 정산 | [payments/ledger](./frontend/src/features/payments/ledger) · [개인 거래 목록](./frontend/src/features/practice-trades/PracticeList.tsx) | [payments/ledger.route.ts](./backend/src/modules/payments/ledger.route.ts) · [practice-trades](./backend/src/modules/practice-trades) |
+| [관리자 통계와 직전 기간 비교](#내-거래-내역과-관리자-통계) | [admin-metrics](./frontend/src/features/admin-metrics) | [admin-metrics](./backend/src/modules/admin-metrics) |
 | [신고 처리와 회원 이용 제한](#신고-처리와-회원-이용-제한) | [moderation](./frontend/src/features/moderation) | [moderation](./backend/src/modules/moderation) |
 
 ### 파일 이름 읽는 법
@@ -313,8 +315,8 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 | 지금 하려는 일 | [내 프로필](http://localhost:3000/me/profile)에서 확인할 항목 | 서버에서 확인하는 곳 |
 | --- | --- | --- |
-| 공고 게시 또는 직접 의뢰 보내기 | 소개, 회사명, 사업 분야 | [공고 게시](./backend/src/modules/projects/project.service.ts) · [의뢰 발송](./backend/src/modules/invitations/invitation.service.ts) |
-| 공고 지원 또는 직접 의뢰 수락 | 소개, 활동 분야, 보유 기술, 경력 연수(0년 가능), 시간당 단가, 포트폴리오 1개 이상 | [지원서 제출](./backend/src/modules/applications/application.service.ts) · [의뢰 수락](./backend/src/modules/invitations/invitation.service.ts) |
+| 공고 게시 또는 직접 의뢰 보내기 | 소개, 회사명, 사업 분야 | [공고 게시](./backend/src/modules/projects/project.service.ts) · [의뢰 발송](./backend/src/modules/direct-invitations/invitation.service.ts) |
+| 공고 지원 또는 직접 의뢰 수락 | 소개, 활동 분야, 보유 기술, 경력 연수(0년 가능), 시간당 단가, 포트폴리오 1개 이상 | [지원서 제출](./backend/src/modules/applications/application.service.ts) · [의뢰 수락](./backend/src/modules/direct-invitations/invitation.service.ts) |
 
 **사진과 작업물 등록**은 첫 활동을 등록한 본인이 할 수 있다. [프로필 경로](./backend/src/modules/profile/profile.route.ts)가 등록 자격을 먼저 확인하고 [파일 검사](./backend/src/modules/profile/portfolio.file.ts)가 크기·종류와 이미지 본문까지 읽을 수 있는지 검사한다. 사진·포트폴리오·채팅에 손상된 이미지를 첨부하면 저장 전에 거절한다.
 
@@ -378,28 +380,28 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 시작점 | 웹에서 확인 | 서버와 저장 위치 |
 | --- | --- | --- |
 | 다른 회원이 모집하는 공고에 지원 | [`ProjectDetail.tsx`](./frontend/src/features/projects/manage/ProjectDetail.tsx) → [`ApplicationForm.tsx`](./frontend/src/features/applications/ApplicationForm.tsx) | [`application.service.ts`](./backend/src/modules/applications/application.service.ts) → [`Application`](./backend/prisma/schema/application.prisma). 선정되면 [`Contract`](./backend/prisma/schema/contract.prisma)로 이어진다. |
-| 다른 회원의 프로필에서 직접 의뢰 | [`FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx) → [`DirectInviteButton.tsx`](./frontend/src/features/invitations/DirectInviteButton.tsx)에서 내가 모집 중인 공고 선택 → [`InvitationList.tsx`](./frontend/src/features/invitations/InvitationList.tsx) | `POST /api/v1/invitations` → [`invitation.route.ts`](./backend/src/modules/invitations/invitation.route.ts) → [`invitation.controller.ts`](./backend/src/modules/invitations/invitation.controller.ts) → [`invitation.service.ts`](./backend/src/modules/invitations/invitation.service.ts)의 `sendInvitation`과 `respondToInvitation`. [`Invitation`](./backend/prisma/schema/invitation.prisma)과 [수락 시 실행하는 DB 함수](./backend/prisma/migrations/202612280021_invitations/migration.sql)를 확인한다. |
-| 기존 마켓의 예시 공고나 프리랜서로 개인 거래 시작 | [`PracticeStart.tsx`](./frontend/src/features/practice/PracticeStart.tsx)에서 공고 지원은 `APPLY`, 직접 의뢰는 `DIRECT`로 나눈다. | `POST /api/v1/practice` → [`practice.route.ts`](./backend/src/modules/practice/practice.route.ts) → [`practice.service.ts`](./backend/src/modules/practice/practice.service.ts)의 `start` → [`PracticeTrade`](./backend/prisma/schema/practice.prisma). 같은 회원·방식·대상에 진행 중인 거래가 있으면 이어 간다. |
+| 다른 회원의 프로필에서 직접 의뢰 | [`FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx) → [`DirectInviteButton.tsx`](./frontend/src/features/direct-invitations/DirectInviteButton.tsx)에서 내가 모집 중인 공고 선택 → [`InvitationList.tsx`](./frontend/src/features/direct-invitations/InvitationList.tsx) | `POST /api/v1/invitations` → [`invitation.route.ts`](./backend/src/modules/direct-invitations/invitation.route.ts) → [`invitation.controller.ts`](./backend/src/modules/direct-invitations/invitation.controller.ts) → [`invitation.service.ts`](./backend/src/modules/direct-invitations/invitation.service.ts)의 `sendInvitation`과 `respondToInvitation`. [`Invitation`](./backend/prisma/schema/invitation.prisma)과 [수락 시 실행하는 DB 함수](./backend/prisma/migrations/202612280021_invitations/migration.sql)를 확인한다. |
+| 기존 마켓의 예시 공고나 프리랜서로 개인 거래 시작 | [`PracticeStart.tsx`](./frontend/src/features/practice-trades/PracticeStart.tsx)에서 공고 지원은 `APPLY`, 직접 의뢰는 `DIRECT`로 나눈다. | `POST /api/v1/practice` → [`practice.route.ts`](./backend/src/modules/practice-trades/practice.route.ts) → [`practice.service.ts`](./backend/src/modules/practice-trades/practice.service.ts)의 `start` → [`PracticeTrade`](./backend/prisma/schema/practice.prisma). 같은 회원·방식·대상에 진행 중인 거래가 있으면 이어 간다. |
 
-- **분기 조건** — [`ProjectDetail.tsx`](./frontend/src/features/projects/manage/ProjectDetail.tsx)에서 `paired`, 모집 여부, 계약 유무, 소유자와 기존 예시 공고 번호(01~24)를 확인한다. `?paired=1`은 [마켓 계정 판별](./frontend/src/utils/demo.ts)을 통과한 경우에만 두 계정 경로에 사용된다. [`FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx)에서 대상이 마켓 프로필인지 확인하고 [`PracticeStart.tsx`](./frontend/src/features/practice/PracticeStart.tsx)가 직접 의뢰 대상 번호(01~20)를 확인한다.
-- **다시 열 때** — 회원 간 계약은 [`/contracts/[id]`](./frontend/src/app/contracts/%5Bid%5D/page.tsx) → [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx), 개인 거래는 [`/contracts/orders/[id]`](./frontend/src/app/contracts/orders/%5Bid%5D/page.tsx) → [`PracticeDetails.tsx`](./frontend/src/features/practice/PracticeDetails.tsx) → [`PracticeActions.tsx`](./frontend/src/features/practice/PracticeActions.tsx) 순서다.
+- **분기 조건** — [`ProjectDetail.tsx`](./frontend/src/features/projects/manage/ProjectDetail.tsx)에서 `paired`, 모집 여부, 계약 유무, 소유자와 기존 예시 공고 번호(01~24)를 확인한다. `?paired=1`은 [마켓 계정 판별](./frontend/src/utils/demo.ts)을 통과한 경우에만 두 계정 경로에 사용된다. [`FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx)에서 대상이 마켓 프로필인지 확인하고 [`PracticeStart.tsx`](./frontend/src/features/practice-trades/PracticeStart.tsx)가 직접 의뢰 대상 번호(01~20)를 확인한다.
+- **다시 열 때** — 회원 간 계약은 [`/contracts/[id]`](./frontend/src/app/contracts/%5Bid%5D/page.tsx) → [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx), 개인 거래는 [`/contracts/orders/[id]`](./frontend/src/app/contracts/orders/%5Bid%5D/page.tsx) → [`PracticeDetails.tsx`](./frontend/src/features/practice-trades/PracticeDetails.tsx) → [`PracticeActions.tsx`](./frontend/src/features/practice-trades/PracticeActions.tsx) 순서다.
 
 #### 회원 간 직접 의뢰를 따라 읽는 순서
 
-1. **공고 선택** — [발송 화면](./frontend/src/features/invitations/DirectInviteButton.tsx)의 `InviteForm`이 공고 번호와 버전을 기억한다. 작성 도중 예산이나 기간이 달라지면 공고를 다시 선택해야 한다. 목록을 새로고침하거나 작성창을 접어도 의뢰문은 남는다.
+1. **공고 선택** — [발송 화면](./frontend/src/features/direct-invitations/DirectInviteButton.tsx)의 `InviteForm`이 공고 번호와 버전을 기억한다. 작성 도중 예산이나 기간이 달라지면 공고를 다시 선택해야 한다. 목록을 새로고침하거나 작성창을 접어도 의뢰문은 남는다.
 2. **발송** — `sendInvitation`이 공고를 잠그고 소유자·버전·모집 기간을 확인한다. 시작 시각이 지났는데 예약 상태라면 [게시 함수](./backend/src/modules/projects/project.schedule.ts)가 버전을 한 번 올린다. 같은 버전에는 한 명의 답변만 기다릴 수 있고 거절·취소 뒤에도 같은 사람에게 다시 보낼 수 없다.
-3. **조회** — [내 의뢰](./frontend/src/features/invitations/InvitationList.tsx)의 `useInvitationHistory` → `GET /api/v1/me/invitations/history` → [조회 코드](./backend/src/modules/invitations/invitation.query.ts)의 `getInvitationHistory` 순이다. 받은 의뢰와 보낸 의뢰를 상태별로 10건씩 읽는다. **의뢰 더 보기**는 직전 응답의 마지막 의뢰 번호부터 이어서 요청한다. 예시 회원과의 개인 거래는 필터를 지정하지 않은 전체 목록에서 볼 수 있다.
-4. **응답** — [의뢰 카드](./frontend/src/features/invitations/InvitationCard.tsx)의 `Decision`에서 [공고 조건](./frontend/src/features/invitations/InvitationTerms.tsx)을 확인한다. 수신자는 수락·거절, 발신자는 취소할 수 있다. 수락하면 기존 대기 지원서가 있는 경우 그 제안을 유지하고, 없으면 공고 조건으로 지원서를 만든 뒤 계약 협상으로 이동한다.
-5. **지원 거절과 만료** — 같은 공고의 지원서를 직접 거절하면 [철회 함수](./backend/src/modules/invitations/invitation.withdrawal.ts)가 해당 회원의 대기 의뢰도 취소한다. 이전에 거절된 지원자의 의뢰가 남아 있으면 만료로 표시하고 다음 발송 때 처리한다. 공고가 바뀌거나 모집이 끝난 건은 [만료 사유](./backend/docs/api.md#직접-의뢰의-조회와-응답)만 안내하고 응답 버튼을 숨긴다. 확정된 변경은 [알림 수신 코드](./frontend/src/features/notifications/useNotifications.ts)가 상대방의 목록에 반영한다.
+3. **조회** — [내 의뢰](./frontend/src/features/direct-invitations/InvitationList.tsx)의 `useInvitationHistory` → `GET /api/v1/me/invitations/history` → [조회 코드](./backend/src/modules/direct-invitations/invitation.query.ts)의 `getInvitationHistory` 순이다. 받은 의뢰와 보낸 의뢰를 상태별로 10건씩 읽는다. **의뢰 더 보기**는 직전 응답의 마지막 의뢰 번호부터 이어서 요청한다. 예시 회원과의 개인 거래는 필터를 지정하지 않은 전체 목록에서 볼 수 있다.
+4. **응답** — [의뢰 카드](./frontend/src/features/direct-invitations/InvitationCard.tsx)의 `Decision`에서 [공고 조건](./frontend/src/features/direct-invitations/InvitationTerms.tsx)을 확인한다. 수신자는 수락·거절, 발신자는 취소할 수 있다. 수락하면 기존 대기 지원서가 있는 경우 그 제안을 유지하고, 없으면 공고 조건으로 지원서를 만든 뒤 계약 협상으로 이동한다.
+5. **지원 거절과 만료** — 같은 공고의 지원서를 직접 거절하면 [철회 함수](./backend/src/modules/direct-invitations/invitation.withdrawal.ts)가 해당 회원의 대기 의뢰도 취소한다. 이전에 거절된 지원자의 의뢰가 남아 있으면 만료로 표시하고 다음 발송 때 처리한다. 공고가 바뀌거나 모집이 끝난 건은 [만료 사유](./backend/docs/api.md#직접-의뢰의-조회와-응답)만 안내하고 응답 버튼을 숨긴다. 확정된 변경은 [알림 수신 코드](./frontend/src/features/notifications/useNotifications.ts)가 상대방의 목록에 반영한다.
 
 ### 개인 거래의 결제와 정산
 
-기존 마켓의 예시 공고와 프로필로 한 사람이 진행하는 거래는 [`PracticeTrade`](./backend/prisma/schema/practice.prisma)에 본인별로 저장한다. 예시 상대방이 로그인해 서명하거나 검수할 필요가 없다. [결제 화면](./frontend/src/features/practice/PracticePayment.tsx)에서 누르는 버튼에 따라 아래 두 경로로 나뉜다.
+기존 마켓의 예시 공고와 프로필로 한 사람이 진행하는 거래는 [`PracticeTrade`](./backend/prisma/schema/practice.prisma)에 본인별로 저장한다. 예시 상대방이 로그인해 서명하거나 검수할 필요가 없다. [결제 화면](./frontend/src/features/practice-trades/PracticePayment.tsx)에서 누르는 버튼에 따라 아래 두 경로로 나뉜다.
 
 | 버튼 | 어떤 처리가 일어날까? | 따라갈 코드 |
 | --- | --- | --- |
-| 결제 요청 | 결제사에 요청을 보내지 않고 개인 거래의 결제 상태를 `MOCK`으로 기록한다. | [`PracticeActions.tsx`](./frontend/src/features/practice/PracticeActions.tsx) → `POST /api/v1/practice/:id/actions` → [`advance`의 `PAY` 처리](./backend/src/modules/practice/practice.service.ts) |
-| 토스 카드 결제 | 토스 테스트 결제가 가능한 경우 제공한다. 주문을 만들고 카드 결제창에서 돌아온 뒤 서버에서 승인 결과를 확인한다. | [`practice.route.ts`](./backend/src/modules/practice/practice.route.ts) → [`practice.payment.ts`](./backend/src/modules/practice/practice.payment.ts) · [복귀 화면](./frontend/src/features/practice/PracticeCallback.tsx) |
+| 결제 요청 | 결제사에 요청을 보내지 않고 개인 거래의 결제 상태를 `MOCK`으로 기록한다. | [`PracticeActions.tsx`](./frontend/src/features/practice-trades/PracticeActions.tsx) → `POST /api/v1/practice/:id/actions` → [`advance`의 `PAY` 처리](./backend/src/modules/practice-trades/practice.service.ts) |
+| 토스 카드 결제 | 토스 테스트 결제가 가능한 경우 제공한다. 주문을 만들고 카드 결제창에서 돌아온 뒤 서버에서 승인 결과를 확인한다. | [`practice.route.ts`](./backend/src/modules/practice-trades/practice.route.ts) → [`practice.payment.ts`](./backend/src/modules/practice-trades/practice.payment.ts) · [복귀 화면](./frontend/src/features/practice-trades/PracticeCallback.tsx) |
 
 - **승인 결과 다시 확인**은 카드 결제 결과를 아직 모를 때 쓴다. 결제창에서 두 번 돌아와도 승인 요청을 반복하지 않는다. 실패가 확인되면 다시 결제할 수 있고, 이전 주문의 늦은 응답은 새 결제에 반영되지 않는다.
 - **공고에 지원한 경우**(`APPLY`) 결제 후 본인이 작업 내용을 납품하면 검수와 모의 정산이 이어진다.
@@ -408,7 +410,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 ### 계약부터 결제와 후기까지
 
-계약 기록을 처음 만드는 곳은 [지원자 선정](./backend/src/modules/applications/application.service.ts) 또는 [직접 의뢰 수락](./backend/src/modules/invitations/invitation.service.ts)이다. 그다음 계약 화면에서 일어나는 일은 [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts)에서 주소를 찾고 [`contract.controller.ts`](./backend/src/modules/contracts/contract.controller.ts)에서 호출하는 함수를 따라가면 된다. 예를 들어 `/offers/:id/accept`의 번호는 제안, `/contracts/:id/signatures`의 번호는 계약, `/deliveries/:id/revisions`의 번호는 납품본을 가리킨다.
+계약 기록을 처음 만드는 곳은 [지원자 선정](./backend/src/modules/applications/application.service.ts) 또는 [직접 의뢰 수락](./backend/src/modules/direct-invitations/invitation.service.ts)이다. 그다음 계약 화면에서 일어나는 일은 [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts)에서 주소를 찾고 [`contract.controller.ts`](./backend/src/modules/contracts/contract.controller.ts)에서 호출하는 함수를 따라가면 된다. 예를 들어 `/offers/:id/accept`의 번호는 제안, `/contracts/:id/signatures`의 번호는 계약, `/deliveries/:id/revisions`의 번호는 납품본을 가리킨다.
 
 | 단계 | 웹에서 열 파일 | 서버에서 확인할 규칙 |
 | --- | --- | --- |
@@ -420,7 +422,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 결제사 통지 | 브라우저 복귀와 별도로 결제사가 서버에 직접 보낸다. | [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts)의 `POST /api/v1/webhooks/toss` → [`payment-sync.service.ts`](./backend/src/modules/payments/payment-sync.service.ts)의 `syncToss`에서 주문 정보와 결제사의 최신 상태를 대조한다. |
 | 납품과 검수 | [`WorkProgress.tsx`](./frontend/src/features/contracts/components/WorkProgress.tsx) → [`Delivery.tsx`](./frontend/src/features/contracts/components/Delivery.tsx) → [`DeliveryReview.tsx`](./frontend/src/features/contracts/components/DeliveryReview.tsx) | 진행률 100%만으로 정산되지 않는다. 검수 중 옛 버전 승인은 거절하고 완료 뒤 재요청에는 기존 결과를 돌려준다. [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts)의 `completeContract`에서 의뢰인의 최신 납품 승인과 수정 요청 여부를 확인한다. |
 | 모의 정산 | [`TradeLedger.tsx`](./frontend/src/features/payments/ledger/TradeLedger.tsx)에서 수익과 지출 확인 | [`settlement.ts`](./backend/src/modules/contracts/settlement.ts)의 `settlementAmounts`가 계약의 수수료율로 계산한다. 1,000원에 10%라면 수수료 100원, 순지급액 900원이다. [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts)에서 결제 `RELEASED`와 계약 `COMPLETED`를 기록한다. |
-| 상호 후기 | [`ReviewPanel.tsx`](./frontend/src/features/reviews/components/ReviewPanel.tsx) → [`ReviewForm.tsx`](./frontend/src/features/reviews/components/ReviewForm.tsx) | [`review.service.ts`](./backend/src/modules/reviews/review.service.ts)의 `createReview`에서 계약 완료 여부, 당사자와 중복 작성 여부를 검사한다. 받는 사람이 계약에서 맡은 역할을 `targetRole`에 기록한다. [공개 프로필](./backend/src/modules/profile/profile.service.ts)에서는 해당 역할로 받은 후기만 집계한다. |
+| 상호 후기 | [`ReviewPanel.tsx`](./frontend/src/features/contract-reviews/components/ReviewPanel.tsx) → [`ReviewForm.tsx`](./frontend/src/features/contract-reviews/components/ReviewForm.tsx) | [`review.service.ts`](./backend/src/modules/contract-reviews/review.service.ts)의 `createReview`에서 계약 완료 여부, 당사자와 중복 작성 여부를 검사한다. 받는 사람이 계약에서 맡은 역할을 `targetRole`에 기록한다. [공개 프로필](./backend/src/modules/profile/profile.service.ts)에서는 해당 역할로 받은 후기만 집계한다. |
 
 **결제 상태를 확인하는 동안**
 
@@ -442,15 +444,15 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | [결제 내역](./frontend/src/app/me/payments/page.tsx) | 내가 일을 맡긴 거래의 승인액·환불액·순지출 | `TradeLedger`의 `CLIENT` → `GET /me/payments` |
 | [수익 내역](./frontend/src/app/me/earnings/page.tsx) | 내가 일한 거래의 보관액·수수료·순지급액 | `TradeLedger`의 `FREELANCER` → `GET /me/earnings` |
 | [정산 관리](./frontend/src/app/admin/settlements/page.tsx) | 권한이 있는 담당자가 주문별 결제·환불·정산 기록을 대조 | `TradeLedger`의 `ADMIN` → `GET /admin/settlements` |
-| [관리자 홈](./frontend/src/app/admin/page.tsx) | `METRICS` 권한으로 회원·공고·거래 등의 집계 조회 | [`MetricsDashboard`](./frontend/src/features/metrics/MetricsDashboard.tsx) → [`GET /admin/metrics`](./backend/src/modules/metrics/metrics.route.ts) |
+| [관리자 홈](./frontend/src/app/admin/page.tsx) | `METRICS` 권한으로 회원·공고·거래 등의 집계 조회 | [`MetricsDashboard`](./frontend/src/features/admin-metrics/MetricsDashboard.tsx) → [`GET /admin/metrics`](./backend/src/modules/admin-metrics/metrics.route.ts) |
 
-앞의 세 화면은 [`TradeLedger.tsx`](./frontend/src/features/payments/ledger/TradeLedger.tsx)와 [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts)를 공유한다. 개인 거래는 [`PracticeList.tsx`](./frontend/src/features/practice/PracticeList.tsx)가 본인의 결제·수익 화면에 따로 표시한다. 회원 간 거래 합계와 관리자 정산 목록에서는 제외한다.
+앞의 세 화면은 [`TradeLedger.tsx`](./frontend/src/features/payments/ledger/TradeLedger.tsx)와 [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts)를 공유한다. 개인 거래는 [`PracticeList.tsx`](./frontend/src/features/practice-trades/PracticeList.tsx)가 본인의 결제·수익 화면에 따로 표시한다. 회원 간 거래 합계와 관리자 정산 목록에서는 제외한다.
 
 **운영 통계 비교 · 도전 10**　`/admin`에서 **직전 기간과 비교**를 선택하고 **조회**를 누른다. 3월 1~2일을 조회하면 바로 앞 이틀과 비교한다. 2024년처럼 윤년이면 2월 28~29일이다. 신규 회원·공고·거래와 수수료에는 직전 값과 증감량이 함께 나온다. 거래 상태별 건수와 결제·정산 표에서는 두 기간의 실제 값을 대조할 수 있다.
 
-1. [`MetricsFilters`](./frontend/src/features/metrics/MetricsFilters.tsx)에서 날짜를 직접 입력하면 조회 기간이 고정된다. **이번 달**을 누르고 조회하면 다시 한국 시간 이번 달 1일부터 오늘까지를 조회한다. [`useMetrics`](./frontend/src/features/metrics/MetricsDashboard.tsx)는 이때 날짜를 보내지 않아 자정이 지나면 다음 갱신에서 새 날짜를 받는다. 화면을 보고 있는 동안 1분마다 갱신하며 조회한 조건은 주소에 남는다.
-2. [라우터](./backend/src/modules/metrics/metrics.route.ts)가 로그인과 통계 권한을 확인하면 [`showMetrics`](./backend/src/modules/metrics/metrics.controller.ts)가 [날짜와 조건](./backend/src/modules/metrics/metrics.schema.ts)을 검사한다. [`getMetrics`](./backend/src/modules/metrics/metrics.service.ts)는 비교가 필요할 때만 직전 기간을 계산한다.
-3. [`readMetrics`](./backend/src/modules/metrics/metrics.query.ts)가 [DB 함수](./backend/prisma/migrations/202612280018_metrics/migration.sql)로 두 기간을 한 번에 읽는다. 권한이 사라지면 결과를 반환하지 않는다. 고정 번호의 마켓 회원·공고는 각 기간에서 초기 등록 자료로 분류한다. [`MetricsSummary`](./frontend/src/features/metrics/MetricsSummary.tsx)는 계약 생성일과 승인·환불·정산 처리일을 구분해 보여 준다. 세부 기준은 [통계 API](./backend/docs/api.md#운영-통계와-직전-기간-비교)에 있다.
+1. [`MetricsFilters`](./frontend/src/features/admin-metrics/MetricsFilters.tsx)에서 날짜를 직접 입력하면 조회 기간이 고정된다. **이번 달**을 누르고 조회하면 다시 한국 시간 이번 달 1일부터 오늘까지를 조회한다. [`useMetrics`](./frontend/src/features/admin-metrics/MetricsDashboard.tsx)는 이때 날짜를 보내지 않아 자정이 지나면 다음 갱신에서 새 날짜를 받는다. 화면을 보고 있는 동안 1분마다 갱신하며 조회한 조건은 주소에 남는다.
+2. [라우터](./backend/src/modules/admin-metrics/metrics.route.ts)가 로그인과 통계 권한을 확인하면 [`showMetrics`](./backend/src/modules/admin-metrics/metrics.controller.ts)가 [날짜와 조건](./backend/src/modules/admin-metrics/metrics.schema.ts)을 검사한다. [`getMetrics`](./backend/src/modules/admin-metrics/metrics.service.ts)는 비교가 필요할 때만 직전 기간을 계산한다.
+3. [`readMetrics`](./backend/src/modules/admin-metrics/metrics.query.ts)가 [DB 함수](./backend/prisma/migrations/202612280018_metrics/migration.sql)로 두 기간을 한 번에 읽는다. 권한이 사라지면 결과를 반환하지 않는다. 고정 번호의 마켓 회원·공고는 각 기간에서 초기 등록 자료로 분류한다. [`MetricsSummary`](./frontend/src/features/admin-metrics/MetricsSummary.tsx)는 계약 생성일과 승인·환불·정산 처리일을 구분해 보여 준다. 세부 기준은 [통계 API](./backend/docs/api.md#운영-통계와-직전-기간-비교)에 있다.
 
 ### 신고 처리와 회원 이용 제한
 
@@ -853,14 +855,14 @@ npm run test:e2e
 
 ### 직접 의뢰 화면
 
-[`frontend/src/features/invitations/`](./frontend/src/features/invitations) · 프리랜서의 공개 프로필에서 의뢰를 보내고 받은 쪽이 제안을 검토한다.
+[`frontend/src/features/direct-invitations/`](./frontend/src/features/direct-invitations) · 프리랜서의 공개 프로필에서 의뢰를 보내고 받은 쪽이 제안을 검토한다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`DirectInviteButton.tsx`](./frontend/src/features/invitations/DirectInviteButton.tsx) | 선택한 공고의 버전과 의뢰문을 따로 보관한다. 조건이 바뀌면 재선택을 안내하고 발송 후 내역으로 이동한다. |
-| [`InvitationList.tsx`](./frontend/src/features/invitations/InvitationList.tsx) | 주소에 보관한 방향·상태로 내역을 10건씩 읽고, 알림이나 30초 주기로 갱신한다. |
-| [`InvitationCard.tsx`](./frontend/src/features/invitations/InvitationCard.tsx) | 상대 이름·상태·만료 사유를 표시한다. 응답을 확인받고 수락하면 협상할 계약으로 이동한다. |
-| [`InvitationTerms.tsx`](./frontend/src/features/invitations/InvitationTerms.tsx) | 발송과 응답 화면에 공고 버전, 원화 예산, 기간과 한국 시각 기준 마감을 같은 형식으로 표시한다. |
+| [`DirectInviteButton.tsx`](./frontend/src/features/direct-invitations/DirectInviteButton.tsx) | 선택한 공고의 버전과 의뢰문을 따로 보관한다. 조건이 바뀌면 재선택을 안내하고 발송 후 내역으로 이동한다. |
+| [`InvitationList.tsx`](./frontend/src/features/direct-invitations/InvitationList.tsx) | 주소에 보관한 방향·상태로 내역을 10건씩 읽고, 알림이나 30초 주기로 갱신한다. |
+| [`InvitationCard.tsx`](./frontend/src/features/direct-invitations/InvitationCard.tsx) | 상대 이름·상태·만료 사유를 표시한다. 응답을 확인받고 수락하면 협상할 계약으로 이동한다. |
+| [`InvitationTerms.tsx`](./frontend/src/features/direct-invitations/InvitationTerms.tsx) | 발송과 응답 화면에 공고 버전, 원화 예산, 기간과 한국 시각 기준 마감을 같은 형식으로 표시한다. |
 
 ### 알림 화면
 
@@ -926,37 +928,37 @@ npm run test:e2e
 
 ### 개인 거래 화면
 
-[`frontend/src/features/practice/`](./frontend/src/features/practice) · 한 회원이 자신의 거래를 시작하고 이어 가는 흐름이다. 결제 결과를 받고 영수증을 확인하는 화면까지 이 폴더에서 찾는다.
+[`frontend/src/features/practice-trades/`](./frontend/src/features/practice-trades) · 한 회원이 자신의 거래를 시작하고 이어 가는 흐름이다. 결제 결과를 받고 영수증을 확인하는 화면까지 이 폴더에서 찾는다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`PracticeStart.tsx`](./frontend/src/features/practice/PracticeStart.tsx) | 예시 공고 지원이나 직접 의뢰를 시작할 때 진행 중인 거래를 찾고 새 제안을 받는다. 지원을 마치면 본인의 추천 목록을 갱신한다. |
-| [`PracticeList.tsx`](./frontend/src/features/practice/PracticeList.tsx) | 현재 화면에 맞는 개인 거래만 추린다. 결제 내역은 결제일, 수익 내역은 정산일을 기준으로 기간을 비교한다. |
-| [`PracticeDetails.tsx`](./frontend/src/features/practice/PracticeDetails.tsx) | 내 개인 거래 한 건의 계약 조건, 진행 단계와 다음 작업, 결제 내역을 모아 보여 준다. |
-| [`PracticeActions.tsx`](./frontend/src/features/practice/PracticeActions.tsx) | 거래 단계에 맞춰 서명, 결제, 납품, 검수와 후기 입력을 한 번에 하나씩 제공한다. |
-| [`PracticePayment.tsx`](./frontend/src/features/practice/PracticePayment.tsx) | 바로 결제와 토스 카드 결제를 구분한다. 승인 대기 중에는 결과만 조회하고 실패가 확인되면 재시도 안내를 표시한다. |
-| [`PracticeCallback.tsx`](./frontend/src/features/practice/PracticeCallback.tsx) | 개인 거래의 카드 결제 복귀 정보를 확인해 계약으로 돌아가거나, 실패가 확정되면 재시도를 안내한다. |
-| [`PracticeReceipt.tsx`](./frontend/src/features/practice/PracticeReceipt.tsx) | 결제 후 확인할 수 있는 금액과 납품 내용, 거래가 끝난 뒤 양측의 후기를 보여 준다. |
-| [`practice.ts`](./frontend/src/features/practice/practice.ts) | 개인 거래 화면과 API의 경로, 캐시 키, 단계별 요청 형식과 표시 문구를 공유한다. |
+| [`PracticeStart.tsx`](./frontend/src/features/practice-trades/PracticeStart.tsx) | 예시 공고 지원이나 직접 의뢰를 시작할 때 진행 중인 거래를 찾고 새 제안을 받는다. 지원을 마치면 본인의 추천 목록을 갱신한다. |
+| [`PracticeList.tsx`](./frontend/src/features/practice-trades/PracticeList.tsx) | 현재 화면에 맞는 개인 거래만 추린다. 결제 내역은 결제일, 수익 내역은 정산일을 기준으로 기간을 비교한다. |
+| [`PracticeDetails.tsx`](./frontend/src/features/practice-trades/PracticeDetails.tsx) | 내 개인 거래 한 건의 계약 조건, 진행 단계와 다음 작업, 결제 내역을 모아 보여 준다. |
+| [`PracticeActions.tsx`](./frontend/src/features/practice-trades/PracticeActions.tsx) | 거래 단계에 맞춰 서명, 결제, 납품, 검수와 후기 입력을 한 번에 하나씩 제공한다. |
+| [`PracticePayment.tsx`](./frontend/src/features/practice-trades/PracticePayment.tsx) | 바로 결제와 토스 카드 결제를 구분한다. 승인 대기 중에는 결과만 조회하고 실패가 확인되면 재시도 안내를 표시한다. |
+| [`PracticeCallback.tsx`](./frontend/src/features/practice-trades/PracticeCallback.tsx) | 개인 거래의 카드 결제 복귀 정보를 확인해 계약으로 돌아가거나, 실패가 확정되면 재시도를 안내한다. |
+| [`PracticeReceipt.tsx`](./frontend/src/features/practice-trades/PracticeReceipt.tsx) | 결제 후 확인할 수 있는 금액과 납품 내용, 거래가 끝난 뒤 양측의 후기를 보여 준다. |
+| [`practice.ts`](./frontend/src/features/practice-trades/practice.ts) | 개인 거래 화면과 API의 경로, 캐시 키, 단계별 요청 형식과 표시 문구를 공유한다. |
 
 ### 후기 화면
 
-[`frontend/src/features/reviews/components/`](./frontend/src/features/reviews/components) · 완료된 계약에서 상대방을 평가할 수 있는지 먼저 확인하고 입력 폼을 연다.
+[`frontend/src/features/contract-reviews/components/`](./frontend/src/features/contract-reviews/components) · 완료된 계약에서 상대방을 평가할 수 있는지 먼저 확인하고 입력 폼을 연다. 개인 거래 화면도 같은 [후기 입력 폼](./frontend/src/features/contract-reviews/components/ReviewForm.tsx)을 쓰며 저장은 [개인 거래 동작](./frontend/src/features/practice-trades/PracticeActions.tsx)에서 처리한다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`ReviewPanel.tsx`](./frontend/src/features/reviews/components/ReviewPanel.tsx) | 계약 상세에 내 평가와 상대방 평가를 구분해 표시하고 아직 작성하지 않은 회원에게 등록 폼을 제공한다. |
-| [`ReviewForm.tsx`](./frontend/src/features/reviews/components/ReviewForm.tsx) | 계약 후기와 개인 거래 후기에서 공통으로 사용하는 별점과 본문 입력을 관리한다. |
+| [`ReviewPanel.tsx`](./frontend/src/features/contract-reviews/components/ReviewPanel.tsx) | 계약 상세에 내 평가와 상대방 평가를 구분해 표시하고 아직 작성하지 않은 회원에게 등록 폼을 제공한다. |
+| [`ReviewForm.tsx`](./frontend/src/features/contract-reviews/components/ReviewForm.tsx) | 계약 후기와 개인 거래 후기에서 공통으로 사용하는 별점과 본문 입력을 관리한다. |
 
 ### 통계 화면
 
-[`frontend/src/features/metrics/`](./frontend/src/features/metrics) · 관리자 홈에서 회원·공고·거래 통계를 조회하고 요약한다. 내 수익과 지출은 [거래 내역](#내-거래-내역과-관리자-통계)에서 찾는다.
+[`frontend/src/features/admin-metrics/`](./frontend/src/features/admin-metrics) · 관리자 홈에서 회원·공고·거래 통계를 조회하고 요약한다. 내 수익과 지출은 [거래 내역](#내-거래-내역과-관리자-통계)에서 찾는다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`MetricsDashboard.tsx`](./frontend/src/features/metrics/MetricsDashboard.tsx) | 통계 권한을 확인하고 주소에 반영된 조건으로 1분마다 조회한다. 갱신 실패 시 이전 결과를 숨긴다. |
-| [`MetricsFilters.tsx`](./frontend/src/features/metrics/MetricsFilters.tsx) | 이번 달 자동 조회와 직접 입력한 날짜를 구분하고 자료·거래 상태·직전 기간 비교 조건을 조회할 때 적용한다. |
-| [`MetricsSummary.tsx`](./frontend/src/features/metrics/MetricsSummary.tsx) | 주요 지표의 증감량과 양쪽 기간의 거래 상태별 건수, 승인·환불·정산 금액을 표시한다. |
+| [`MetricsDashboard.tsx`](./frontend/src/features/admin-metrics/MetricsDashboard.tsx) | 통계 권한을 확인하고 주소에 반영된 조건으로 1분마다 조회한다. 갱신 실패 시 이전 결과를 숨긴다. |
+| [`MetricsFilters.tsx`](./frontend/src/features/admin-metrics/MetricsFilters.tsx) | 이번 달 자동 조회와 직접 입력한 날짜를 구분하고 자료·거래 상태·직전 기간 비교 조건을 조회할 때 적용한다. |
+| [`MetricsSummary.tsx`](./frontend/src/features/admin-metrics/MetricsSummary.tsx) | 주요 지표의 증감량과 양쪽 기간의 거래 상태별 건수, 승인·환불·정산 금액을 표시한다. |
 
 ### 신고와 운영 화면
 
@@ -1102,16 +1104,16 @@ npm run test:e2e
 
 ### 직접 의뢰 API
 
-[`backend/src/modules/invitations/`](./backend/src/modules/invitations) · 공고 작성자가 특정 회원에게 의뢰한다. 수락할 때는 [DB 함수가 정의된 SQL](./backend/prisma/migrations/202612280021_invitations/migration.sql)까지 이어서 본다.
+[`backend/src/modules/direct-invitations/`](./backend/src/modules/direct-invitations) · 공고 작성자가 특정 회원에게 의뢰한다. 수락할 때는 [DB 함수가 정의된 SQL](./backend/prisma/migrations/202612280021_invitations/migration.sql)까지 이어서 본다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`invitation.route.ts`](./backend/src/modules/invitations/invitation.route.ts) | 전체 목록·이력·발송·응답 경로를 인증과 캐시 금지 설정, 컨트롤러에 연결한다. |
-| [`invitation.controller.ts`](./backend/src/modules/invitations/invitation.controller.ts) | 세션의 회원 번호를 사용한다. 조회 조건과 의뢰 번호를 확인해 요청을 넘기고 결과와 HTTP 상태를 돌려준다. |
-| [`invitation.schema.ts`](./backend/src/modules/invitations/invitation.schema.ts) | 공고·버전·수신자·문구와 응답 종류, 이력 조회 방향·상태·다음 위치, 만료 사유의 형식을 정한다. |
-| [`invitation.service.ts`](./backend/src/modules/invitations/invitation.service.ts) | 공고 잠금과 소유권을 확인해 발송·응답을 처리하고, 계약 생성 및 알림 저장을 조율한다. |
-| [`invitation.query.ts`](./backend/src/modules/invitations/invitation.query.ts) | 본인 의뢰의 만료 사유를 판정하고 기존 전체 목록 또는 10건씩 나눈 내역을 조회한다. 유효한 대기 건만 조건을 제공한다. |
-| [`invitation.withdrawal.ts`](./backend/src/modules/invitations/invitation.withdrawal.ts) | 일반 지원이 거절된 회원의 대기 의뢰를 같은 거래 안에서 철회하고 상대에게 보낼 알림을 돌려준다. |
+| [`invitation.route.ts`](./backend/src/modules/direct-invitations/invitation.route.ts) | 전체 목록·이력·발송·응답 경로를 인증과 캐시 금지 설정, 컨트롤러에 연결한다. |
+| [`invitation.controller.ts`](./backend/src/modules/direct-invitations/invitation.controller.ts) | 세션의 회원 번호를 사용한다. 조회 조건과 의뢰 번호를 확인해 요청을 넘기고 결과와 HTTP 상태를 돌려준다. |
+| [`invitation.schema.ts`](./backend/src/modules/direct-invitations/invitation.schema.ts) | 공고·버전·수신자·문구와 응답 종류, 이력 조회 방향·상태·다음 위치, 만료 사유의 형식을 정한다. |
+| [`invitation.service.ts`](./backend/src/modules/direct-invitations/invitation.service.ts) | 공고 잠금과 소유권을 확인해 발송·응답을 처리하고, 계약 생성 및 알림 저장을 조율한다. |
+| [`invitation.query.ts`](./backend/src/modules/direct-invitations/invitation.query.ts) | 본인 의뢰의 만료 사유를 판정하고 기존 전체 목록 또는 10건씩 나눈 내역을 조회한다. 유효한 대기 건만 조건을 제공한다. |
+| [`invitation.withdrawal.ts`](./backend/src/modules/direct-invitations/invitation.withdrawal.ts) | 일반 지원이 거절된 회원의 대기 의뢰를 같은 거래 안에서 철회하고 상대에게 보낼 알림을 돌려준다. |
 
 ### 알림 저장과 읽음
 
@@ -1191,37 +1193,37 @@ npm run test:e2e
 
 ### 개인 거래 API
 
-[`backend/src/modules/practice/`](./backend/src/modules/practice) · `app.ts`에 등록된 `/api/v1/practice` 아래 요청을 처리한다. 현재 회원의 개인 거래에서 허용되는 다음 단계인지 확인한다.
+[`backend/src/modules/practice-trades/`](./backend/src/modules/practice-trades) · `app.ts`에 등록된 `/api/v1/practice` 아래 요청을 처리한다. 현재 회원의 개인 거래에서 허용되는 다음 단계인지 확인한다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`practice.route.ts`](./backend/src/modules/practice/practice.route.ts) | 로그인한 회원의 개인 거래 조회·시작·단계 변경과 테스트 카드 결제 요청을 검증해 서비스로 보낸다. |
-| [`practice.schema.ts`](./backend/src/modules/practice/practice.schema.ts) | 추천과 개인 지원이 함께 쓰는 마켓 공고 번호와 작성자 기준, 단계별 요청 형식, 화면에 공개할 개인 거래 필드를 정의한다. |
-| [`practice.service.ts`](./backend/src/modules/practice/practice.service.ts) | 기존 개인 거래를 찾거나 새로 만들고 서명·모의 결제·납품·검수·정산·후기를 처리한다. 지원과 직접 의뢰의 다음 단계가 다르다. |
-| [`practice.payment.ts`](./backend/src/modules/practice/practice.payment.ts) | 본인 거래에 테스트 주문을 만든다. 중복 승인은 현재 상태를 반환하고, 재조회 결과는 같은 주문에만 반영한다. |
+| [`practice.route.ts`](./backend/src/modules/practice-trades/practice.route.ts) | 로그인한 회원의 개인 거래 조회·시작·단계 변경과 테스트 카드 결제 요청을 검증해 서비스로 보낸다. |
+| [`practice.schema.ts`](./backend/src/modules/practice-trades/practice.schema.ts) | 추천과 개인 지원이 함께 쓰는 마켓 공고 번호와 작성자 기준, 단계별 요청 형식, 화면에 공개할 개인 거래 필드를 정의한다. |
+| [`practice.service.ts`](./backend/src/modules/practice-trades/practice.service.ts) | 기존 개인 거래를 찾거나 새로 만들고 서명·모의 결제·납품·검수·정산·후기를 처리한다. 지원과 직접 의뢰의 다음 단계가 다르다. |
+| [`practice.payment.ts`](./backend/src/modules/practice-trades/practice.payment.ts) | 본인 거래에 테스트 주문을 만든다. 중복 승인은 현재 상태를 반환하고, 재조회 결과는 같은 주문에만 반영한다. |
 
 ### 평가 API
 
-[`backend/src/modules/reviews/`](./backend/src/modules/reviews) · 계약을 완료한 사람이 상대에게 남기는 평가를 다룬다. 다른 회원이 볼 평판을 읽을 때는 프로필 조회도 확인한다.
+[`backend/src/modules/contract-reviews/`](./backend/src/modules/contract-reviews) · 계약을 완료한 사람이 상대에게 남기는 평가를 다룬다. 다른 회원이 볼 평판을 읽을 때는 프로필 조회도 확인한다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`review.route.ts`](./backend/src/modules/reviews/review.route.ts) | 계약별 후기 등록 경로에서 인증과 본문 검사를 차례로 거친 뒤 등록 요청을 컨트롤러에 넘긴다. |
-| [`review.schema.ts`](./backend/src/modules/reviews/review.schema.ts) | 별점은 1~5점, 글은 공백을 다듬어 2~1,000자로 제한한다. 평가 태그는 중복 없이 최대 다섯 개까지 허용한다. |
-| [`review.controller.ts`](./backend/src/modules/reviews/review.controller.ts) | 로그인 정보와 경로에서 작성자와 계약을 정하고, 저장된 후기를 생성 응답으로 보낸다. |
-| [`review.service.ts`](./backend/src/modules/reviews/review.service.ts) | 계약 완료 여부와 역할별 태그·중복을 검사하고, 대상 역할이 담긴 후기와 같은 후기를 가리키는 알림을 함께 저장한다. |
+| [`review.route.ts`](./backend/src/modules/contract-reviews/review.route.ts) | 계약별 후기 등록 경로에서 인증과 본문 검사를 차례로 거친 뒤 등록 요청을 컨트롤러에 넘긴다. |
+| [`review.schema.ts`](./backend/src/modules/contract-reviews/review.schema.ts) | 별점은 1~5점, 글은 공백을 다듬어 2~1,000자로 제한한다. 평가 태그는 중복 없이 최대 다섯 개까지 허용한다. |
+| [`review.controller.ts`](./backend/src/modules/contract-reviews/review.controller.ts) | 로그인 정보와 경로에서 작성자와 계약을 정하고, 저장된 후기를 생성 응답으로 보낸다. |
+| [`review.service.ts`](./backend/src/modules/contract-reviews/review.service.ts) | 계약 완료 여부와 역할별 태그·중복을 검사하고, 대상 역할이 담긴 후기와 같은 후기를 가리키는 알림을 함께 저장한다. |
 
 ### 통계 API
 
-[`backend/src/modules/metrics/`](./backend/src/modules/metrics) · 관리자 통계 조회(`GET /api/v1/admin/metrics`)에 필요한 권한과 집계 기준을 정한다. 본인 거래의 수익·지출은 [거래 내역 API](./backend/src/modules/payments/ledger.route.ts)에서 처리한다.
+[`backend/src/modules/admin-metrics/`](./backend/src/modules/admin-metrics) · 관리자 통계 조회(`GET /api/v1/admin/metrics`)에 필요한 권한과 집계 기준을 정한다. 본인 거래의 수익·지출은 [거래 내역 API](./backend/src/modules/payments/ledger.route.ts)에서 처리한다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`metrics.route.ts`](./backend/src/modules/metrics/metrics.route.ts) | 로그인과 통계 조회 권한을 확인한 뒤 컨트롤러로 연결한다. |
-| [`metrics.controller.ts`](./backend/src/modules/metrics/metrics.controller.ts) | 조회 조건을 검증하고 세션의 회원 번호를 서비스에 전달한다. 응답이 저장되지 않게 설정한다. |
-| [`metrics.schema.ts`](./backend/src/modules/metrics/metrics.schema.ts) | 날짜와 자료 구분, 계약 상태, 비교 옵션을 검사하고 기본 기간과 직전 기간, 응답 형식을 정의한다. |
-| [`metrics.service.ts`](./backend/src/modules/metrics/metrics.service.ts) | 요청한 기간의 집계가 모두 있는지 확인한다. 마켓 예시 회원·공고를 기간별로 분류하고 비교를 요청한 경우에만 `previous`를 추가한다. |
-| [`metrics.query.ts`](./backend/src/modules/metrics/metrics.query.ts) | 한 SQL 문에서 기간별 DB 집계와 마켓 자료 건수를 읽어 선택한 기간부터 순서대로 반환한다. |
+| [`metrics.route.ts`](./backend/src/modules/admin-metrics/metrics.route.ts) | 로그인과 통계 조회 권한을 확인한 뒤 컨트롤러로 연결한다. |
+| [`metrics.controller.ts`](./backend/src/modules/admin-metrics/metrics.controller.ts) | 조회 조건을 검증하고 세션의 회원 번호를 서비스에 전달한다. 응답이 저장되지 않게 설정한다. |
+| [`metrics.schema.ts`](./backend/src/modules/admin-metrics/metrics.schema.ts) | 날짜와 자료 구분, 계약 상태, 비교 옵션을 검사하고 기본 기간과 직전 기간, 응답 형식을 정의한다. |
+| [`metrics.service.ts`](./backend/src/modules/admin-metrics/metrics.service.ts) | 요청한 기간의 집계가 모두 있는지 확인한다. 마켓 예시 회원·공고를 기간별로 분류하고 비교를 요청한 경우에만 `previous`를 추가한다. |
+| [`metrics.query.ts`](./backend/src/modules/admin-metrics/metrics.query.ts) | 한 SQL 문에서 기간별 DB 집계와 마켓 자료 건수를 읽어 선택한 기간부터 순서대로 반환한다. |
 
 ### 신고와 회원 관리 API
 

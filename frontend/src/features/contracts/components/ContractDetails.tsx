@@ -12,8 +12,8 @@ import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
 import { ContractChat } from '@/features/chat/ContractChat';
+import { ReviewPanel } from '@/features/contract-reviews/components/ReviewPanel';
 import { PaymentStatusBadge } from '@/features/payments/components/PaymentStatusBadge';
-import { ReviewPanel } from '@/features/reviews/components/ReviewPanel';
 import { useHealth } from '@/lib/useHealth';
 
 import { type Contract, type ContractStatus, formatMoney, statusName } from '../contract.types';

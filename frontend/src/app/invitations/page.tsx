@@ -6,7 +6,7 @@
 import { Suspense } from 'react';
 
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
-import { InvitationList } from '@/features/invitations/InvitationList';
+import { InvitationList } from '@/features/direct-invitations/InvitationList';
 
 export const metadata = { title: '직접 의뢰' };
 

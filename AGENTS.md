@@ -70,7 +70,7 @@ WorkBridge는 한 계정으로 공고 등록·지원·직접 의뢰와 계약·�
 `frontend/`와 `backend/`에 폴더를 만들거나 이름을 바꿀 때 적용한다. 먼저 [두 앱의 내부 구조](./README.md#두-앱의-내부-구조)에서 위치를 고르고 [기능별 폴더 표](./README.md#같은-기능을-양쪽에서-찾는-법)에서 같은 책임을 맡은 폴더가 있는지 확인한다.
 
 1. **표기** — 직접 짓는 일반 폴더명은 영문 소문자로 시작하고 소문자와 숫자를 쓴다. 여러 단어는 하이픈 하나로 잇는다(`kebab-case`). 예를 들어 `contract-templates`로 쓰고 `ContractTemplates`, `contract_templates`, `contract templates`는 쓰지 않는다. 형식은 `^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`이다.
-2. **기능 이름** — 어떤 업무를 맡는지 드러나는 영어 명사를 쓴다. 여러 건을 다루는 업무는 `projects`, `applications`, `reviews`처럼 복수형으로 쓴다. 계정별 프로필은 `profile`, 활동이나 업무 영역은 `chat`, `practice`, `moderation`처럼 쓴다. 한 단어로 범위가 모호할 때만 대상을 덧붙인다. `misc`, `temp`, `new2`나 임의로 줄인 이름은 피한다. `api`, `ui`, `auth`, `e2e`, `s3`처럼 널리 쓰는 약어는 유지한다.
+2. **기능 이름** — 어떤 업무를 맡는지 드러나는 영어 명사를 쓴다. 여러 건을 다루는 업무는 `projects`, `applications`, `contract-reviews`처럼 복수형으로 쓴다. 계정별 프로필은 `profile`, 활동이나 업무 영역은 `chat`, `moderation`처럼 쓴다. 한 단어로 범위가 모호할 때는 `practice-trades`(개인 거래), `admin-metrics`(관리자 통계), `direct-invitations`(직접 의뢰)처럼 대상을 덧붙인다. `misc`, `temp`, `new2`나 임의로 줄인 이름은 피한다. `api`, `ui`, `auth`, `e2e`, `s3`처럼 널리 쓰는 약어는 유지한다.
 3. **두 앱의 일관성** — 같은 업무를 양쪽에서 독립된 폴더로 관리하면 `frontend/src/features/<기능>`과 `backend/src/modules/<기능>`의 마지막 이름과 철자를 일치시킨다. `projects` 옆에 같은 업무를 위한 `project`나 `project-postings`를 추가하지 않는다. 한쪽에서만 폴더가 필요하면 그쪽에만 만든다.
 4. **하위 폴더** — 한 기능에서만 쓰는 코드는 그 기능 안에 둔다. 파일이 늘면 `components`, `hooks`처럼 역할별로 묶거나 `payments/ledger`(거래 내역), `projects/manage`(공고 작성·관리)처럼 세부 업무별로 묶는다. 부모 이름이나 `frontend`, `backend`를 반복하지 않는다. `*.service.ts`, `*.schema.ts` 등 파일명으로 역할이 구분되면 폴더를 더 만들지 않는다.
 

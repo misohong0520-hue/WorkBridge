@@ -6,7 +6,7 @@
 import { withActor } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { emitCreated } from '../../realtime/notification.socket.js';
-import { withdrawRejectedInvitation } from '../invitations/invitation.withdrawal.js';
+import { withdrawRejectedInvitation } from '../direct-invitations/invitation.withdrawal.js';
 import { notify } from '../notifications/notification.service.js';
 import { requireCompleteProfile } from '../profile/profile.requirements.js';
 import { assertOpen, lockProject } from '../projects/project.lock.js';

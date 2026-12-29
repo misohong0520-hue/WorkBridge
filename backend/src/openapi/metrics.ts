@@ -3,7 +3,7 @@
  * 관리자 대시보드의 기간별 지표와 선택 사항인 직전 기간 비교 규격을 제공한다.
  */
 
-import { metricsQuery, metricsResult } from '../modules/metrics/metrics.schema.js';
+import { metricsQuery, metricsResult } from '../modules/admin-metrics/metrics.schema.js';
 import { endpoint } from './registry.js';
 
 /** 통계 조회의 검색 조건과 집계 결과를 관리자 전용 경로에 연결한다. */

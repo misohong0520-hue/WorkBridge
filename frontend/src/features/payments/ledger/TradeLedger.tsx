@@ -15,7 +15,7 @@ import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
 import type { Me } from '@/features/auth/useMe';
 import { formatMoney } from '@/features/contracts/contract.types';
-import { PracticeList } from '@/features/practice/PracticeList';
+import { PracticeList } from '@/features/practice-trades/PracticeList';
 import type { components } from '@/generated/api';
 import { api } from '@/lib/api';
 

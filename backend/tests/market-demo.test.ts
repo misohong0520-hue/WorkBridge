@@ -110,7 +110,7 @@ describe.runIf(process.env.WORKBRIDGE_MARKET_API === '1')('공개 마켓과 개�
   });
 
   it('기존 예시 회원과 공고를 일반 가입자의 통계와 구분한다', async () => {
-    const { getMetrics } = await import('../src/modules/metrics/metrics.service.js');
+    const { getMetrics } = await import('../src/modules/admin-metrics/metrics.service.js');
     const member = await signup('CLIENT');
     const userId = (await member.get(api + '/me').expect(200)).body.id as string;
     await db.adminGrant.create({ data: { userId, permission: 'METRICS' } });

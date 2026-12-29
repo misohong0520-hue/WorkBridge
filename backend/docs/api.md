@@ -338,7 +338,7 @@ HTTP 200으로 결제 처리가 끝났다고 판단하면 안 된다. `CONFIRMIN
 
 ### 운영 통계와 직전 기간 비교
 
-예를 들어 `GET /api/v1/admin/metrics?from=2024-03-01&to=2024-03-02&scope=ALL&compare=previous`는 3월 1~2일을 조회한다. 응답의 `previous`에는 바로 앞 이틀인 2월 28~29일의 집계가 들어간다. 두 기간은 [한 SQL 문](../src/modules/metrics/metrics.query.ts)으로 조회하며 자료 구분과 현재 계약 상태가 같다. 비교를 생략하면 기존 응답에 `previous` 필드가 생기지 않는다.
+예를 들어 `GET /api/v1/admin/metrics?from=2024-03-01&to=2024-03-02&scope=ALL&compare=previous`는 3월 1~2일을 조회한다. 응답의 `previous`에는 바로 앞 이틀인 2월 28~29일의 집계가 들어간다. 두 기간은 [한 SQL 문](../src/modules/admin-metrics/metrics.query.ts)으로 조회하며 자료 구분과 현재 계약 상태가 같다. 비교를 생략하면 기존 응답에 `previous` 필드가 생기지 않는다.
 
 - **기간** · 한국 시간 기준으로 시작일과 종료일을 모두 포함한다. 날짜를 생략하면 요청할 때마다 이번 달 1일부터 오늘까지 집계한다. 고정 기간은 `YYYY-MM-DD`로 보낸다.
 - **자료** · `TEST`는 회원 활동, `SEED`는 고정 번호로 등록한 예시 자료, `ALL`은 둘을 합친 값이다. 예시 회원이 직접 만든 거래는 회원 활동이다. 개인 연습 거래는 제외한다.

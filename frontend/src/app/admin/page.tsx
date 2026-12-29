@@ -3,7 +3,7 @@
  * 운영 담당자가 처음 들어오는 관리자 홈이다.
  */
 
-import { MetricsDashboard } from '@/features/metrics/MetricsDashboard';
+import { MetricsDashboard } from '@/features/admin-metrics/MetricsDashboard';
 
 /** 기간과 데이터 범위 선택, 통계 조회와 표시를 담당하는 MetricsDashboard를 배치한다. */
 export default function Page() {

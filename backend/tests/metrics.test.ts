@@ -5,7 +5,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { metricsQuery, previousRange, resolveRange } from '../src/modules/metrics/metrics.schema.js';
+import {
+  metricsQuery,
+  previousRange,
+  resolveRange,
+} from '../src/modules/admin-metrics/metrics.schema.js';
 
 describe('운영 통계 필터', () => {
   it('한국 시간으로 월이 바뀌면 새 달의 시드 제외 통계를 기본값으로 삼는다', () => {

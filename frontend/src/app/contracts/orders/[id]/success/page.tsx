@@ -7,7 +7,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
-import { PracticeCallback } from '@/features/practice/PracticeCallback';
+import { PracticeCallback } from '@/features/practice-trades/PracticeCallback';
 
 export const metadata = {
   title: '결제 결과 확인',

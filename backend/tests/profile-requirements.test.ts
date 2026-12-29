@@ -5,9 +5,9 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { reviewSchema, validTags } from '../src/modules/contract-reviews/review.schema.js';
 import { missingProfileFields, prepareProfile } from '../src/modules/profile/profile.requirements.js';
 import { profileSchema } from '../src/modules/profile/profile.schema.js';
-import { reviewSchema, validTags } from '../src/modules/reviews/review.schema.js';
 
 describe('역할별 프로필 입력과 후기', () => {
   const profile = {

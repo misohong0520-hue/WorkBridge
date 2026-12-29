@@ -5,7 +5,7 @@
 
 import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../middleware/error.middleware.js';
-import { marketClientPrefix, marketProjectId } from '../practice/practice.schema.js';
+import { marketClientPrefix, marketProjectId } from '../practice-trades/practice.schema.js';
 import { presentPublic, projectFields, readAs } from '../projects/project.query.js';
 import { databaseNow, recruitmentFilter } from '../projects/project.schedule.js';
 

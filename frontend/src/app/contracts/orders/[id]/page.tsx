@@ -5,7 +5,7 @@
 
 import { notFound } from 'next/navigation';
 
-import { PracticeDetails } from '@/features/practice/PracticeDetails';
+import { PracticeDetails } from '@/features/practice-trades/PracticeDetails';
 
 export const metadata = { title: '내 계약', robots: { index: false } };
 

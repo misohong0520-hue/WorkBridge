@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { ApplicationForm } from '@/features/applications/ApplicationForm';
 import { type Me, useMe } from '@/features/auth/useMe';
 import { InquiryButton } from '@/features/chat/InquiryButton';
-import { PracticeStart } from '@/features/practice/PracticeStart';
+import { PracticeStart } from '@/features/practice-trades/PracticeStart';
 import { BookmarkButton } from '@/features/projects/components/BookmarkButton';
 import { ProjectStatusBadge } from '@/features/projects/components/ProjectStatusBadge';
 import { RelatedProjects } from '@/features/projects/components/RelatedProjects';

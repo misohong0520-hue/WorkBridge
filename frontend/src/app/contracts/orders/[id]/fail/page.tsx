@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
-import { practicePath } from '@/features/practice/practice';
+import { practicePath } from '@/features/practice-trades/practice';
 
 export const metadata = {
   title: '결제 중단',

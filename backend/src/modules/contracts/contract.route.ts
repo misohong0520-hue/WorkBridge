@@ -8,8 +8,8 @@ import { Router } from 'express';
 import { requireAuth } from '../../middleware/auth.middleware.js';
 import { validate } from '../../middleware/validate.middleware.js';
 import { chatRouter } from '../chat/chat.route.js';
+import { reviewRouter } from '../contract-reviews/review.route.js';
 import { paymentRouter } from '../payments/payment.route.js';
-import { reviewRouter } from '../reviews/review.route.js';
 import * as controller from './contract.controller.js';
 import {
   approvalSchema,

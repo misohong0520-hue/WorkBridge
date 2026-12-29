@@ -6,9 +6,9 @@
 import { Star } from 'lucide-react';
 
 import { InquiryButton } from '@/features/chat/InquiryButton';
-import { DirectInviteButton } from '@/features/invitations/DirectInviteButton';
+import { DirectInviteButton } from '@/features/direct-invitations/DirectInviteButton';
 import { ReportButton } from '@/features/moderation/ReportButton';
-import { PracticeStart } from '@/features/practice/PracticeStart';
+import { PracticeStart } from '@/features/practice-trades/PracticeStart';
 import { isDemoRecord } from '@/utils/demo';
 
 import type { Freelancer, FreelancerReview } from '../profile.types';
