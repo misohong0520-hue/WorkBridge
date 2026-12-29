@@ -1,6 +1,6 @@
 # WorkBridge 기술 요건 검증서
 
-2026년 12월 30일 · v1.1 · 배포 앱 `72dfbb2` · [비공개 GitHub 저장소](https://github.com/misohong0520-hue/WorkBridge) · [산출물 구현계획서](../../산출물-구현계획서.md#workbridge에서-제시할-자료)
+2026년 12월 30일 · v1.1 · 배포 앱의 로컬 커밋 `72dfbb2` · [공개 GitHub 저장소](https://github.com/misohong0520-hue/WorkBridge) · [산출물 구현계획서](../../산출물-구현계획서.md#workbridge에서-제시할-자료)
 
 [배포·HTTPS](#1-aws-배포와-https) · [DB·접근 정책·시드](#2-postgresql-구조와-재현-절차) · [인증·파일·실시간](#3-인증과-파일-접근-실시간-알림) · [서버 명세](#4-express-요청과-처리-결과)
 
