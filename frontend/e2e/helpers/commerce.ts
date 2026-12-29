@@ -5,6 +5,8 @@
 
 import { expect, type Page } from '@playwright/test';
 
+import { openContractDocument } from './browser';
+
 const sync = { timeout: 25_000 };
 
 /** 이름이 비슷한 버튼을 잘못 선택하지 않도록 접근 가능한 이름이 정확히 일치하는 버튼을 찾는다. */
@@ -142,22 +144,13 @@ export async function payContract(client: Page, freelancer: Page, contractId: st
   // 수락과 서명은 별개의 단계다. 의뢰인 서명만으로는 결제할 수 없고 상대방도 같은 조건에 서명해야 한다.
   await sign(client, '의뢰테스터', true);
   await expect(client.getByRole('link', { name: '결제하기' })).toHaveCount(0);
+  await openContractDocument(client, path, false);
   await sign(freelancer, '개발테스터');
   const checkout = client.getByRole('link', { name: '결제하기' });
   await expect(checkout).toBeVisible(sync);
-  // 클릭과 동시에 파일이 내려올 수 있으므로 다운로드 이벤트를 먼저 구독하고 클릭한 뒤 결과를 기다린다.
-  const download = client.waitForEvent('download');
-  await client.getByRole('link', { name: '계약서 PDF 다운로드' }).click();
-  const signed = await download;
-  expect(signed.suggestedFilename()).toMatch(/\.pdf$/);
-  expect(await signed.failure()).toBeNull();
   // 이름만 입력한 프리랜서와 달리 의뢰인의 그림 한 장만 PDF 안에 있어야 한다.
-  const pdf = await (await signed.createReadStream()).toArray();
-  expect(
-    Buffer.concat(pdf)
-      .toString('latin1')
-      .match(/\/Subtype\s*\/Image\b/g),
-  ).toHaveLength(1);
+  const pdf = await openContractDocument(client, path, true);
+  expect(pdf?.match(/\/Subtype\s*\/Image\b/g)).toHaveLength(1);
   await checkout.click();
   await expect(client).toHaveURL(path + '/payment');
   await button(client, '결제 요청').click();

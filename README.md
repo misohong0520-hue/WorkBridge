@@ -13,7 +13,7 @@
 | 소스 구조 이해하기 | [두 앱의 내부 구조](#두-앱의-내부-구조) · [폴더 명명 규칙](./AGENTS.md#폴더-명명-규칙) · [이름 선택 예시](#새-폴더-이름-정하기) · [기능별 폴더 표](#같은-기능을-양쪽에서-찾는-법) · [파일 이름 읽기](#파일-이름-읽는-법) · [코드를 읽는 순서](#코드를-읽는-순서) |
 | 사용자 동작 따라가기 | [가입과 로그인](#로그인한-회원을-확인하는-과정) · [활동별 프로필](#활동별로-필요한-프로필) · [공고와 견적](#공고-작성과-견적-반영) · [계약 전 문의와 메시지함](#계약-전-문의와-메시지함) · [공고 지원](#공고-지원-한-건을-따라-읽는-순서) · [알림과 읽음](#알림-도착과-읽음-처리) · [직접 의뢰와 개인 거래](#지원과-직접-의뢰의-경로-구분) · [개인 거래의 결제](#개인-거래의-결제와-정산) · [계약부터 후기까지](#계약부터-결제와-후기까지) · [내역과 통계](#내-거래-내역과-관리자-통계) · [신고와 회원 관리](#신고-처리와-회원-이용-제한) |
 | 파일 역할 찾아보기 | [전체 색인](#파일별-역할-색인) · [프런트엔드](#프런트엔드-파일-안내) · [백엔드](#백엔드-파일-안내) · [DB 구조와 변경 이력](#db-구조와-변경-이력) · [테스트와 운영 도구](#테스트와-운영-도구) |
-| 기능 사용해 보기 | [회원 간 거래](#회원-간-거래-확인) · [기존 거래 확인](#기존-거래-확인) · [AI 단가 분석](#codex-cli로-단가-분석하기) · [외부 연동](#선택-연동과-사용-범위) |
+| 기능 사용해 보기 | [회원 간 거래](#회원-간-거래-확인) · [계약서 확인과 PDF 다운로드](#기존-거래-확인) · [AI 단가 분석](#codex-cli로-단가-분석하기) · [외부 연동](#선택-연동과-사용-범위) |
 
 ## 로컬에서 시작하기
 
@@ -111,7 +111,7 @@ project3/
 | --- | --- | --- |
 | [`README.md`](./README.md) | 설치·실행과 [검사 방법](#검증하기), 두 앱의 [폴더 구조](#두-앱의-내부-구조), [파일별 역할](#파일별-역할-색인)을 실제 코드와 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
 | [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. [폴더 이름](./AGENTS.md#폴더-명명-규칙), [코드 가독성](./AGENTS.md#코드-가독성-기준), 한글 주석, 문서 갱신, 로컬 커밋, 검사와 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
-| [`구현계획서.md`](./구현계획서.md) | 구현 단계, [기능별 목표 구조](./구현계획서.md#기능별-목표-구조)와 [필수 수용 기준](./구현계획서.md#필수-수용-기준-14개)을 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [알림과 읽음](./구현계획서.md#6-socketio-실시간-알림), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [결제와 환불](./구현계획서.md#결제-webhook과-토스-샌드박스-환불), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
+| [`구현계획서.md`](./구현계획서.md) | 구현 단계, [기능별 목표 구조](./구현계획서.md#기능별-목표-구조)와 [필수 수용 기준](./구현계획서.md#필수-수용-기준-14개)을 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [알림과 읽음](./구현계획서.md#6-socketio-실시간-알림), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [계약서](./구현계획서.md#계약서와-납품-이력), [결제와 환불](./구현계획서.md#결제-webhook과-토스-샌드박스-환불), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
 | [`라이브러리-추천.md`](./라이브러리-추천.md) | [상태별 담당 도구](./라이브러리-추천.md#상태별-담당-도구)와 [검사별 테스트 도구](./라이브러리-추천.md#검사별-테스트-도구)에서 각 도구를 선택한 이유와 적용 범위를 설명한다. | “로그인에 Better Auth를 쓰고 실시간 알림에 Socket.IO를 쓰는 이유는 무엇일까?” |
 
 **설치와 실행을 관리하는 파일 2개**
@@ -387,6 +387,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 - **분기 조건** — [`ProjectDetail.tsx`](./frontend/src/features/projects/manage/ProjectDetail.tsx)에서 `paired`, 모집 여부, 계약 유무, 소유자와 기존 예시 공고 번호(01~24)를 확인한다. `?paired=1`은 [마켓 계정 판별](./frontend/src/utils/demo.ts)을 통과한 경우에만 두 계정 경로에 사용된다. [`FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx)에서 대상이 마켓 프로필인지 확인하고 [`PracticeStart.tsx`](./frontend/src/features/practice-trades/PracticeStart.tsx)가 직접 의뢰 대상 번호(01~20)를 확인한다.
 - **다시 열 때** — 회원 간 계약은 [`/contracts/[id]`](./frontend/src/app/contracts/%5Bid%5D/page.tsx) → [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx), 개인 거래는 [`/contracts/orders/[id]`](./frontend/src/app/contracts/orders/%5Bid%5D/page.tsx) → [`PracticeDetails.tsx`](./frontend/src/features/practice-trades/PracticeDetails.tsx) → [`PracticeActions.tsx`](./frontend/src/features/practice-trades/PracticeActions.tsx) 순서다.
+- **계약서 열기와 저장** — [내 계약](./frontend/src/features/contracts/components/ContractList.tsx)에서 [공통 버튼](./frontend/src/features/contracts/components/ContractActions.tsx)의 **계약서 확인**을 누르면 상세 화면의 `#contract-document`로 이동한다. **계약서 PDF 다운로드**를 누르면 [`getContractPdf`](./frontend/src/features/contracts/contract.api.ts)가 거래 종류에 맞는 API로 파일을 요청한다. 회원 간 거래는 [체결본 다운로드](#계약부터-결제와-후기까지), 개인 거래는 `GET /api/v1/practice/:id/pdf` → [개인 거래 PDF](./backend/src/modules/practice-trades/practice.pdf.ts)에서 권한과 서명 조건을 확인한다.
 
 #### 회원 간 직접 의뢰를 따라 읽는 순서
 
@@ -418,7 +419,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | --- | --- | --- |
 | 조건 제안과 수락 | [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx) → [`Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) | [`offer.service.ts`](./backend/src/modules/contracts/offer.service.ts)의 `createOffer`가 계약 버전을 올리고 채팅에 같은 제안을 연결한다. 계약 화면과 [채팅](./frontend/src/features/chat/MessageBubble.tsx)은 [같은 응답 기준](./frontend/src/features/contracts/offer.rules.ts)을 쓴다. 결제 범위를 벗어난 이전 제안은 거절하거나 다시 제안할 수 있다. 상대방이 최신 제안을 수락하면 `acceptOffer`가 [`buildContractTerms`](./backend/src/modules/contracts/contract.terms.ts)로 계약 문안을 만들고 서명 단계로 넘긴다. |
 | 전자서명 | [`ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx)의 `sign` → [`useContractAction`](./frontend/src/features/contracts/hooks/useContracts.ts) → [`submitAction`](./frontend/src/features/contracts/contract.api.ts) | [`signContract`](./backend/src/modules/contracts/signature.service.ts)는 자필 그림이 있으면 저장 전에 검사한다. [`updateContract`](./backend/src/modules/contracts/contract.transaction.ts)가 계약을 잠근 뒤 현재 버전과 중복 여부를 확인한다. 첫 서명은 상대방에게 알리고, 같은 버전에 두 사람이 서명하면 `SIGNED`로 바꿔 양측에 알린다. 알림은 서명과 함께 저장하고 저장이 끝난 뒤 전송한다. |
-| 체결본 다운로드 | 계약서의 **계약서 PDF 다운로드** 링크 → `GET /api/v1/contracts/:id/pdf` | [`downloadContractPdf`](./backend/src/modules/contracts/contract.controller.ts) → [`contractPdf`와 `renderContractPdf`](./backend/src/modules/contracts/contract.pdf.ts) 순서다. 당사자와 현재 버전의 서명 두 건을 확인한 뒤 이름과 한국 시각을 인쇄한다. 자필로 서명한 사람의 칸에만 [인쇄용 그림과 원본 대조 값](./backend/src/modules/contracts/signature.image.ts)을 넣는다. |
+| 체결본 다운로드 | 목록이나 상세 화면의 **계약서 PDF 다운로드** → `GET /api/v1/contracts/:id/pdf` | [`downloadContractPdf`](./backend/src/modules/contracts/contract.controller.ts) → [`contractPdf`와 `renderContractPdf`](./backend/src/modules/contracts/contract.pdf.ts) 순서다. 당사자와 현재 버전의 서명 두 건을 확인한 뒤 이름과 한국 시각을 인쇄한다. 자필로 서명한 사람의 칸에만 [인쇄용 그림과 원본 대조 값](./backend/src/modules/contracts/signature.image.ts)을 넣는다. |
 | 주문과 결제창 | [`PaymentPage.tsx`](./frontend/src/features/payments/components/PaymentPage.tsx) → [`payment.api.ts`](./frontend/src/features/payments/payment.api.ts)의 `createOrder` → [`toss.ts`](./frontend/src/features/payments/toss.ts) | [`order.service.ts`](./backend/src/modules/payments/order.service.ts)에서 주문할 수 있는 당사자와 계약 금액을, [`payment.rules.ts`](./backend/src/modules/payments/payment.rules.ts)에서 주문과 승인 값의 비교를 확인한다. |
 | 승인 결과 | [성공 복귀 페이지](./frontend/src/app/payments/success/page.tsx) → [`PaymentCallback.tsx`](./frontend/src/features/payments/components/PaymentCallback.tsx) | [`payment.service.ts`](./backend/src/modules/payments/payment.service.ts)의 `confirmPayment`와 [`toss-approval.ts`](./backend/src/modules/payments/toss-approval.ts)에서 승인 결과를 확인한다. 대금이 보관되면 결제는 `HELD`, 계약은 `ACTIVE`가 된다. |
 | 결제사 통지 | 브라우저 복귀와 별도로 결제사가 서버에 직접 보낸다. | [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts)의 `POST /api/v1/webhooks/toss` → [`payment-sync.service.ts`](./backend/src/modules/payments/payment-sync.service.ts)의 `syncToss`에서 주문 정보와 결제사의 최신 상태를 대조한다. |
@@ -504,7 +505,14 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 ### 기존 거래 확인
 
-거래 당사자의 계정으로 로그인해 계약과 결제 내역을 확인한다. 완료한 거래에는 당시 저장한 정산액과 후기가 남는다. 초기 설정을 다시 실행해도 완료 사례나 로그인 계정이 추가되지 않는다.
+아래 버튼은 이 버전이 설치된 환경에서 사용할 수 있다. 운영 사이트에 아직 버튼이 없다면 프로젝트 제목을 눌러 계약 내용을 확인한다.
+
+1. 거래한 계정으로 로그인하고 오른쪽 위의 이름 첫 글자가 표시된 원을 눌러 **계약 관리**를 선택한다. [운영 사이트의 내 계약](https://workbridge.hongsik.blog/contracts)과 [로컬의 내 계약](http://localhost:3000/contracts)은 서로 다른 DB를 사용한다.
+2. 프로젝트와 상대방을 확인한 뒤 **계약서 확인**을 누르면 **업무 위탁 계약서**로 이동한다. 회원 간 거래에서 조건을 협의 중이라면 프로젝트 제목을 눌러 협상을 이어 간다. 상대방이 최신 제안을 수락하면 계약서가 만들어진다.
+3. 서명이 끝나면 목록이나 계약서에서 **계약서 PDF 다운로드**를 누른다. 회원 간 거래는 두 사람이 같은 조건에 서명해야 한다. 예시 상대와 진행한 개인 거래는 본인이 서명하면 내려받을 수 있다. PDF에 본인이 입력한 이름과 예시 상대의 자동 서명을 구분해 표시한다.
+4. 내려받은 파일 이름에는 거래 번호가 붙는다. 여러 장인 계약서는 각 장 아래의 계약 번호와 쪽수로 순서를 확인할 수 있다. 파일 전송이 끊기면 같은 화면에서 다운로드 버튼을 다시 누른다.
+
+완료한 거래에는 당시 저장한 정산액과 후기가 남는다. 초기 설정을 다시 실행해도 완료 사례나 로그인 계정이 추가되지 않는다.
 
 기존 마켓에 거래를 남기지 않고 가입부터 결제, 정산, 상호 후기까지 확인하려면 [임시 DB를 쓰는 자동 검사](#검증하기)를 실행한다.
 
@@ -614,12 +622,12 @@ npm run test:e2e
 | --- | ---: | --- |
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
-| [프런트엔드](#프런트엔드-파일-안내) | 199 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
-| [백엔드](#백엔드-파일-안내) | 141 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
+| [프런트엔드](#프런트엔드-파일-안내) | 200 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
+| [백엔드](#백엔드-파일-안내) | 142 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
 | [테스트와 운영 도구](#테스트와-운영-도구) | 69 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **461개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 446개(`frontend` 215개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **463개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 448개(`frontend` 216개, `backend` 232개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -699,7 +707,7 @@ npm run test:e2e
 
 | 화면 주소 | 파일 | 여기서 시작하는 일 |
 | --- | --- | --- |
-| `/contracts` | [`contracts/page.tsx`](./frontend/src/app/contracts/page.tsx) | 진행 중이거나 끝난 거래를 다시 찾을 수 있는 내 계약 화면이다. |
+| `/contracts` | [`contracts/page.tsx`](./frontend/src/app/contracts/page.tsx) | 진행 중이거나 끝난 거래를 찾아 계약서를 확인하고 서명 후 PDF를 내려받는 내 계약 화면이다. |
 | `/contracts/[id]` | [`contracts/[id]/page.tsx`](./frontend/src/app/contracts/%5Bid%5D/page.tsx) | 주소의 계약 번호를 읽어 협상과 서명, 작업 진행을 확인하는 상세 화면을 연다. |
 | `/contracts/[id]/payment` | [`contracts/[id]/payment/page.tsx`](./frontend/src/app/contracts/%5Bid%5D/payment/page.tsx) | 양측이 서명한 계약에서 의뢰인이 결제를 시작하는 화면을 연다. |
 | `/payments/success` | [`payments/success/page.tsx`](./frontend/src/app/payments/success/page.tsx) | 결제창이 성공 주소로 이동했을 때 주문과 승인 여부를 확인하는 페이지다. |
@@ -732,7 +740,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 상태 확인의 503 응답, 작업물 등록 방식, 후기의 `targetRole`과 태그, 공고 검색 조건, 개인 거래 승인·재조회 오류, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 상태 확인의 503 응답, 작업물 등록 방식, 후기의 `targetRole`과 태그, 공고 검색 조건, 개인 거래의 계약서 PDF·승인·재조회 응답, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/realtime-query.ts`](./frontend/src/lib/realtime-query.ts) | 알림·메시지함·대화에서 첫 응답과 새 이벤트가 겹치면 다시 조회한다. 401·403·404 응답은 해당 조회의 이전 결과만 지우고 401·403이면 회원 상태도 확인한다. |
 | [`lib/realtime-query.test.ts`](./frontend/src/lib/realtime-query.test.ts) | 재접속과 지연된 응답, 계정별 자료 분리, 접근 거절과 일시적인 오류 뒤의 재시도를 검사한다. |
@@ -888,16 +896,17 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`components/ContractList.tsx`](./frontend/src/features/contracts/components/ContractList.tsx) | 참여한 계약 목록에 프로젝트와 상대방, 금액을 표시하고 계약 상세로 연결한다. |
+| [`components/ContractList.tsx`](./frontend/src/features/contracts/components/ContractList.tsx) | 프로젝트·상대방·금액을 보여 준다. 회원 간 계약의 진행 상태에 따라 계약서 확인과 PDF 다운로드를 제공한다. |
+| [`components/ContractActions.tsx`](./frontend/src/features/contracts/components/ContractActions.tsx) | 목록의 각 버튼에 프로젝트 제목을 연결하고 계약서를 열면 문서 제목으로 키보드 초점을 옮긴다. PDF를 저장할 때 파일 이름에 거래 번호를 붙인다. |
 | [`components/ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx) | 계약 상세의 진입점으로 현재 단계에 필요한 작업과 대화, 결제 요약을 한곳에 배치한다. |
 | [`components/Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) | 최신 제안을 보여 주고 응답 가능 여부에 따라 수락과 거절을 구분한다. 새 조건 입력과 이전 협상 기록도 제공한다. |
 | [`components/EndNegotiation.tsx`](./frontend/src/features/contracts/components/EndNegotiation.tsx) | 현재 선정만 끝내는 협상 종료와 공고 전체를 취소하는 작업을 분리한다. |
-| [`components/ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx) | 현재 문안과 서명자 이름·시각을 표시한다. 서명할 때 자필 그림을 선택해 보낼 수 있다. 화면 인쇄와 양측 서명 후 PDF 다운로드를 제공한다. |
+| [`components/ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx) | 현재 문안과 서명자 이름·시각을 표시한다. 자필 서명과 인쇄를 지원하며, 두 서명이 있으면 공통 계약서 제목 옆에 PDF 버튼을 표시한다. |
 | [`components/WorkProgress.tsx`](./frontend/src/features/contracts/components/WorkProgress.tsx) | 작업 완료율과 메모를 납품·검수 절차와 별도로 기록하고 보여 준다. |
 | [`components/Delivery.tsx`](./frontend/src/features/contracts/components/Delivery.tsx) | 제출 이력과 정산 내역을 보여 준다. 환불 중이거나 보관액 확인이 필요하면 작업 입력과 최신본 검수를 중단한다. |
 | [`components/DeliveryReview.tsx`](./frontend/src/features/contracts/components/DeliveryReview.tsx) | 의뢰인이 납품본을 확인하고 수정을 요청하거나 정산을 승인하도록 돕는다. |
 | [`hooks/useContracts.ts`](./frontend/src/features/contracts/hooks/useContracts.ts) | 목록·상세 조회에 필요한 세션 확인과 변경 후 관련 화면 갱신을 공유한다. |
-| [`contract.api.ts`](./frontend/src/features/contracts/contract.api.ts) | 계약 조회와 제안·서명 등 계약 상태를 바꾸는 요청을 공통 API로 보낸다. |
+| [`contract.api.ts`](./frontend/src/features/contracts/contract.api.ts) | 계약 조회와 제안·서명 요청을 보낸다. 거래 종류에 맞는 주소에서 PDF를 받고 파일 형식과 시작·끝 표시를 검사한다. |
 | [`contract.schema.ts`](./frontend/src/features/contracts/contract.schema.ts) | 협상 조건과 서명 동의, 결과물 제출 폼의 입력 규칙과 검증 후 타입을 정의한다. |
 | [`offer.rules.ts`](./frontend/src/features/contracts/offer.rules.ts) | `getOfferActions`가 계약 단계와 버전, 제안의 작성자·결정 여부·금액을 확인한다. 상대방만 미결정 최신 제안에 응답하며 수락에는 새 제안과 같은 금액 기준을 쓴다. |
 | [`offer.rules.test.ts`](./frontend/src/features/contracts/offer.rules.test.ts) | 최소 100원과 최대 10억 원 전후의 수락·거절, 본인 제안, 지난 버전과 이미 결정된 제안을 검사한다. |
@@ -940,13 +949,13 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`PracticeStart.tsx`](./frontend/src/features/practice-trades/PracticeStart.tsx) | 예시 공고 지원이나 직접 의뢰를 시작할 때 진행 중인 거래를 찾고 새 제안을 받는다. 지원을 마치면 본인의 추천 목록을 갱신한다. |
-| [`PracticeList.tsx`](./frontend/src/features/practice-trades/PracticeList.tsx) | 현재 화면에 맞는 개인 거래만 추린다. 결제 내역은 결제일, 수익 내역은 정산일을 기준으로 기간을 비교한다. |
-| [`PracticeDetails.tsx`](./frontend/src/features/practice-trades/PracticeDetails.tsx) | 내 개인 거래 한 건의 계약 조건, 진행 단계와 다음 작업, 결제 내역을 모아 보여 준다. |
+| [`PracticeList.tsx`](./frontend/src/features/practice-trades/PracticeList.tsx) | 내 계약에서 개인 거래의 계약서 확인과 서명 후 PDF 다운로드를 제공한다. 결제 내역은 결제일, 수익 내역은 정산일로 조회 기간을 비교한다. |
+| [`PracticeDetails.tsx`](./frontend/src/features/practice-trades/PracticeDetails.tsx) | 개인 거래의 단계와 결제 내역, 계약 조건과 서명 기록을 보여 준다. 본인이 서명한 뒤에는 계약서에서 PDF를 받을 수 있다. |
 | [`PracticeActions.tsx`](./frontend/src/features/practice-trades/PracticeActions.tsx) | 거래 단계에 맞춰 서명, 결제, 납품, 검수와 후기 입력을 한 번에 하나씩 제공한다. |
 | [`PracticePayment.tsx`](./frontend/src/features/practice-trades/PracticePayment.tsx) | 바로 결제와 토스 카드 결제를 구분한다. 승인 대기 중에는 결과만 조회하고 실패가 확인되면 재시도 안내를 표시한다. |
 | [`PracticeCallback.tsx`](./frontend/src/features/practice-trades/PracticeCallback.tsx) | 개인 거래의 카드 결제 복귀 정보를 확인해 계약으로 돌아가거나, 실패가 확정되면 재시도를 안내한다. |
 | [`PracticeReceipt.tsx`](./frontend/src/features/practice-trades/PracticeReceipt.tsx) | 결제 후 확인할 수 있는 금액과 납품 내용, 거래가 끝난 뒤 양측의 후기를 보여 준다. |
-| [`practice.ts`](./frontend/src/features/practice-trades/practice.ts) | 개인 거래 화면과 API의 경로, 캐시 키, 단계별 요청 형식과 표시 문구를 공유한다. |
+| [`practice.ts`](./frontend/src/features/practice-trades/practice.ts) | 개인 거래의 경로와 캐시 키, 단계별 요청과 표시 문구를 공유한다. `hasPracticeSignature`로 거래 단계와 본인 서명자 이름을 함께 확인한다. |
 
 ### 후기 화면
 
@@ -1164,7 +1173,7 @@ npm run test:e2e
 | [`signature.image.ts`](./backend/src/modules/contracts/signature.image.ts) | 선택한 자필 PNG를 검사하고 인쇄용 그림과 원본 대조 값을 만든다. 손상된 과거 그림은 따로 구분한다. |
 | [`contract.transaction.ts`](./backend/src/modules/contracts/contract.transaction.ts) | 당사자와 버전을 확인하고 같은 계약의 변경 요청을 한 번에 하나씩 처리한다. 알림은 변경과 함께 저장하며 성공한 뒤 소켓으로 보낸다. |
 | [`negotiation.service.ts`](./backend/src/modules/contracts/negotiation.service.ts) | 버전을 확인한 뒤 체결 전 협상 종료와 공고 취소를 구분하고 기존 지원서와 모집 상태를 함께 정리한다. |
-| [`contract.pdf.ts`](./backend/src/modules/contracts/contract.pdf.ts) | 계약 당사자와 같은 버전에 남긴 두 서명을 확인해 한글 문안과 이름·시각·선택 자필 이미지를 PDF로 만든다. 과거 그림이 손상된 경우 해당 칸에 안내한다. |
+| [`contract.pdf.ts`](./backend/src/modules/contracts/contract.pdf.ts) | 회원 간 계약의 당사자와 같은 버전의 두 서명을 확인한다. 두 거래 유형의 한글 PDF를 만들 때 이름 길이에 맞춰 서명란을 조절하고 여러 장이면 계약 번호와 쪽수를 표시한다. |
 | [`progress.service.ts`](./backend/src/modules/contracts/progress.service.ts) | 계약의 작업 기록을 조회·추가하고 최신 납품본에 대한 수정 요청을 처리한다. |
 | [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts) | 납품 버전과 대금 보관 상태를 확인하고 의뢰인이 검수를 승인하면 모의 정산을 확정한다. |
 | [`settlement.ts`](./backend/src/modules/contracts/settlement.ts) | 거래 이력의 순지급액을 읽고 새 정산에 적용할 수수료와 지급액을 원 단위로 계산한다. |
@@ -1211,7 +1220,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`practice.route.ts`](./backend/src/modules/practice-trades/practice.route.ts) | 로그인한 회원의 개인 거래 조회·시작·단계 변경과 테스트 카드 결제 요청을 검증해 서비스로 보낸다. |
+| [`practice.route.ts`](./backend/src/modules/practice-trades/practice.route.ts) | 로그인한 회원의 개인 거래 조회·시작·단계 변경과 테스트 카드 결제 요청을 검증한다. 계약서 다운로드 요청에는 PDF 파일을 반환한다. |
+| [`practice.pdf.ts`](./backend/src/modules/practice-trades/practice.pdf.ts) | 거래 소유자와 서명을 확인하고 계약 조건, 본인 서명과 예시 상대의 자동 서명을 구분한 PDF를 만든다. |
 | [`practice.schema.ts`](./backend/src/modules/practice-trades/practice.schema.ts) | 추천과 개인 지원이 함께 쓰는 마켓 공고 번호와 작성자 기준, 단계별 요청 형식, 화면에 공개할 개인 거래 필드를 정의한다. |
 | [`practice.service.ts`](./backend/src/modules/practice-trades/practice.service.ts) | 기존 개인 거래를 찾거나 새로 만들고 서명·모의 결제·납품·검수·정산·후기를 처리한다. 지원과 직접 의뢰의 다음 단계가 다르다. |
 | [`practice.payment.ts`](./backend/src/modules/practice-trades/practice.payment.ts) | 본인 거래에 테스트 주문을 만든다. 중복 승인은 현재 상태를 반환하고, 재조회 결과는 같은 주문에만 반영한다. |
@@ -1292,7 +1302,7 @@ npm run test:e2e
 | [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적·계약·결제·서명·PDF·검수와 후기의 규격을 정의한다. 작성할 때 생략할 수 있는 태그와 항상 응답하는 태그·대상 역할을 구분한다. |
 | [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 입출력과 이미지 오류를 설명한다. |
 | [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출·수익·정산 목록의 환불 신청·처리 가능 여부, 전액 취소와 재조회, 결제 통지의 입출력 규격을 정의한다. |
-| [`practice.ts`](./backend/src/openapi/practice.ts) | 개인 거래의 단계와 카드 승인·재조회, 실패 및 주문 변경 시 응답을 정리한다. |
+| [`practice.ts`](./backend/src/openapi/practice.ts) | 개인 거래의 단계와 계약서 PDF 다운로드, 카드 승인·재조회, 실패 및 주문 변경 시 응답을 정리한다. |
 | [`metrics.ts`](./backend/src/openapi/metrics.ts) | 운영 통계의 권한과 기본 기간, `compare=previous` 요청 및 응답 형식을 명세에 연결한다. |
 | [`moderation.ts`](./backend/src/openapi/moderation.ts) | 신고 상태와 회원 검색 조건, 처리 단계 확인, 권한별 이력 조회와 충돌 응답을 명세에 연결한다. |
 
@@ -1389,7 +1399,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 두 회원의 공고 등록과 견적 재시도, 예산 반영, 지원과 선정을 검사한다. 정상 정산과 환불을 별도 거래로 진행하고, 모바일 프로필 공개 설정과 재로그인도 확인한다. |
-| [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 첫 활동과 반대되는 역할도 같은 계정에서 맡을 수 있는지 확인한다. 모바일에서 의뢰문 유지, 조건 변경, 실시간 수락과 두 회원의 계약 연결을 검사한다. |
+| [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 한 계정의 두 역할, 모바일 의뢰문 유지, 조건 변경, 실시간 수락과 계약 연결을 검사한다. 협의 중에는 계약서 버튼이 없는지 확인한다. |
 | [`direct-invitations.spec.ts`](./frontend/e2e/direct-invitations.spec.ts) | 첫 알림 조회가 끝나기 전에 받은 의뢰를 열고 공고 주소와 다른 탭의 읽음 상태를 대조한다. 로그인 만료 시 개별·일괄 읽음 거절, 추가 조회와 거절·취소·만료도 검사한다. |
 | [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 공고와 지원자 목록에서 같은 문의를 다시 열고, 지원자 프로필의 별도 문의와 선정 후 계약 대화를 구분한다. 모바일 메시지함에서 대화별 읽음 처리를 확인한다. |
 | [`admin-metrics.spec.ts`](./frontend/e2e/admin-metrics.spec.ts) | 임시 관리자 권한을 부여하고 회수하면서 통계 조회와 차단을 확인한다. 월 변경, 날짜 오류, 윤년 비교, 조회 조건 복원과 모바일 표시를 검사한다. |
@@ -1397,10 +1407,10 @@ npm run test:e2e
 | [`portfolio.spec.ts`](./frontend/e2e/portfolio.spec.ts) | 첨부 요청에서 파일 내용과 공개 설정을 확인한다. 다운로드와 공개 범위 변경, 저장소 비활성화와 전송 실패를 검사한다. |
 | [`toss.spec.ts`](./frontend/e2e/toss.spec.ts) | 모의 결제창 호출과 주문·승인·재조회 요청의 순서와 내용을 대조한다. 회원 조회 재시도, 결제 취소·실패, 승인 대기 중 작업 제한과 정산 완료 표시를 확인한다. |
 | [`market/member-trades.spec.ts`](./frontend/e2e/market/member-trades.spec.ts) | 모바일 검색에서 공백과 0원 예산, 분야를 구분하고 프리랜서와 포트폴리오를 찾는다. 두 회원이 거래한 뒤 처음 연 후기 알림과 다시 연 알림의 이동 주소를 확인한다. |
-| [`market/practice-trades.spec.ts`](./frontend/e2e/market/practice-trades.spec.ts) | 한 회원의 지원과 직접 의뢰가 서로 다른 계약으로 연결되는지 각 목록에서 확인한다. 정산 금액과 카드 승인 실패 후 재조회·재시도 요청도 대조한다. |
-| [`helpers/browser.ts`](./frontend/e2e/helpers/browser.ts) | 가입 화면에서 첫 활동을 선택하고, 지원 수락 응답의 계약 번호와 열린 주소를 비교한다. 좁은 화면에서는 문서가 가로로 넘친 너비를 확인한다. |
+| [`market/practice-trades.spec.ts`](./frontend/e2e/market/practice-trades.spec.ts) | 모바일에서 지원·직접 의뢰별 계약서 확인과 서명 전후의 PDF 다운로드 조건, 전송 중 끊긴 파일의 재시도를 검사한다. 정산 금액과 카드 승인 실패 후 재시도도 확인한다. |
+| [`helpers/browser.ts`](./frontend/e2e/helpers/browser.ts) | 가입과 지원 수락, 좁은 화면의 가로 넘침을 확인한다. 목록 버튼의 프로젝트 설명과 계약서 제목으로의 초점 이동, 서명 전 다운로드 차단과 저장된 PDF의 이름·형식을 검사한다. |
 | [`helpers/trade-setup.ts`](./frontend/e2e/helpers/trade-setup.ts) | 임시 DB를 확인한 뒤 검사 창의 로그인 상태로 API를 호출한다. 관리자 통계에 쓸 계정과 문의·직접 의뢰에 필요한 두 회원의 프로필과 공고를 준비한다. |
-| [`helpers/commerce.ts`](./frontend/e2e/helpers/commerce.ts) | 두 회원의 협상과 서명, 계약서 PDF, 모의 결제, 납품·수정·검수와 후기를 검사한다. 계약별 주문을 찾고 기간별 합계의 각 금액을 정확히 비교한다. |
+| [`helpers/commerce.ts`](./frontend/e2e/helpers/commerce.ts) | 두 회원의 협상과 서명, 체결 전후 PDF 발급과 자필 서명 그림을 검사한다. 모의 결제, 납품·수정·검수, 후기, 계약별 주문과 기간별 합계를 확인한다. |
 | [`helpers/admin.ts`](./frontend/e2e/helpers/admin.ts) | 임시 권한으로 전액 환불 전후의 지출과 수익, 신고 처리 이력, 이용 제한 시 연결 종료와 권한 회수를 검사한다. |
 
 ### 거래 검사에 쓰는 도구
@@ -1441,7 +1451,7 @@ npm run test:e2e
 | [`market-integration.test.ts`](./backend/tests/market-integration.test.ts) | 마켓 API와 DB 권한, 동시 선정과 자동 마감, 소켓 알림을 검사한다. 목록을 연 뒤 저장이 확정된 알림이 일괄 읽음에서 제외되는지 확인한다. |
 | [`market-socket.test.ts`](./backend/tests/market-socket.test.ts) | 실제 소켓으로 인증 도중과 그룹 가입 직전의 세션 폐기, 이용 제한과 만료를 재현한다. 로그아웃한 기기만 끊고 유효한 다른 기기의 수신은 유지하는지 확인한다. |
 | [`invitations-integration.test.ts`](./backend/tests/invitations-integration.test.ts) | 당사자별 권한과 동시 발송·응답, 예약 게시·만료, 지원 거절과 철회, 같은 시각에 보낸 의뢰의 페이지 경계를 검증한다. |
-| [`market-demo.test.ts`](./backend/tests/market-demo.test.ts) | 임시 DB에서 북마크 권한, 추천 순위와 개인 지원 이력, 문의와 개인 거래 전후의 공개 자료를 대조한다. 중복 승인과 이전 주문의 늦은 응답도 검증한다. |
+| [`market-demo.test.ts`](./backend/tests/market-demo.test.ts) | 임시 DB에서 북마크, 추천, 지원, 문의, 개인 거래 전후의 공개 자료를 대조한다. 서명한 본인만 PDF를 받는지, 결제 중복과 늦은 응답을 막는지 확인한다. |
 
 ### 견적과 외부 연동 검사
 
@@ -1464,7 +1474,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`commerce.test.ts`](./backend/tests/commerce.test.ts) | 거래 단계별 입력과 권한, 승인 잔액, 견적의 수량×단가 합계와 금액 상한, 계약 버전을 검사한다. |
-| [`contract-pdf.test.ts`](./backend/tests/contract-pdf.test.ts) | 가상 그림으로 양쪽 서명과 이름 서명, 긴 문안, 손상된 그림, 이미지 크기 제한과 원본 대조 값을 검사한다. |
+| [`contract-pdf.test.ts`](./backend/tests/contract-pdf.test.ts) | 긴 이름과 서명 안내의 간격, 여러 장의 계약 번호와 쪽수, 자필 서명 손상·크기 제한과 원본 대조 값을 검사한다. 개인 거래에서는 역할별 서명 표시와 서명 누락 시 발급 거절을 확인한다. |
 | [`commerce-integration.test.ts`](./backend/tests/commerce-integration.test.ts) | 격리 DB와 모의 응답으로 견적·계약·결제·납품·검수·평가를 검사한다. 승인 도중의 취소, 잔액 오류, 중복 환불 차단과 중단 후 복구, 권한 회수도 확인한다. |
 | [`chat.test.ts`](./backend/tests/chat.test.ts) | 대화 입력 규칙을 검증한다. 재전송 식별자와 읽음 위치, 과거 메시지 조회 기준이 유효한지 확인한다. |
 | [`chat-integration.test.ts`](./backend/tests/chat-integration.test.ts) | 선정 전후의 알림과 대화, 손상 이미지 거절과 정상 첨부, 계약 접근 범위를 검증한다. 자필 서명 저장과 PDF, 계약 상세에서 원본 제외도 확인한다. |
@@ -1482,7 +1492,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`docs/market-demo/local-guide.md`](./frontend/docs/market-demo/local-guide.md) | 새 설치에서 두 계정으로 거래하는 방법과 기존 예시 공고·프로필로 혼자 거래하는 방법을 안내한다. |
+| [`docs/market-demo/local-guide.md`](./frontend/docs/market-demo/local-guide.md) | 두 계정으로 거래하거나 예시 상대와 혼자 거래하는 방법, 각 경우에 계약서를 열고 PDF를 받는 순서를 안내한다. |
 | [`docs/market-demo/verification-record.md`](./frontend/docs/market-demo/verification-record.md) | 초기 시연 공고 24건과 프리랜서 20명의 예시, 이전 버전의 로컬 검사와 [AWS 배포 확인 결과](./frontend/docs/market-demo/verification-record.md#aws-배포-확인)를 모았다. |
 
 ### 백엔드 기술 문서
@@ -1491,8 +1501,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 상태 조회와 요청 오류, 실시간 연결의 세션 폐기, 이미지 검사, 후기 공개 범위와 이동 주소, 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | DB 상태 확인과 실패 응답, 작업물 등록, 후기 응답과 알림 주소, 공고 검색과 마감 알림, 개인 거래 승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
+| [`api.md`](./backend/docs/api.md) | 상태 조회와 요청 오류, 실시간 연결의 세션 폐기, 이미지 검사, 후기 공개 범위와 이동 주소, 공고 검색과 마감 알림, 개인 거래의 PDF 발급·승인·재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | DB 상태 확인과 실패 응답, 작업물 등록, 후기 응답과 알림 주소, 공고 검색과 마감 알림, 개인 거래의 PDF 발급·승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
 | [`erd.md`](./backend/docs/erd.md) | 환불 재시도와 정산 불일치 이력, 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 워커의 소켓 인계·종료, 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 

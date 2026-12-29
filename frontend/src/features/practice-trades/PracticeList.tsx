@@ -12,10 +12,17 @@ import type { ReactNode } from 'react';
 
 import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
+import { ContractActions } from '@/features/contracts/components/ContractActions';
 import { formatDate } from '@/features/contracts/contract.types';
 import { formatCurrency } from '@/utils/currency';
 
-import { type Practice, practiceList, practicePath, practiceStatus } from './practice';
+import {
+  hasPracticeSignature,
+  type Practice,
+  practiceList,
+  practicePath,
+  practiceStatus,
+} from './practice';
 
 type View = 'APPLY' | 'DIRECT' | 'CLIENT' | 'FREELANCER' | 'CONTRACT';
 type Props = { userId: string; view: View; query?: string; empty?: ReactNode };
@@ -60,12 +67,11 @@ export function PracticeList({ userId, view, query = '', empty }: Props) {
         const eventDate = view === 'CLIENT' ? trade.paidAt : trade.settledAt;
         const date = ledger && eventDate ? eventDate : trade.updatedAt;
         const paymentLabel = trade.settledAt ? '정산 완료' : '결제 완료';
+        const href = practicePath(trade.id);
+        const titleId = 'practice-title-' + trade.id;
         return (
-          <li key={trade.id}>
-            <Link
-              className="panel flex items-center gap-3 p-5 hover:border-blue-400"
-              href={practicePath(trade.id)}
-            >
+          <li key={trade.id} className="panel transition hover:border-blue-400">
+            <Link className="flex items-center gap-3 rounded-2xl p-5" href={href}>
               <div className="min-w-0 grow">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="rounded-md bg-blue-50 px-2 py-1 font-semibold text-blue-800">
@@ -75,7 +81,9 @@ export function PracticeList({ userId, view, query = '', empty }: Props) {
                     {trade.kind === 'APPLY' ? '지원' : '직접 의뢰'} · {trade.counterpart}
                   </span>
                 </div>
-                <h3 className="mt-2 font-bold">{trade.title}</h3>
+                <h3 id={titleId} className="mt-2 font-bold">
+                  {trade.title}
+                </h3>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
                   <span>
                     {formatCurrency(trade.amount)} · {trade.duration}일
@@ -91,6 +99,15 @@ export function PracticeList({ userId, view, query = '', empty }: Props) {
               </div>
               <ArrowUpRight size={20} aria-hidden className="shrink-0 text-slate-500" />
             </Link>
+            {view === 'CONTRACT' && (
+              <ContractActions
+                href={href}
+                id={trade.id}
+                titleId={titleId}
+                source="practice"
+                signed={hasPracticeSignature(trade)}
+              />
+            )}
           </li>
         );
       })}

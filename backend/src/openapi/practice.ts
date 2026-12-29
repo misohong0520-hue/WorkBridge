@@ -1,6 +1,6 @@
 /*
  * openapi는 API 입력과 응답을 문서화한다. 화면에서 쓰는 API 타입도 이 규격에서 만든다.
- * 한 회원이 진행하는 개인 거래의 단계와 카드 승인·재조회·실패 시 응답을 설명한다.
+ * 한 회원이 진행하는 개인 거래의 단계와 계약서 PDF, 카드 승인·재조회·실패 시 응답을 설명한다.
  */
 
 import { z } from 'zod';
@@ -24,7 +24,7 @@ const paymentResponses = {
   },
 };
 
-/** 개인 거래 시작과 조회, 단계별 동작, 주문 발급과 승인 및 재확인 규격을 등록한다. */
+/** 개인 거래 시작과 조회, PDF 다운로드, 단계별 동작, 주문 발급과 승인 및 재확인 규격을 등록한다. */
 export function registerPractice() {
   const tag = '개인 거래 체험';
   const path = '/practice/{id}';
@@ -47,6 +47,34 @@ export function registerPractice() {
     result: practiceResult,
   });
   endpoint({ ...trade, method: 'get', path, summary: '내 체험 거래 상세' });
+  endpoint({
+    method: 'get',
+    tag,
+    params,
+    path: path + '/pdf',
+    summary: '서명한 내 개인 거래 계약서 PDF 다운로드',
+    description: '서명 후 결제 전부터 후기 작성 이후까지 본인만 내려받을 수 있습니다.',
+    responses: {
+      200: {
+        description: '거래 조건과 역할, 본인의 서명자 이름, 예시 상대의 자동 서명을 표시한 PDF',
+        headers: {
+          'Cache-Control': { schema: { type: 'string', example: 'private, no-store' } },
+          'Content-Disposition': {
+            schema: { type: 'string', example: 'attachment; filename=WorkBridge-practice-contract.pdf' },
+          },
+        },
+        content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
+      },
+      404: {
+        description: '거래가 없거나 본인의 거래가 아닙니다.',
+        content: { 'application/json': { schema: errorBody } },
+      },
+      409: {
+        description: '아직 서명하지 않았거나 서명자 이름이 없습니다.',
+        content: { 'application/json': { schema: errorBody } },
+      },
+    },
+  });
   endpoint({
     ...command,
     path: path + '/actions',

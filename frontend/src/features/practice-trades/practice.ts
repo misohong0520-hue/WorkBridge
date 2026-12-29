@@ -18,6 +18,11 @@ export type PracticeAction =
 /** 개인 거래 ID를 브라우저에서 열 수 있는 계약 상세 주소로 바꾼다. */
 export const practicePath = (id: string) => '/contracts/orders/' + encodeURIComponent(id);
 
+/** 상대방의 자동 서명만으로는 PDF를 발급하지 않는다. 거래 단계와 회원이 직접 입력한 서명 이름을 함께 확인한다. */
+export function hasPracticeSignature(trade: Practice) {
+  return trade.status !== 'SIGNING' && Boolean(trade.signer?.trim());
+}
+
 /** 개인 거래 한 건을 조회하거나 후속 작업을 요청할 API 기본 경로를 만든다. */
 export const practiceApi = (id: string) => '/practice/' + encodeURIComponent(id);
 

@@ -1,11 +1,40 @@
 /*
  * features/contracts 폴더는 조건 협상부터 서명, 납품과 검수까지 계약 진행에 필요한 기능을 모은다.
- * 이 파일은 계약 조회와 제안·서명 등 계약 상태를 바꾸는 요청을 공통 API로 보낸다.
+ * 이 파일은 계약 조회와 제안·서명 요청을 보내고, 계약서 파일은 JSON 응답과 구분해 읽는다.
  */
 
-import { api } from '@/lib/api';
+import { api, API_ORIGIN, ApiError } from '@/lib/api';
 
 import type { Contract, ContractSummary } from './contract.types';
+
+export type ContractSource = 'contracts' | 'practice';
+
+/** 회원 계약과 개인 거래의 주소를 구분한다. 서버가 발급한 PDF만 반환하고 권한이나 서명 오류는 화면에 전달한다. */
+export async function getContractPdf(source: ContractSource, id: string, signal: AbortSignal) {
+  const path = '/api/v1/' + source + '/' + encodeURIComponent(id) + '/pdf';
+  const response = await fetch(API_ORIGIN + path, {
+    credentials: 'include',
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new ApiError(
+      error?.message ?? '계약서를 내려받지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      response.status,
+      error?.code ?? 'PDF_DOWNLOAD',
+    );
+  }
+  // 로그인 페이지나 전송 도중 끊긴 파일이 저장되지 않도록 PDFKit이 넣은 시작과 끝 표시를 확인한다.
+  const file = await response.blob();
+  if (
+    file.type.split(';')[0] !== 'application/pdf' ||
+    (await file.slice(0, 5).text()) !== '%PDF-' ||
+    !(await file.slice(-1024).text()).trimEnd().endsWith('%%EOF')
+  )
+    throw new Error('Invalid contract PDF');
+  return file;
+}
 
 /** 로그인한 회원이 참여한 계약의 요약 목록을 요청한다. */
 export function getContracts() {

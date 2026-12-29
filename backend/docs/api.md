@@ -1,6 +1,6 @@
 # WorkBridge 서버 인터페이스 명세
 
-이 문서는 격리 개발본의 [OpenAPI 명세](./openapi.json)와 Express 구현을 기준으로 한다. 현재 명세에는 93개 경로가 있으며, 같은 경로의 조회와 등록을 각각 세면 104개 작업이다. AWS에서 검증한 시점과 범위는 [운영 검증 기록](../../README.md#이전-운영-검증-기록-읽기)에서 별도로 확인한다.
+이 문서는 격리 개발본의 [OpenAPI 명세](./openapi.json)와 Express 구현을 기준으로 한다. 현재 명세에는 94개 경로가 있으며, 같은 경로의 조회와 등록을 각각 세면 105개 작업이다. AWS에서 검증한 시점과 범위는 [운영 검증 기록](../../README.md#이전-운영-검증-기록-읽기)에서 별도로 확인한다.
 
 **로컬 API 서버는 `http://localhost:4000`이다.** 인증은 `/api/auth`, 업무 API는 `/api/v1`, 실시간 알림과 대화는 `/socket.io/`를 사용한다. 예를 들어 아래 표의 `GET /projects`는 `GET http://localhost:4000/api/v1/projects`다. 운영 호스트는 [workbridge.hongsik.blog](https://workbridge.hongsik.blog)다.
 
@@ -18,6 +18,7 @@
 | `POST /invitations/:id/accept`, `decline`, `withdraw` | 수신자는 수락·거절, 발신자는 취소할 수 있다. 수락하면 `{contractId}`를, 나머지 두 요청에는 `{contractId: null}`을 반환한다. |
 | `POST /practice` | 기존 예시 공고(01~24번) 지원과 예시 프로필(01~20번) 직접 의뢰에 한해 본인 기록을 만든다. 같은 대상에 같은 방식으로 진행 중인 건이 있으면 해당 건을 반환한다. 새 거래를 시작할 때 대상이 DB에 없으면 404를 반환한다. |
 | `GET /practice`, `GET /practice/:id` | 본인 목록 또는 상세만 반환한다. 결제 키는 응답에 포함하지 않는다. |
+| `GET /practice/:id/pdf` | 서명을 마친 본인만 [개인 거래 계약서](../src/modules/practice-trades/practice.pdf.ts)를 `WorkBridge-practice-contract.pdf`로 내려받는다. 계약 번호·제목·금액·기간·업무 범위와 양측 역할을 담고 본인이 입력한 서명자 이름과 예시 상대의 자동 서명을 구분한다. 서명 시각은 따로 저장하지 않아 표시하지 않는다. 결제 전부터 후기 작성 후까지 가능하다. 비회원은 401, 타인 또는 없는 거래는 404, 미서명은 409다. 응답은 `application/pdf`이며 `Cache-Control: private, no-store`를 지정한다. |
 | `POST /practice/:id/actions` | 버전과 현재 단계를 대조해 서명, 테스트 결제, 납품 또는 승인, 후기 순서로 진행한다. 수수료는 10%다. |
 | `POST /practice/:id/order`, `confirm`, `reconcile` | 서명 후 현재 `version`으로 토스 테스트 주문을 발급한다. 승인 시 `orderId`, `amount`, `paymentKey`를 확인한다. 개인 거래는 일반 결제 Webhook과 관리자 원장에 합치지 않는다. |
 

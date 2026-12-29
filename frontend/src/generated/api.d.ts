@@ -5232,6 +5232,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/practice/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 서명한 내 개인 거래 계약서 PDF 다운로드
+         * @description 서명 후 결제 전부터 후기 작성 이후까지 본인만 내려받을 수 있습니다.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 거래 조건과 역할, 본인의 서명자 이름, 예시 상대의 자동 서명을 표시한 PDF */
+                200: {
+                    headers: {
+                        "Cache-Control"?: string;
+                        "Content-Disposition"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                    };
+                };
+                /** @description 거래가 없거나 본인의 거래가 아닙니다. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 아직 서명하지 않았거나 서명자 이름이 없습니다. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/practice/{id}/actions": {
         parameters: {
             query?: never;

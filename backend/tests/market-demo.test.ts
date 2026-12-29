@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 임시 DB에서 예시 회원과 일반 가입자의 권한, 개인 거래의 카드 승인과 재시도, 거래 전후의 공개 자료를 확인한다.
+ * 임시 DB에서 예시 회원과 일반 가입자의 권한, 계약서 PDF, 카드 승인과 재시도, 거래 전후의 공개 자료를 확인한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -272,6 +272,31 @@ describe.runIf(process.env.WORKBRIDGE_MARKET_API === '1')('공개 마켓과 개�
     expect(await publicSnapshot()).toEqual(before);
   });
 
+  it('개인 거래 계약서는 서명한 본인만 결제 전부터 내려받을 수 있다', async () => {
+    const owner = await signup('FREELANCER');
+    const other = await signup('FREELANCER');
+    const created = await owner.post(practice).send(proposal).expect(200);
+    const path = practice + '/' + created.body.id;
+    const pdf = path + '/pdf';
+    await agent().get(pdf).expect(401);
+    await owner.get(pdf).expect(409);
+    await other.get(pdf).expect(404);
+    const signed = await owner
+      .post(path + '/actions')
+      .send(signature)
+      .expect(200);
+    await other.get(pdf).expect(404);
+    const download = await owner
+      .get(pdf)
+      .expect(200)
+      .expect('Content-Type', /application\/pdf/)
+      .expect('Content-Disposition', 'attachment; filename=WorkBridge-practice-contract.pdf')
+      .expect('Cache-Control', 'private, no-store');
+    expect(Buffer.from(download.body).toString('ascii', 0, 5)).toBe('%PDF-');
+    // 문서를 내려받아도 단계와 버전, 서명 정보는 그대로여야 한다.
+    await owner.get(path).expect(200, signed.body);
+  });
+
   it('동일 공고를 두 일반 회원이 따로 체험하고 중복 생성·타인 접근·동시 서명·금액 변조를 막는다', async () => {
     const first = await signup('CLIENT');
     const other = await signup('CLIENT');
@@ -408,6 +433,11 @@ describe.runIf(process.env.WORKBRIDGE_MARKET_API === '1')('공개 마켓과 개�
       partnerRating: 5,
       partnerComment: expect.any(String),
     });
+    // 직접 의뢰의 후기를 등록해도 저장한 서명으로 같은 계약서를 다시 받을 수 있다.
+    await member
+      .get(practice + '/' + row.body.id + '/pdf')
+      .expect(200)
+      .expect('Content-Type', /application\/pdf/);
     expect(await publicSnapshot()).toEqual(before);
     expect(gateway.unexpected).toEqual([]);
   });

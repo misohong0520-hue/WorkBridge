@@ -10,7 +10,10 @@ export default function ContractsPage() {
   return (
     <div className="mx-auto max-w-5xl px-5 py-10">
       <h1 className="mb-2 text-3xl font-bold tracking-tight">내 계약</h1>
-      <p className="mb-8 text-slate-600">계약 조건부터 납품과 정산까지 진행 상황을 확인하세요.</p>
+      <p className="mb-8 text-slate-600">
+        계약서 확인을 누르면 계약 내용과 서명 기록을 볼 수 있습니다. 서명이 끝난 계약서는 PDF로 내려받을
+        수 있습니다.
+      </p>
       <ContractList />
     </div>
   );

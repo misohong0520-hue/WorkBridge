@@ -1,11 +1,11 @@
 /*
  * frontend/e2e/market은 예시 회원과 공고를 넣은 임시 DB로 브라우저 동작을 검사한다.
- * 지원과 직접 의뢰의 계약 주소를 각 목록에서 대조하고, 카드 승인 실패 후 재시도까지 확인한다.
+ * 지원과 직접 의뢰의 계약서 열기와 PDF 다운로드를 확인하고, 카드 승인 실패 후 재시도까지 검사한다.
  */
 
 import { expect, type Page, test } from '@playwright/test';
 
-import { expectNoHorizontalScroll, signUp } from '../helpers/browser';
+import { expectNoHorizontalScroll, openContractDocument, signUp } from '../helpers/browser';
 
 const projectPath = '/projects/wb-market-project-02';
 
@@ -41,10 +41,13 @@ async function practice(page: Page, apply: boolean) {
   await click(apply ? '지원서 제출' : '의뢰 보내기');
   await expect(page).toHaveURL(/\/contracts\/orders\/[^/]+$/);
   const url = page.url();
+  const path = new URL(url).pathname;
+  await openContractDocument(page, path, false);
   await page.getByLabel('서명자 이름').fill('시험회원');
   await page.getByRole('checkbox', { name: /전자서명에 동의/ }).check();
   await click('계약서 서명');
   await expect(page.getByRole('button', { name: '결제 요청' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '계약서 PDF 다운로드' })).toBeEnabled();
   await expect(page.getByText(/실제 청구|가상 거래|체험|테스트|시연|모의/)).toHaveCount(0);
   // 서명 직후 계약 화면을 떠났다가 원래 공고나 프로필에서 다시 들어가도 같은 계약 주소로 이어져야 한다.
   await page.goto(route);
@@ -68,8 +71,11 @@ async function practice(page: Page, apply: boolean) {
   await page.reload();
   await expect(page.getByRole('heading', { name: '상호 후기' })).toBeVisible();
   await expect(page.getByText(/시연|테스트|모의|체험/)).toHaveCount(0);
-  await expectNoHorizontalScroll(page);
-  return new URL(url).pathname;
+  // 완료한 거래도 목록에서 다시 열 수 있어야 하며, 자동 서명과 회원 서명을 함께 표시한다.
+  await openContractDocument(page, path, true);
+  await expect(page.getByText(/자동 서명/)).toBeVisible();
+  await expect(page.getByText('시험회원 서명 완료')).toBeVisible();
+  return path;
 }
 
 // 같은 금액으로 진행한 두 거래가 서로 다른 계약으로 남고, 각 목록에서 올바른 계약을 여는지 확인한다.
@@ -91,7 +97,8 @@ test('일반 계정 한 개로 지원과 직접 의뢰를 각각 재개하고 �
   await expect(project).toBeVisible();
   const invitation = await practice(page, false);
   expect(invitation).not.toBe(application);
-  const items = page.locator('a[href^="/contracts/orders/"]');
+  // 별도의 계약서 확인 링크는 제외하고 거래 제목 링크가 목록별로 하나씩 유지되는지 확인한다.
+  const items = page.locator('a[href^="/contracts/orders/"]:not([href*="#"])');
   for (const [url, contract] of [
     ['/me/applications', application],
     ['/invitations', invitation],
@@ -112,6 +119,24 @@ test('일반 계정 한 개로 지원과 직접 의뢰를 각각 재개하고 �
   await page.locator(`a[href="${invitation}"]`).click();
   await expect(page).toHaveURL(invitation);
   await expect(page.getByRole('heading', { name: '상호 후기' })).toBeVisible();
+
+  // PDF로 시작해도 전송 중 끊긴 응답은 저장하지 않는다. 같은 화면에서 다시 받을 수 있어야 한다.
+  const pdfButton = page.getByRole('button', { name: '계약서 PDF 다운로드' });
+  await page.route(
+    '**/api/v1/practice/*/pdf',
+    (route) => route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+    { times: 1 },
+  );
+  const files: string[] = [];
+  page.on('download', (file) => files.push(file.suggestedFilename()));
+  await pdfButton.click();
+  await expect(page.getByText(/계약서를 내려받지 못했습니다/)).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expect(page).toHaveURL(invitation);
+  expect(files).toHaveLength(0);
+  const [retried] = await Promise.all([page.waitForEvent('download'), pdfButton.click()]);
+  expect(await retried.failure()).toBeNull();
+  expect(files).toHaveLength(1);
 });
 
 // 결제 복귀와 재조회에서 각각 한 번만 요청하고 거절이 확정된 뒤 갱신한 거래 버전으로만 재시도한다.

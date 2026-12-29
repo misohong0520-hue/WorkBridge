@@ -10865,6 +10865,92 @@
         }
       }
     },
+    "/api/v1/practice/{id}/pdf": {
+      "get": {
+        "tags": [
+          "개인 거래 체험"
+        ],
+        "summary": "서명한 내 개인 거래 계약서 PDF 다운로드",
+        "description": "서명 후 결제 전부터 후기 작성 이후까지 본인만 내려받을 수 있습니다.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "secureSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "거래 조건과 역할, 본인의 서명자 이름, 예시 상대의 자동 서명을 표시한 PDF",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=WorkBridge-practice-contract.pdf"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "거래가 없거나 본인의 거래가 아닙니다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "아직 서명하지 않았거나 서명자 이름이 없습니다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "입력, 인증, 권한, 상태 또는 연동 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/practice/{id}/actions": {
       "post": {
         "tags": [

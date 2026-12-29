@@ -1,6 +1,6 @@
 /*
  * modules/practice-trades 폴더는 예시 공고나 프리랜서를 선택해 혼자 진행하는 거래를 회원별로 관리한다.
- * 이 파일은 로그인한 회원의 개인 거래 조회·시작·단계 변경과 테스트 카드 결제 요청을 검증해 서비스로 보낸다.
+ * 이 파일은 로그인한 회원의 개인 거래 조회·시작·단계 변경, 계약서 내려받기와 카드 결제 요청을 검증한다.
  */
 
 import { Router } from 'express';
@@ -10,6 +10,7 @@ import { requireAuth } from '../../middleware/auth.middleware.js';
 import { idSchema } from '../contracts/contract.schema.js';
 import { confirmSchema } from '../payments/payment.schema.js';
 import { confirm, order } from './practice.payment.js';
+import { practicePdf } from './practice.pdf.js';
 import { actionSchema, orderInput, startSchema } from './practice.schema.js';
 import { act, detail, list, start } from './practice.service.js';
 
@@ -29,6 +30,15 @@ practiceRouter.post('/', limit, async (req, res) => {
 // 경로의 거래 ID를 확인하고 회원 본인의 거래 한 건만 반환한다.
 practiceRouter.get('/:id', async (req, res) => {
   res.json(await detail(req.user.id, idSchema.parse(req.params.id)));
+});
+// 거래 제목이나 이름은 파일명에 넣지 않는다. 내려받은 계약서가 공유 캐시에 남지 않도록 저장을 차단한다.
+practiceRouter.get('/:id/pdf', async (req, res) => {
+  const pdf = await practicePdf(req.user.id, idSchema.parse(req.params.id));
+  res
+    .set('Cache-Control', 'private, no-store')
+    .attachment('WorkBridge-practice-contract.pdf')
+    .type('application/pdf')
+    .send(pdf);
 });
 // 요청한 동작에 필요한 입력값과 사용자가 보고 있던 버전을 함께 전달한다.
 practiceRouter.post('/:id/actions', async (req, res) => {

@@ -12,11 +12,11 @@ import { useForm } from 'react-hook-form';
 import SignaturePad from 'signature_pad';
 
 import { Button } from '@/components/ui/button';
-import { API_ORIGIN } from '@/lib/api';
 
 import { minContractAmount, type SignFields, signSchema } from '../contract.schema';
 import { type Contract, formatDate } from '../contract.types';
 import { useContractAction } from '../hooks/useContracts';
+import { ContractHeading } from './ContractActions';
 
 /** 이름과 동의를 기본으로 받고 자필 서명을 선택하면 그림을 입력할 캔버스를 추가한다. */
 function SignatureForm({ contract }: { contract: Contract }) {
@@ -121,22 +121,17 @@ export function ContractDocument({ contract, userId }: { contract: Contract; use
   // 현재 문안은 바로 인쇄할 수 있다. PDF 다운로드는 양측 서명이 있고 서명 입력 단계가 끝난 경우에만 표시한다.
   return (
     <section className="panel space-y-5 p-6 print:border-none print:shadow-none">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">
-          업무 위탁 계약서 <small className="text-xs text-slate-500">제{contract.version}안</small>
-        </h2>
-        {contract.signatures.length === 2 && !signing && (
-          <Button size="sm" asChild className="print:hidden">
-            <a href={API_ORIGIN + '/api/v1/contracts/' + encodeURIComponent(contract.id) + '/pdf'}>
-              계약서 PDF 다운로드
-            </a>
-          </Button>
-        )}
-        <Button size="sm" variant="outline" onClick={() => window.print()} className="print:hidden">
+      <ContractHeading
+        source="contracts"
+        id={contract.id}
+        version={contract.version}
+        signed={contract.signatures.length === 2 && contract.status !== 'SIGNING'}
+      >
+        <Button size="sm" variant="outline" onClick={() => window.print()} className="h-10 print:hidden">
           <Printer aria-hidden />
           인쇄
         </Button>
-      </div>
+      </ContractHeading>
       <p className="hidden font-bold print:block">{contract.project.title}</p>
       <p className="text-sm leading-7 break-words whitespace-pre-wrap text-slate-700">
         {contract.terms}

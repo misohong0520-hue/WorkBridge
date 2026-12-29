@@ -12,11 +12,18 @@ import Link from 'next/link';
 import { AccessGate } from '@/components/common/AccessGate';
 import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
+import { ContractHeading } from '@/features/contracts/components/ContractActions';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/utils/currency';
 
-import { type Practice, practiceApi, practiceKey, practiceStatus } from './practice';
+import {
+  hasPracticeSignature,
+  type Practice,
+  practiceApi,
+  practiceKey,
+  practiceStatus,
+} from './practice';
 import { PracticeActions } from './PracticeActions';
 import { PracticeReceipt } from './PracticeReceipt';
 
@@ -57,19 +64,21 @@ function Trade({ userId, id }: { userId: string; id: string }) {
       </header>
       <Progress trade={trade} />
       <section className="panel space-y-4 p-5 sm:p-7">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">업무 위탁 계약서</h2>
+        <ContractHeading source="practice" id={trade.id} signed={hasPracticeSignature(trade)}>
           <span
             role="status"
             className="rounded-lg bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800"
           >
             {practiceStatus(trade)}
           </span>
-        </div>
+        </ContractHeading>
         <p className="text-xl font-bold">
           {formatCurrency(trade.amount)} · {trade.duration}일
         </p>
         <p className="leading-7 whitespace-pre-wrap text-slate-700">{trade.scope}</p>
+        {!hasPracticeSignature(trade) && (
+          <p className="text-sm text-slate-600">서명을 마치면 계약서를 PDF로 내려받을 수 있습니다.</p>
+        )}
         <div className="grid gap-2 border-t pt-4 text-sm sm:grid-cols-2">
           <div>
             <strong>

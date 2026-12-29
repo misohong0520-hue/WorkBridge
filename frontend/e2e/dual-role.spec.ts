@@ -209,7 +209,12 @@ test('첫 선택과 관계없이 서로 직접 의뢰하고 수락해 같은 계
     );
     await expect(accepted.getByRole('button', { name: '의뢰 취소' })).toHaveCount(0);
     await client.goto('/contracts');
-    await client.getByRole('link', { name: new RegExp(title) }).click();
+    // 조건 협의 단계에는 문안이 만들어지지 않았으므로 일반 상세 링크만 사용할 수 있다.
+    const contract = client.getByRole('link', { name: new RegExp(title) });
+    await expect(contract).toBeVisible();
+    await expect(client.getByRole('link', { name: '계약서 확인' })).toHaveCount(0);
+    await expect(client.getByRole('button', { name: '계약서 PDF 다운로드' })).toHaveCount(0);
+    await contract.click();
     await expect(client).toHaveURL(worker.url());
     await expect(client.getByLabel('계약 금액 (원)')).toHaveValue('345000');
     await expect(client.getByLabel('작업 기간 (일)')).toHaveValue('9');
