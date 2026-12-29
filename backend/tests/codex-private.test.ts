@@ -1,16 +1,18 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 외부 CLI를 호출하지 않고 로컬 소켓을 통해 입력 제한과 견적 결과 재사용을 검증한다.
+ * 외부 CLI를 호출하지 않고 로컬 소켓으로 실행기의 시작·종료, 입력 제한과 견적 결과 재사용을 검증한다.
  */
 
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { request as sendRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import request from 'supertest';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { listenPrivateWorker, stopPrivateWorker } from '../src/codex-worker.js';
 import { analyzeDraft } from '../src/integrations/ai/ai.client.js';
 import { requestPrivateQuote } from '../src/integrations/ai/codex.private.js';
 import { createPrivateWorker } from '../src/integrations/ai/codex.worker.js';
@@ -47,12 +49,40 @@ async function startWorker() {
 }
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   analyze.mockReset();
   vi.useRealTimers();
   if (server?.listening) {
     server.close();
     await once(server, 'close');
   }
+});
+
+it.each([
+  ['0', '1'],
+  [String(process.pid), '2'],
+])('실행기와 소켓 수가 맞지 않으면 수신을 시작하지 않는다 (%s, %s)', async (pid, count) => {
+  vi.stubEnv('LISTEN_PID', pid);
+  vi.stubEnv('LISTEN_FDS', count);
+  server = createPrivateWorker(analyze);
+  // 테스트 프로세스의 실제 3번 파일을 열지 않도록 소켓 인계 직전에서 멈춘다.
+  const listen = vi.spyOn(server, 'listen').mockImplementation(() => {
+    throw new Error('예상하지 않은 소켓 인계');
+  });
+  await expect(listenPrivateWorker(server)).rejects.toThrow('workbridge-codex.socket');
+  expect(listen).not.toHaveBeenCalled();
+});
+
+it('인계받은 소켓이 TCP 포트라면 즉시 닫고 다른 주소를 열지 않는다', async () => {
+  vi.stubEnv('LISTEN_PID', String(process.pid));
+  vi.stubEnv('LISTEN_FDS', '1');
+  server = createPrivateWorker(analyze);
+  // systemd의 소켓 인계만 대신하고 실제 로컬 포트를 열어 주소 판별과 종료를 검사한다.
+  const bind = server.listen.bind(server);
+  const listen = vi.spyOn(server, 'listen').mockImplementation(() => bind(0, '127.0.0.1'));
+  await expect(listenPrivateWorker(server)).rejects.toThrow('비공개 견적 소켓');
+  expect(listen).toHaveBeenCalledExactlyOnceWith({ fd: 3 });
+  expect(server.listening).toBe(false);
 });
 
 it('전용 소켓을 통해 허용된 범위만 전송하고 같은 범위는 한 번만 분석한다', async () => {
@@ -97,7 +127,7 @@ it('실행기는 임의 명령이나 미등록 기능을 거부한다', async ()
   expect(analyze).not.toHaveBeenCalled();
 });
 
-it('분석 중 중복 실행을 차단하고 종료되면 다시 사용한다', async () => {
+it('분석 중 중복 실행을 차단하고 종료 요청을 받아도 진행 중인 견적은 돌려준다', async () => {
   await startWorker();
   // 완료 함수를 보관해 첫 분석을 일부러 대기시킨다. 두 번째 요청의 거절을 확인한 뒤 finish로 첫 분석을 끝낸다.
   let finish!: (result: typeof quote) => void;
@@ -108,8 +138,37 @@ it('분석 중 중복 실행을 차단하고 종료되면 다시 사용한다', 
   const pending = requestPrivateQuote(scope, socket);
   await vi.waitFor(() => expect(analyze).toHaveBeenCalledOnce());
   await expect(requestPrivateQuote(scope, socket)).rejects.toMatchObject({ code: 'CODEX_BUSY' });
+  const closed = once(server, 'close');
+  stopPrivateWorker(server);
+  expect(server.listening).toBe(false);
   finish(quote);
   await expect(pending).resolves.toEqual(quote);
+  await closed;
+});
+
+it('종료 전에 연결했어도 본문이 늦게 도착하면 새 분석을 시작하지 않는다', async () => {
+  await startWorker();
+  const payload = JSON.stringify(scope);
+  const accepted = once(server, 'request');
+  const client = sendRequest({
+    socketPath: socket,
+    method: 'POST',
+    path: '/estimate',
+    agent: false,
+    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+  });
+  // 헤더를 먼저 보낸 뒤 실행기가 종료 요청을 받은 시점에 본문을 마저 보낸다.
+  const response = once(client, 'response');
+  client.flushHeaders();
+  await accepted;
+  const closed = once(server, 'close');
+  stopPrivateWorker(server);
+  client.end(payload);
+  const [reply] = await response;
+  reply.resume();
+  expect(reply.statusCode).toBe(503);
+  expect(analyze).not.toHaveBeenCalled();
+  await closed;
 });
 
 it('오류 원문은 숨기고 시간 초과·잘못된 합계를 캐시하지 않는다', async () => {

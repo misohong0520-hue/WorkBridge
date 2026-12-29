@@ -1,6 +1,6 @@
 /*
  * integrations/ai는 프로젝트 설명을 견적 항목으로 변환하고 분석 결과의 형식을 검사한다.
- * 비공개 견적 서버를 만든다. 동일 조건의 결과를 재사용하고 동시에 실행할 수 있는 분석 수를 제한한다.
+ * 비공개 견적 서버를 만든다. 동일 조건의 결과를 재사용하고 동시 실행과 종료 중 새 분석을 막는다.
  */
 
 import { createServer } from 'node:http';
@@ -24,6 +24,12 @@ function analyzeScope(prompt: string) {
 export function createPrivateWorker(analyze = analyzeScope) {
   const app = express();
   app.disable('x-powered-by');
+  // 기본 검사 간격은 30초라서 헤더 5초·본문 포함 10초의 수신 기한을 지나도 연결이 오래 남는다.
+  const server = createServer(
+    { requestTimeout: 10_000, headersTimeout: 5_000, connectionsCheckingInterval: 1_000 },
+    app,
+  );
+  server.maxConnections = 12;
   // 결과와 실행 횟수는 이 서버가 실행되는 동안 메모리에만 남는다. 서버가 재시작하면 이전 기록을 이어받지 않는다.
   const cache = new Map<string, { items: EstimateLine[]; expires: number }>();
   let resetAt = 0;
@@ -31,6 +37,8 @@ export function createPrivateWorker(analyze = analyzeScope) {
   let busy = false;
 
   app.post('/estimate', express.json({ limit: '4kb', inflate: false }), async (req, res) => {
+    // 서버가 새 연결을 막아도 기존 연결에서 뒤늦게 본문이 완성될 수 있다. 이때는 분석 횟수를 사용하지 않는다.
+    if (!server.listening) return res.sendStatus(503);
     // 실행기에서도 허용 목록을 재검증한다. 임의 프롬프트나 사용자별 데이터는 수신하지 않는다.
     const parsed = scopeSchema.safeParse(req.body);
     if (!parsed.success) return res.sendStatus(400);
@@ -84,9 +92,5 @@ export function createPrivateWorker(analyze = analyzeScope) {
       res.sendStatus(400);
     },
   );
-  const server = createServer(app);
-  server.requestTimeout = 10_000;
-  server.headersTimeout = 5_000;
-  server.maxConnections = 12;
   return server;
 }

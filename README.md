@@ -168,7 +168,7 @@ project3/
 └─ backend/                      요청 접수, 업무 판단, 데이터 저장과 알림
    ├─ src/
    │  ├─ server.ts · app.ts      서버 시작과 요청 경로 설정
-   │  ├─ codex-worker.ts         비공개 견적 실행기 시작
+   │  ├─ codex-worker.ts         비공개 견적 실행기의 소켓 확인과 종료 처리
    │  ├─ config/ · lib/          환경 설정, 로그인과 DB 연결
    │  ├─ middleware/             요청자, 권한, 입력 검사와 공통 오류 처리
    │  ├─ modules/                기능별 API와 업무 규칙
@@ -491,6 +491,8 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 ### AWS 운영
 
 운영 서버는 `AI_PROVIDER=codex-private`으로 [비공개 워커](./backend/docs/external-services.md#aws-비공개-워커)에 연결한다. 같은 작업량과 기술 조합이면 최대 24시간 동안 이전 분석 결과를 사용할 수 있다. 로컬과 운영 모두 분석 후 같은 초안 버전에 동일한 미반영 결과가 이미 있으면 최근 24시간 내의 저장 기록을 돌려준다. 로컬 CLI를 다시 실행하면 사용량은 차감된다.
+
+[실행기](./backend/src/codex-worker.ts)는 운영체제의 서비스 관리자인 systemd에서 유닉스 소켓 하나를 넘겨받는다. TCP 포트를 받으면 닫고 시작을 중단한다. 종료 신호가 오면 새 분석을 받지 않고 이미 시작한 분석의 응답을 기다린다. 남은 연결은 최대 54초 뒤에 닫는다.
 
 ### 작업량 확인과 견적 비교
 
@@ -979,7 +981,7 @@ npm run test:e2e
 | [`lib/auth.ts`](./backend/src/lib/auth.ts) | Better Auth를 Prisma에 연결하고 이메일과 Google 로그인, 세션 쿠키와 로그아웃 후 처리를 설정한다. |
 | [`lib/prisma-client.ts`](./backend/src/lib/prisma-client.ts) | PostgreSQL 드라이버 설정과 Prisma 객체 생성 방법을 통일한다. 실제 공유 연결은 prisma.ts에서 만든다. |
 | [`lib/prisma.ts`](./backend/src/lib/prisma.ts) | 공용 Prisma 연결을 만들고 현재 트랜잭션에만 회원 ID를 설정한다. 알림 목록과 미확인 수처럼 같은 시점의 자료가 필요하면 조회할 때 격리 수준을 지정할 수 있다. |
-| [`codex-worker.ts`](./backend/src/codex-worker.ts) | 운영용 Codex 실행기의 시작점이다. systemd가 전달한 소켓을 integrations/ai의 견적 서버에 연결한다. |
+| [`codex-worker.ts`](./backend/src/codex-worker.ts) | systemd가 현재 프로세스에 넘긴 소켓 수와 종류를 확인한다. 종료 요청이 오면 새 연결을 막고 진행 중인 응답을 기다린다. |
 
 ### 요청 전후 공통 검사
 
@@ -1217,7 +1219,7 @@ npm run test:e2e
 | [`estimate.schema.ts`](./backend/src/integrations/ai/estimate.schema.ts) | 분석 결과의 설명·근거와 수량·단가를 검증한다. 서버와 워커에서 공통으로 쓰는 작업 범위 대조와 합계 계산을 맡는다. |
 | [`codex.client.ts`](./backend/src/integrations/ai/codex.client.ts) | Codex 명령을 임시 작업 폴더에서 실행하고 결과를 서버의 견적 형식으로 검증한다. |
 | [`codex.private.ts`](./backend/src/integrations/ai/codex.private.ts) | 공개 API에서 내부 견적 실행기로 요청을 보내는 클라이언트다. 반대편 요청 처리는 codex.worker가 맡는다. |
-| [`codex.worker.ts`](./backend/src/integrations/ai/codex.worker.ts) | 비공개 서버에서 실행 횟수와 동시 요청을 제한한다. 작업과 금액을 검증한 결과만 같은 조건에 재사용한다. |
+| [`codex.worker.ts`](./backend/src/integrations/ai/codex.worker.ts) | 본문 수신과 분석 횟수·동시 실행을 제한한다. 검증한 견적은 같은 조건에 재사용한다. 종료 중 본문이 완성된 요청은 503으로 거절한다. |
 
 ### 결제사와 파일 저장소
 
@@ -1392,7 +1394,7 @@ npm run test:e2e
 | [`estimate-scope.test.ts`](./backend/tests/estimate-scope.test.ts) | 견적용 작업 범위를 추릴 때 기술명 오인과 중복, 연락처와 임의 지시의 외부 전달을 방지하는지 검사한다. |
 | [`estimate-quantity.test.ts`](./backend/tests/estimate-quantity.test.ts) | 기능 앞뒤 수량, 천 단위 표기, 연결된 기능의 제외와 부정 표현을 검사한다. 확정할 수 없는 수량과 목록 초과도 확인한다. |
 | [`codex.test.ts`](./backend/tests/codex.test.ts) | 실제 CLI 실행 없이 로그인·오류 변환과 전송 범위를 확인한다. 작업 목록을 생략해도 초안 원문이 빠지는지 검사한다. |
-| [`codex-private.test.ts`](./backend/tests/codex-private.test.ts) | 로컬 소켓에서 작업 목록을 생략한 요청과 직접 지정한 요청의 재사용 조건을 대조하고, 잘못된 응답이 남지 않는지 확인한다. |
+| [`codex-private.test.ts`](./backend/tests/codex-private.test.ts) | 로컬 소켓과 모의 분석으로 잘못된 소켓 인계 거부, 종료 시 기존 응답과 새 요청의 구분, 작업 조건별 결과 재사용과 실패 시 재시도를 검사한다. |
 | [`codex-live.test.ts`](./backend/tests/codex-live.test.ts) | 별도로 실행하는 Codex 연동 검사다. 실제로 산출한 단가와 초안에 적용된 예산을 대조한다. |
 | [`features.test.ts`](./backend/tests/features.test.ts) | 견적·파일 저장·결제의 활성화 조건을 검사한다. 서버가 잘못된 결제 키와 S3 설정을 거부하고 오류에 항목 이름만 표시하는지도 확인한다. |
 | [`provider-requests.test.ts`](./backend/tests/provider-requests.test.ts) | 토스페이먼츠 요청을 가로채 인증 방식과 결제 금액, 승인·조회 응답의 잔액 누락을 검사한다. |
@@ -1437,7 +1439,7 @@ npm run test:e2e
 | [`api.md`](./backend/docs/api.md) | 실시간 연결의 세션 폐기, 이미지 검사, 후기 공개 범위와 이동 주소, 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
 | [`openapi.json`](./backend/docs/openapi.json) | 작업물 등록, 후기 응답과 알림 주소, 공고 검색과 마감 알림, 개인 거래 승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
 | [`erd.md`](./backend/docs/erd.md) | 환불 재시도와 정산 불일치 이력, 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
-| [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
+| [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 워커의 소켓 인계·종료, 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 
 ### 설치와 실행 도구
 
