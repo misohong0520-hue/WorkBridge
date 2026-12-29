@@ -1,44 +1,38 @@
 'use client';
 
 /*
- * features/metrics 폴더는 관리자가 기간과 데이터 구분에 따라 서비스 통계를 확인하는 화면을 모은다.
- * 이 파일은 통계 조회 권한을 확인하고 기간·자료 구분·거래 상태 조건을 서버에 전달한다.
+ * features/metrics는 관리자 통계를 조회하고 기간별 변화를 보여 준다.
+ * 이 파일은 권한을 확인하고 주소에 적용된 검색 조건으로 서버를 조회해 입력 화면과 요약 화면에 연결한다.
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { useQueryStates } from 'nuqs';
+import { Suspense } from 'react';
 
 import { AccessGate } from '@/components/common/AccessGate';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
-import { Button } from '@/components/ui/button';
 import { statusName } from '@/features/contracts/contract.types';
-import { formatDeadlineInput } from '@/features/projects/manage/project.format';
-import type { components } from '@/generated/api';
-import { api } from '@/lib/api';
+import { apiClient, ApiError } from '@/lib/api';
 
+import { type Filters, MetricsFilters, metricsParams, scopes } from './MetricsFilters';
 import { MetricsSummary } from './MetricsSummary';
 
-type Metrics = components['schemas']['AdminMetrics'];
-const scopes: Record<Metrics['scope'], string> = {
-  TEST: '회원 활동',
-  SEED: '초기 등록 자료',
-  ALL: '전체 데이터',
-};
-
-/** 로그인한 회원의 통계 권한을 확인한 뒤 조회 폼을 열거나 접근할 수 없음을 안내한다. */
+/** 통계 담당자에게만 주소의 검색 조건을 읽는 화면을 연다. 계정이 바뀌면 이전 입력도 비운다. */
 export function MetricsDashboard() {
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-5 py-10">
       <header>
         <h1 className="mb-2 text-2xl font-bold tracking-tight">운영 통계</h1>
-        <p className="text-sm text-slate-600">한국 시간 기준으로 집계합니다.</p>
+        <p className="text-sm text-slate-600">한국 시간 기준으로 집계하며 1분마다 갱신합니다.</p>
       </header>
       <AccessGate>
         {(me) =>
           me.permissions?.includes('METRICS') ? (
-            <Report key={me.id} userId={me.id} />
+            <Suspense fallback={<LoadingSkeleton />}>
+              <Report key={me.id} userId={me.id} />
+            </Suspense>
           ) : (
             <EmptyState title="통계를 조회할 권한이 없습니다" />
           )
@@ -48,88 +42,70 @@ export function MetricsDashboard() {
   );
 }
 
-/** 이번 달 첫날부터 오늘까지의 회원 활동을 기본으로 조회한다. 사용자와 검색 조건별로 결과를 나누고 1분마다 갱신한다. */
-function Report({ userId }: { userId: string }) {
-  // 조회 화면을 연 시점의 한국 날짜로 월 시작일과 종료일을 함께 정한다.
-  const [today] = useState(() => formatDeadlineInput(new Date()));
-  // 날짜는 YYYY-MM-DD 형식이다. 앞의 연도와 월에 01을 붙여 월초를 만들고 회원 활동(TEST)만 먼저 조회한다.
-  const [query, setQuery] = useState(() =>
-    new URLSearchParams({ from: today.slice(0, 8) + '01', to: today, scope: 'TEST' }).toString(),
-  );
-  const { data, error, refetch, isFetching } = useQuery({
-    queryKey: ['admin', 'metrics', userId, query],
-    // 기간이나 분류가 달라지면 이전 조회를 취소할 수 있도록 요청에 취소 신호를 붙인다.
-    queryFn: ({ signal }) => api<Metrics>('/admin/metrics?' + query, { signal }),
-    // 이 통계를 보는 화면이 사라지면 해당 조회 결과도 보관하지 않는다.
+/** 날짜를 생략하면 갱신할 때마다 서버가 이번 달을 계산한다. 조건 변경 시 이전 요청을 취소하고 실패하면 오류를 전달한다. */
+function useMetrics(userId: string, filters: Filters) {
+  return useQuery({
+    queryKey: ['admin', 'metrics', userId, filters],
+    queryFn: async ({ signal }) => {
+      const { from, to, scope, status, compare } = filters;
+      const query = {
+        from: from ?? undefined,
+        to: to ?? undefined,
+        scope,
+        status: status ?? undefined,
+        compare: compare ?? undefined,
+      };
+      const { data, error, response } = await apiClient.GET('/api/v1/admin/metrics', {
+        params: { query },
+        signal,
+      });
+      if (error) throw new ApiError(error.message, response.status, error.code);
+      return data;
+    },
     gcTime: 0,
     refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
     retry: false,
     refetchInterval: 60_000,
   });
-  /** 값이 채워진 항목만 검색 조건으로 변환한다. 조건을 바꾸지 않고 조회를 누르면 현재 결과를 즉시 다시 가져온다. */
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const params = new URLSearchParams();
-    new FormData(event.currentTarget).forEach((value, name) => {
-      if (typeof value === 'string' && value) params.set(name, value);
-    });
-    const updated = params.toString();
-    if (updated === query) void refetch();
-    else setQuery(updated);
+}
+
+/** 적용된 조건이 바뀔 때만 입력창을 초기화한다. 권한 회수 등으로 갱신이 실패하면 마지막 집계를 숨긴다. */
+function Report({ userId }: { userId: string }) {
+  const [filters, update] = useQueryStates(metricsParams, { history: 'push' });
+  const { data, error, refetch, isFetching } = useMetrics(userId, filters);
+  const filterKey = JSON.stringify(filters);
+
+  /** 같은 조건은 즉시 다시 조회하고, 바뀐 조건은 뒤로 가기로 복원할 수 있게 주소에 남긴다. */
+  function applyFilters(next: Filters) {
+    if (JSON.stringify(next) === filterKey) void refetch();
+    else void update(next);
   }
+
   return (
     <>
-      <form
-        className="panel grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end"
-        onSubmit={submit}
-      >
-        <label className="label min-w-0">
-          시작일
-          <input
-            className="field min-w-0"
-            name="from"
-            type="date"
-            required
-            defaultValue={today.slice(0, 8) + '01'}
-          />
-        </label>
-        <label className="label min-w-0">
-          종료일
-          <input className="field min-w-0" name="to" type="date" required defaultValue={today} />
-        </label>
-        <label className="label">
-          데이터 구분
-          <select className="field" name="scope" defaultValue="TEST">
-            {Object.entries(scopes).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="label">
-          현재 거래 상태
-          <select className="field" name="status">
-            <option value="">전체 상태</option>
-            {Object.entries(statusName).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button type="submit" className="h-11" disabled={isFetching}>
-          {isFetching ? '조회 중' : '조회'}
-        </Button>
-      </form>
+      <MetricsFilters
+        key={filterKey}
+        filters={filters}
+        report={data}
+        busy={isFetching}
+        onApply={applyFilters}
+      />
       {error && <ErrorMessage message={error.message} onRetry={() => refetch()} />}
       {!error && !data && <LoadingSkeleton />}
       {!error && data && (
         <section className="space-y-5" aria-live="polite">
-          <h2 className="text-base font-semibold">
-            {data.from} ~ {data.to} · {scopes[data.scope]} ·{' '}
-            {data.status ? statusName[data.status] : '전체 상태'}
-          </h2>
+          <header className="space-y-1">
+            <h2 className="text-base font-semibold">
+              {data.from} ~ {data.to} · {scopes[data.scope]} ·{' '}
+              {data.status ? statusName[data.status] : '전체 상태'}
+            </h2>
+            {data.previous && (
+              <p className="text-sm text-slate-600">
+                직전 기간 {data.previous.from} ~ {data.previous.to}
+              </p>
+            )}
+          </header>
           <MetricsSummary metrics={data} />
         </section>
       )}

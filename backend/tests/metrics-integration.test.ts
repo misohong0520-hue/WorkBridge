@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 관리자 지표를 원본 거래와 대조한다. 한국 날짜 경계와 조회 권한 회수가 양쪽에 반영되는지 확인한다.
+ * 도전 10의 관리자 통계를 원본 거래와 대조한다. 한국 날짜 경계와 직전 기간의 필터, 권한 회수를 확인한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -13,11 +13,14 @@ import { fixtures } from './test-owner.js';
 import { tradeDatabaseUrl } from './trade-database.js';
 
 const query = { from: '2059-02-01', to: '2059-02-01' };
+const followingDay = { from: '2059-02-02', to: '2059-02-02' };
 const start = new Date('2059-02-01T00:00:00.000+09:00');
 const last = new Date('2059-02-01T23:59:59.999+09:00');
 const nextDay = new Date('2059-02-02T00:00:00.000+09:00');
 const clientId = randomUUID();
 const freelancerId = randomUUID();
+// 기존 DB 집계 함수가 일반 회원으로 분류하는 마켓 회원을 첫날에만 넣어 기간별 보정을 검증한다.
+const marketId = 'wb-market-client-' + BigInt('0x' + randomUUID().replaceAll('-', '')).toString();
 const paths = '/api/v1/admin/metrics';
 
 /** 지정한 유형의 거래를 준비해 승인, 환불, 지급 중 어느 값이 통계에 포함되어야 하는지 구분한다. */
@@ -111,6 +114,7 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('운영 통계 권한
       .expect(200);
     return { browser, id: response.body.user.id as string };
   }
+  // 일회용 DB에만 연결한 뒤 두 날짜에 걸쳐 승인과 환불이 일어난 거래를 준비한다.
   beforeAll(async () => {
     vi.stubEnv('DATABASE_URL', tradeDatabaseUrl('app'));
     vi.stubEnv('BETTER_AUTH_URL', 'http://localhost:4000');
@@ -125,6 +129,7 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('운영 통계 권한
         await tx.user.createMany({
           data: [
             { id: clientId, email: clientId + '@example.com', name: '의뢰인', createdAt: start },
+            { id: marketId, email: marketId + '@example.com', name: '예시 회원', createdAt: start },
             {
               id: freelancerId,
               email: freelancerId + '@example.com',
@@ -140,6 +145,7 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('운영 통계 권한
       }),
     );
   }, 30000);
+  // 이 검사에서 만든 거래와 회원만 지우고, 정리 중 오류가 발생해도 앱 연결과 환경 설정을 복원한다.
   afterAll(async () => {
     try {
       if (operator)
@@ -151,7 +157,9 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('운영 통계 권한
             await tx.contract.deleteMany({ where: contract });
             await tx.application.deleteMany({ where: { freelancerId } });
             await tx.project.deleteMany({ where: { ownerId: clientId } });
-            await tx.user.deleteMany({ where: { id: { in: [operator.id, clientId, freelancerId] } } });
+            await tx.user.deleteMany({
+              where: { id: { in: [operator.id, clientId, freelancerId, marketId] } },
+            });
           }),
         );
     } finally {
@@ -177,10 +185,26 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('운영 통계 권한
     expect(client.createdAt).toEqual(start);
   });
 
-  it('승인 이벤트 중복을 무시하고 한국 시간 경계와 정산 원본을 기준으로 집계한다', async () => {
+  it('비회원의 비교 요청과 잘못된 비교 방식, 직전 기간이 1년 1월 1일보다 앞선 요청을 거부한다', async () => {
     await request(app).get(paths).expect(401);
+    await request(app).get(paths).query({ compare: 'previous' }).expect(401);
     await operator.browser.get(paths).query({ to: query.to }).expect(400);
-    const { body } = await operator.browser.get(paths).query(query).expect(200);
+    await operator.browser
+      .get(paths)
+      .query({ ...query, compare: 'year' })
+      .expect(400);
+    await operator.browser
+      .get(paths)
+      .query({ from: '0001-01-02', to: '0001-01-03', compare: 'previous' })
+      .expect(400);
+  });
+
+  it('비교를 생략하면 기존 응답을 유지하고 승인 이벤트 중복 없이 정산 원본을 집계한다', async () => {
+    const { body } = await operator.browser
+      .get(paths)
+      .query(query)
+      .expect('Cache-Control', /no-store/)
+      .expect(200);
     expect(body).toEqual({
       ...query,
       scope: 'TEST',
@@ -194,10 +218,7 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('운영 통계 권한
         { status: 'REFUNDED', count: 1 },
       ]),
     });
-    const later = await operator.browser
-      .get(paths)
-      .query({ from: '2059-02-02', to: '2059-02-02' })
-      .expect(200);
+    const later = await operator.browser.get(paths).query(followingDay).expect(200);
     expect(later.body).toMatchObject({
       newMembers: 1,
       postedProjects: 0,
@@ -222,6 +243,58 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('운영 통계 권한
     });
   });
 
+  it('환불된 계약의 승인과 환불을 각 처리일에 나누고 회원과 공고에는 거래 상태를 적용하지 않는다', async () => {
+    const filters = { scope: 'ALL', status: 'REFUNDED' };
+    const { body } = await operator.browser
+      .get(paths)
+      .query({ ...followingDay, ...filters, compare: 'previous' })
+      .expect('Cache-Control', /no-store/)
+      .expect(200);
+    // 다음 날 자정에 환불한 거래다. 첫날 승인과 둘째 날 환불이 각 기간에 한 번씩만 나타나야 한다.
+    const noSettlements = { count: 0, amount: 0, feeAmount: 0, netAmount: 0 };
+    expect(body).toEqual({
+      ...followingDay,
+      ...filters,
+      newMembers: 1,
+      postedProjects: 0,
+      contractsByStatus: [],
+      approvals: { count: 0, amount: 0 },
+      refunds: { count: 1, amount: 8000 },
+      settlements: noSettlements,
+      previous: {
+        ...query,
+        ...filters,
+        newMembers: 2,
+        postedProjects: 3,
+        contractsByStatus: [{ status: 'REFUNDED', count: 1 }],
+        approvals: { count: 1, amount: 8000 },
+        refunds: { count: 0, amount: 0 },
+        settlements: noSettlements,
+      },
+    });
+  });
+
+  it('직전 기간에도 초기 자료만 골라 마켓 회원과 완료 계약의 수수료를 집계한다', async () => {
+    const filters = { scope: 'SEED', status: 'COMPLETED' };
+    const { body } = await operator.browser
+      .get(paths)
+      .query({ ...followingDay, ...filters, compare: 'previous' })
+      .expect(200);
+    expect(body).toMatchObject({
+      ...filters,
+      newMembers: 0,
+      settlements: { count: 0, feeAmount: 0 },
+      previous: {
+        ...query,
+        ...filters,
+        newMembers: 1,
+        postedProjects: 0,
+        contractsByStatus: [{ status: 'COMPLETED', count: 1 }],
+        settlements: { count: 1, amount: 8000, feeAmount: 800, netAmount: 7200 },
+      },
+    });
+  });
+
   it('통계 조회자는 개별 결제에 접근하지 못하고 권한 회수 즉시 기존 세션과 DB 조회가 모두 차단된다', async () => {
     expect(
       await db.withActor(operator.id, (tx) => tx.payment.count({ where: { contract: { clientId } } })),
@@ -230,6 +303,10 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('운영 통계 권한
     await fixtures((owner) => owner.adminGrant.updateMany({ where, data: { revokedAt: new Date() } }));
     try {
       await operator.browser.get(paths).query(query).expect(403);
+      await operator.browser
+        .get(paths)
+        .query({ ...query, compare: 'previous' })
+        .expect(403);
       // 권한 회수가 API에서만 적용된다면 직접 SQL로는 통계가 새어 나올 수 있다. DB 함수도 합계 대신 null을 돌려줘야 한다.
       const rows = await db.withActor(
         operator.id,

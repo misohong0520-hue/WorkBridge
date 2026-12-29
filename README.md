@@ -108,7 +108,7 @@ project3/
 | --- | --- | --- |
 | [`README.md`](./README.md) | 지금 읽고 있는 문서다. 설치·실행 절차와 현재 폴더 구조를 설명하고 실제 코드로 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
 | [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. 폴더별 책임, 한글 주석, README 갱신, 로컬 Git 커밋, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
-| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함)와 [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
+| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [관리자 통계](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
 | [`라이브러리-추천.md`](./라이브러리-추천.md) | 화면, 인증, 데이터 저장과 테스트 등에 어떤 도구를 선택했는지와 그 이유를 설명한다. | “로그인에 Better Auth를 쓰고 실시간 알림에 Socket.IO를 쓰는 이유는 무엇일까?” |
 
 **설치와 실행을 관리하는 파일 2개**
@@ -199,7 +199,7 @@ project3/
 | 결제·환불과 후기 | [payments](./frontend/src/features/payments) · [reviews](./frontend/src/features/reviews) | [payments](./backend/src/modules/payments) · [reviews](./backend/src/modules/reviews) |
 | 한 회원이 혼자 진행하는 거래 | [practice](./frontend/src/features/practice) | [practice](./backend/src/modules/practice) |
 | 내 지출·수익과 관리자 정산 | [payments/ledger](./frontend/src/features/payments/ledger) · [개인 거래 목록](./frontend/src/features/practice/PracticeList.tsx) | [payments/ledger.route.ts](./backend/src/modules/payments/ledger.route.ts) · [practice](./backend/src/modules/practice) |
-| 관리자 통계 | [metrics](./frontend/src/features/metrics) | [metrics](./backend/src/modules/metrics) |
+| [관리자 통계와 직전 기간 비교](#내-거래-내역과-관리자-통계) | [metrics](./frontend/src/features/metrics) | [metrics](./backend/src/modules/metrics) |
 | 회원 관리와 신고 | [moderation](./frontend/src/features/moderation) | [moderation](./backend/src/modules/moderation) |
 
 ### 파일 이름 읽는 법
@@ -395,6 +395,12 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 앞의 세 화면은 [`TradeLedger.tsx`](./frontend/src/features/payments/ledger/TradeLedger.tsx)와 [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts)를 공유한다. 개인 거래는 [`PracticeList.tsx`](./frontend/src/features/practice/PracticeList.tsx)가 본인의 결제·수익 화면에 따로 표시한다. 회원 간 거래 합계와 관리자 정산 목록에서는 제외한다.
 
+**운영 통계 비교 · 도전 10**　`/admin`에서 **직전 기간과 비교**를 선택하고 **조회**를 누른다. 3월 1~2일을 조회하면 바로 앞 이틀과 비교한다. 2024년처럼 윤년이면 2월 28~29일이다. 신규 회원·공고·거래와 수수료에는 직전 값과 증감량이 함께 나온다. 거래 상태별 건수와 결제·정산 표에서는 두 기간의 실제 값을 대조할 수 있다.
+
+1. [`MetricsFilters`](./frontend/src/features/metrics/MetricsFilters.tsx)에서 날짜를 직접 입력하면 조회 기간이 고정된다. **이번 달**을 누르고 조회하면 다시 한국 시간 이번 달 1일부터 오늘까지를 조회한다. [`useMetrics`](./frontend/src/features/metrics/MetricsDashboard.tsx)는 이때 날짜를 보내지 않아 자정이 지나면 다음 갱신에서 새 날짜를 받는다. 화면을 보고 있는 동안 1분마다 갱신하며 조회한 조건은 주소에 남는다.
+2. [라우터](./backend/src/modules/metrics/metrics.route.ts)가 로그인과 통계 권한을 확인하면 [`showMetrics`](./backend/src/modules/metrics/metrics.controller.ts)가 [날짜와 조건](./backend/src/modules/metrics/metrics.schema.ts)을 검사한다. [`getMetrics`](./backend/src/modules/metrics/metrics.service.ts)는 비교가 필요할 때만 직전 기간을 계산한다.
+3. [`readMetrics`](./backend/src/modules/metrics/metrics.query.ts)가 [DB 함수](./backend/prisma/migrations/202612280018_metrics/migration.sql)로 두 기간을 한 번에 읽는다. 권한이 사라지면 결과를 반환하지 않는다. 고정 번호의 마켓 회원·공고는 각 기간에서 초기 등록 자료로 분류한다. [`MetricsSummary`](./frontend/src/features/metrics/MetricsSummary.tsx)는 계약 생성일과 승인·환불·정산 처리일을 구분해 보여 준다. 세부 기준은 [통계 API](./backend/docs/api.md#운영-통계와-직전-기간-비교)에 있다.
+
 ### DB와 테스트로 확인하는 법
 
 1. **관계 읽기** — [`project.prisma`](./backend/prisma/schema/project.prisma)의 `Project.id` 한 개에 [`application.prisma`](./backend/prisma/schema/application.prisma)의 `Application.projectId` 여러 개가 연결된다. `Project.applications`의 `[]`는 목록이라는 뜻이다. 한 공고에 지원서는 여러 개여도 선정자는 한 명이라는 제약은 [초기 제약 SQL](./backend/prisma/migrations/202612280002_guards/migration.sql)에서 `one_selected`를 찾으면 된다.
@@ -500,8 +506,8 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 | --- | --- | --- |
 | 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
-| 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
-| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts)에서는 세 화면에서 대화를 시작하고 모바일에서 읽지 않은 수가 줄어드는지 확인한다. [직접 의뢰](./frontend/e2e/invitations.spec.ts)는 두 계정에서 다음 페이지와 거절·취소·만료 처리를 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
+| 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
+| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교를 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
 | 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/practice.spec.ts)를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
@@ -534,12 +540,12 @@ npm run test:e2e
 | --- | ---: | --- |
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
-| [프런트엔드](#프런트엔드-파일-안내) | 190 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
-| [백엔드](#백엔드-파일-안내) | 132 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
+| [프런트엔드](#프런트엔드-파일-안내) | 191 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
+| [백엔드](#백엔드-파일-안내) | 134 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 35 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
-| [테스트와 운영 도구](#테스트와-운영-도구) | 66 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
+| [테스트와 운영 도구](#테스트와-운영-도구) | 67 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **438개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 423개(`frontend` 206개, `backend` 217개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **442개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 427개(`frontend` 208개, `backend` 219개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -652,7 +658,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 생성한 경로와 자료형이다. 견적과 직접 의뢰의 요청 조건, 목록·상세 응답의 타입을 제공한다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 생성한 경로와 자료형이다. 견적, 직접 의뢰, 운영 통계의 비교 조건과 기간별 응답 타입을 제공한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -878,8 +884,9 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`MetricsDashboard.tsx`](./frontend/src/features/metrics/MetricsDashboard.tsx) | 통계 조회 권한을 확인하고 기간·자료 구분·거래 상태 조건을 서버에 전달한다. |
-| [`MetricsSummary.tsx`](./frontend/src/features/metrics/MetricsSummary.tsx) | 회원·공고·거래 지표와 승인·환불·정산 금액의 집계 기준을 구분해 보여 준다. |
+| [`MetricsDashboard.tsx`](./frontend/src/features/metrics/MetricsDashboard.tsx) | 통계 권한을 확인하고 주소에 반영된 조건으로 1분마다 조회한다. 갱신 실패 시 이전 결과를 숨긴다. |
+| [`MetricsFilters.tsx`](./frontend/src/features/metrics/MetricsFilters.tsx) | 이번 달 자동 조회와 직접 입력한 날짜를 구분하고 자료·거래 상태·직전 기간 비교 조건을 조회할 때 적용한다. |
+| [`MetricsSummary.tsx`](./frontend/src/features/metrics/MetricsSummary.tsx) | 주요 지표의 증감량과 양쪽 기간의 거래 상태별 건수, 승인·환불·정산 금액을 표시한다. |
 
 ### 신고와 운영 화면
 
@@ -1134,9 +1141,11 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`metrics.route.ts`](./backend/src/modules/metrics/metrics.route.ts) | 통계 조회 권한이 있는 관리자만 집계 API에 접근하도록 인증과 권한 검사를 연결한다. |
-| [`metrics.schema.ts`](./backend/src/modules/metrics/metrics.schema.ts) | 조회 가능한 날짜와 거래 구분을 정하고 응답에 들어가는 건수, 금액, 수수료와 순지급액을 검증한다. |
-| [`metrics.service.ts`](./backend/src/modules/metrics/metrics.service.ts) | DB 집계 결과를 확인하고 새로 추가된 예시 회원과 공고의 건수를 거래 구분에 맞춰 조정한다. |
+| [`metrics.route.ts`](./backend/src/modules/metrics/metrics.route.ts) | 로그인과 통계 조회 권한을 확인한 뒤 컨트롤러로 연결한다. |
+| [`metrics.controller.ts`](./backend/src/modules/metrics/metrics.controller.ts) | 조회 조건을 검증하고 세션의 회원 번호를 서비스에 전달한다. 응답이 저장되지 않게 설정한다. |
+| [`metrics.schema.ts`](./backend/src/modules/metrics/metrics.schema.ts) | 날짜와 자료 구분, 계약 상태, 비교 옵션을 검사하고 기본 기간과 직전 기간, 응답 형식을 정의한다. |
+| [`metrics.service.ts`](./backend/src/modules/metrics/metrics.service.ts) | 요청한 기간의 집계가 모두 있는지 확인한다. 마켓 예시 회원·공고를 기간별로 분류하고 비교를 요청한 경우에만 `previous`를 추가한다. |
+| [`metrics.query.ts`](./backend/src/modules/metrics/metrics.query.ts) | 한 SQL 문에서 기간별 DB 집계와 마켓 자료 건수를 읽어 선택한 기간부터 순서대로 반환한다. |
 
 ### 신고와 회원 관리 API
 
@@ -1188,7 +1197,7 @@ npm run test:e2e
 | [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 API 경로와 데이터 형식을 정의한다. |
 | [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출과 수익, 관리자 정산 대조 및 토스 결제 이벤트를 다루는 API 규격을 정의한다. |
 | [`practice.ts`](./backend/src/openapi/practice.ts) | 한 회원이 진행하는 개인 거래를 일반 계약 API와 구분해 설명한다. |
-| [`metrics.ts`](./backend/src/openapi/metrics.ts) | 관리자 대시보드가 기간별 지표를 조회하는 규격을 제공한다. |
+| [`metrics.ts`](./backend/src/openapi/metrics.ts) | 운영 통계의 권한과 기본 기간, `compare=previous` 요청 및 응답 형식을 명세에 연결한다. |
 | [`moderation.ts`](./backend/src/openapi/moderation.ts) | 회원이 제출하는 신고와 담당자의 회원 관리, 처리 이력 조회 규격을 관리한다. |
 
 ### 서버 설정
@@ -1279,6 +1288,7 @@ npm run test:e2e
 | [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공고와 프리랜서를 찾고 포트폴리오를 연 뒤 두 계정으로 진행하는 거래를 검증한다. |
 | [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 선택과 다른 활동으로 공고를 수정하고 모바일에서 의뢰문 유지, 새 조건 확인, 실시간 수락과 계약 연결을 검사한다. |
 | [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 두 계정으로 다음 페이지를 읽고 거절·취소 후 목록 갱신, 필터 복원과 마감된 의뢰의 응답 차단을 검사한다. |
+| [`metrics.spec.ts`](./frontend/e2e/metrics.spec.ts) | 과거 기간의 첫 응답으로 월 변경을 재현한다. 같은 화면에서 다음 조회의 날짜 갱신과 권한 회수 후 결과 숨김, 날짜 오류, 윤년 비교, 조건 복원, 모바일 표시를 검사한다. |
 | [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 두 회원의 화면에서 공고 문의, 지원자 답장, 프로필 문의와 계약 대화를 열고 모바일 메시지함의 읽음 수를 확인한다. |
 | [`practice.spec.ts`](./frontend/e2e/practice.spec.ts) | 의뢰인으로 시작한 회원이 추천에서 공고를 저장하고 관심 목록을 통해 지원한다. 지원 후 두 목록의 차이와 직접 의뢰까지 확인한다. |
 | [`google.spec.ts`](./frontend/e2e/google.spec.ts) | Google 인증 응답을 모의로 처리해 인증을 중단한 회원이 가입 또는 로그인 화면에서 계속 진행할 수 있는지 확인한다. |
@@ -1352,8 +1362,8 @@ npm run test:e2e
 | [`inquiry-integration.test.ts`](./backend/tests/inquiry-integration.test.ts) | 공고·프로필·지원자 문의의 권한과 재사용, 중복 발송, 과거 대화와 읽음, 첨부 격리 및 소켓 수신자를 검사한다. |
 | [`settlement.test.ts`](./backend/tests/settlement.test.ts) | 과거 전액 정산 기록과 수수료가 적용된 정산을 구분해 원 단위 차감액과 순지급액을 검증한다. |
 | [`reputation-integration.test.ts`](./backend/tests/reputation-integration.test.ts) | 완료한 계약을 기반으로 양측의 후기 작성 권한, 중복 방지와 프로필에 노출되는 평판을 검증한다. |
-| [`metrics.test.ts`](./backend/tests/metrics.test.ts) | 한국 시간 기준 기본 조회 기간, 유효한 날짜 범위와 통계에 포함할 데이터 분류를 검증한다. |
-| [`metrics-integration.test.ts`](./backend/tests/metrics-integration.test.ts) | 관리자 지표를 원본 거래와 대조한다. 한국 날짜 경계와 조회 권한 회수가 양쪽에 반영되는지 확인한다. |
+| [`metrics.test.ts`](./backend/tests/metrics.test.ts) | 한국 자정, 연말과 윤일을 지나는 직전 기간 계산과 조회 조건 검증을 확인한다. |
+| [`metrics-integration.test.ts`](./backend/tests/metrics-integration.test.ts) | 통계와 원본 거래를 대조하고 기본 응답 유지, 승인·환불 날짜 경계, 비교 기간의 자료 구분과 권한 회수를 검사한다. |
 | [`moderation-integration.test.ts`](./backend/tests/moderation-integration.test.ts) | 신고를 등록한 회원과 처리 담당자를 나눠 처리 이력, 회원 제한과 관리자 권한 회수를 검사한다. |
 | [`legacy-migration.test.mjs`](./backend/tests/legacy-migration.test.mjs) | 과거 거래 11건의 내역·금액을 대조한다. 문의 기능 추가 전후에 가상 Google 계정 연결, 프로필과 기존 계약 대화·읽음 기록도 그대로인지 비교한다. |
 
@@ -1375,9 +1385,9 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 직접 의뢰의 조회·만료·응답, 견적 이력과 예산 반영, 문의와 계약 대화, 서명과 PDF 다운로드, 검수 재요청 등 API별 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 직접 의뢰 이력과 조건, 견적 목록·상세와 생성·재사용 응답, 채팅, 계약 서명과 검수 등 서버 명세에서 자동 생성한다. 웹의 API 타입을 만들 때 쓴다. |
-| [`erd.md`](./backend/docs/erd.md) | 문의 참여자 등 테이블 관계와 행별 접근 정책, SQL 함수의 동작을 설명한다. |
+| [`api.md`](./backend/docs/api.md) | 통계의 기간 비교와 집계 기준, 직접 의뢰, 견적, 문의와 계약 대화, 서명과 PDF 다운로드, 검수 재요청 등 API별 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 기간별 통계와 비교 응답, 직접 의뢰, 견적, 채팅, 계약 서명과 검수 등 서버 명세에서 자동 생성한다. 웹의 API 타입을 만들 때 쓴다. |
+| [`erd.md`](./backend/docs/erd.md) | 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 결제와 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 
 ### 설치와 실행 도구

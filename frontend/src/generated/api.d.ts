@@ -2350,7 +2350,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 통계 담당자만 조회. 한국 시간 양 끝 날짜 포함, 기본값은 이번 달 시드 제외. 거래 상태는 계약 및 금액에만 적용 */
+        /**
+         * 통계 담당자의 기간별 회원·공고·계약·결제 집계와 직전 기간 비교
+         * @description METRICS 권한이 필요합니다. from과 to는 함께 지정하며 양 끝 날짜를 포함합니다. 날짜를 생략하면 한국 시간 이달 1일부터 오늘까지, scope를 생략하면 회원 활동(TEST)을 집계합니다. 현재 거래 상태는 계약과 금액에만 적용합니다. compare=previous를 지정하면 같은 일수의 직전 기간도 동일한 조건으로 previous에 제공합니다. 비교 기간이 서기 1년보다 앞서면 400을 반환합니다.
+         */
         get: {
             parameters: {
                 query?: {
@@ -2358,6 +2361,7 @@ export interface paths {
                     to?: string;
                     scope?: "ALL" | "TEST" | "SEED";
                     status?: "NEGOTIATING" | "CANCELLED" | "ENDED" | "SIGNING" | "SIGNED" | "ACTIVE" | "DELIVERED" | "REVISION_REQUESTED" | "REFUNDED" | "COMPLETED";
+                    compare?: "previous";
                 };
                 header?: never;
                 path?: never;
@@ -5652,6 +5656,38 @@ export interface components {
             createdAt: string;
         };
         AdminMetrics: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @enum {string} */
+            scope: "ALL" | "TEST" | "SEED";
+            /** @enum {string} */
+            status?: "NEGOTIATING" | "CANCELLED" | "ENDED" | "SIGNING" | "SIGNED" | "ACTIVE" | "DELIVERED" | "REVISION_REQUESTED" | "REFUNDED" | "COMPLETED";
+            newMembers: number;
+            postedProjects: number;
+            contractsByStatus: {
+                /** @enum {string} */
+                status: "NEGOTIATING" | "CANCELLED" | "ENDED" | "SIGNING" | "SIGNED" | "ACTIVE" | "DELIVERED" | "REVISION_REQUESTED" | "REFUNDED" | "COMPLETED";
+                count: number;
+            }[];
+            approvals: {
+                count: number;
+                amount: number;
+            };
+            refunds: {
+                count: number;
+                amount: number;
+            };
+            settlements: {
+                count: number;
+                amount: number;
+                feeAmount: number;
+                netAmount: number;
+            };
+            previous?: components["schemas"]["MetricsPeriod"];
+        };
+        MetricsPeriod: {
             /** Format: date */
             from: string;
             /** Format: date */

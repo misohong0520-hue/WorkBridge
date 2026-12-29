@@ -296,9 +296,26 @@ HTTP 200으로 결제 처리가 끝났다고 판단하면 안 된다. `CONFIRMIN
 | `GET /me/payments` | 의뢰인 | 본인 계약의 주문 상태, 승인액·환불액·순지출. 미승인 주문은 지출에 합산하지 않는다. |
 | `GET /me/earnings` | 프리랜서 | 본인 계약의 보관액과 환불, 모의 정산 총액·수수료·순지급액. |
 | `GET /admin/settlements` | `SETTLEMENTS` 또는 `REFUNDS` | 주문별 금액과 상태, 불일치 표시, 재조회·환불 처리 이력. `mismatch=1`로 불일치 건을 필터링한다. `contractAmount`는 계약액, `lastCheck`는 최근 기록된 대조 결과다. `checkReason`과 `retryAt`은 미확정 사유와 권장 재조회 시각이다. 승인 키는 반환하지 않는다. |
-| `GET /admin/metrics` | `METRICS` | `from,to`는 둘 다 지정하거나 둘 다 생략한다. 기본은 한국 시간 이번 달 1일부터 오늘까지다. `scope`는 `TEST` 기본, `SEED` 또는 `ALL`이다. 신규 회원·공고, 계약 상태별 건수, 승인·환불·정산·수수료 합계를 반환한다. 선택한 계약 `status`는 계약·금액 집계에만 반영한다. |
+| `GET /admin/metrics` | `METRICS` | `from,to`는 함께 지정하거나 둘 다 생략한다. `scope`는 `TEST`(기본), `SEED`, `ALL` 중 하나다. 현재 계약 `status`는 계약·금액에만 적용한다. `compare=previous`를 지정하면 직전 기간도 함께 반환한다. |
 
 `summary`의 `approvedAmount`는 승인 총액, `refundedAmount`는 환불 완료액, `spentAmount`는 두 금액의 차이다. `heldAmount`는 기간 내 승인되어 아직 보관·환불 처리 중인 금액이다. `grossAmount,feeAmount,netAmount`는 각각 정산 총액·수수료·순지급액이다. 이전 달에 승인한 주문을 이번 달에 환불하면 이번 달 순지출은 음수가 될 수 있다.
+
+### 운영 통계와 직전 기간 비교
+
+예를 들어 `GET /api/v1/admin/metrics?from=2024-03-01&to=2024-03-02&scope=ALL&compare=previous`는 3월 1~2일을 조회한다. 응답의 `previous`에는 바로 앞 이틀인 2월 28~29일의 집계가 들어간다. 두 기간은 [한 SQL 문](../src/modules/metrics/metrics.query.ts)으로 조회하며 자료 구분과 현재 계약 상태가 같다. 비교를 생략하면 기존 응답에 `previous` 필드가 생기지 않는다.
+
+- **기간** · 한국 시간 기준으로 시작일과 종료일을 모두 포함한다. 날짜를 생략하면 요청할 때마다 이번 달 1일부터 오늘까지 집계한다. 고정 기간은 `YYYY-MM-DD`로 보낸다.
+- **자료** · `TEST`는 회원 활동, `SEED`는 고정 번호로 등록한 예시 자료, `ALL`은 둘을 합친 값이다. 예시 회원이 직접 만든 거래는 회원 활동이다. 개인 연습 거래는 제외한다.
+- **응답** · 각 기간에 `from`, `to`, `scope`, 지정한 `status`와 아래 지표가 들어간다. 금액은 원 단위다. 개별 회원·주문 내역은 제공하지 않는다.
+
+| 필드 | 집계 기준 |
+| --- | --- |
+| `newMembers`, `postedProjects` | 생성일 기준 회원 수와 공고 수. 초안과 삭제된 공고는 제외하며 거래 상태로 제한하지 않는다. |
+| `contractsByStatus` | 기간 중 생성된 계약을 현재 상태별로 묶은 `{status, count}` 배열. 해당 계약이 없으면 빈 배열이다. |
+| `approvals`, `refunds` | 각각 대금 보관일과 환불 완료일의 `{count, amount}`. 이후 환불된 결제도 승인 실적에 남는다. |
+| `settlements` | 정산일의 `{count, amount, feeAmount, netAmount}`. 저장된 수수료와 순지급액을 사용하며 순지급액이 없는 과거 정산은 전액 지급으로 센다. |
+
+잘못된 날짜·필터, 한쪽 날짜만 지정하거나 기간을 거꾸로 입력한 경우, 비교 기간이 서기 1년보다 앞서는 경우에는 400 `INVALID_INPUT`을 반환한다. 미로그인은 401, 유효한 통계 권한이 없으면 403이다. 집계값의 형식이나 예시 자료 보정 결과에 오류가 있으면 500 `INVALID_METRICS`로 처리한다. 성공 응답에는 `Cache-Control: private, no-store`를 설정한다.
 
 ## 8. 신고와 회원 관리
 
