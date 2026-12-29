@@ -94,7 +94,7 @@ WorkBridge는 한 계정으로 공고 등록·지원·직접 의뢰와 계약·�
 | 루트 | `frontend/`와 `backend/`를 npm workspaces와 단일 잠금 파일로 관리한다. npm 명령은 `project3`에서 실행한다. 소스 사본을 따로 관리하지 않는다. 패키지 호환 범위를 확인하고 필요한 기능부터 추가한다. |
 | `frontend/` | Next.js App Router, React, shadcn/ui, Tailwind CSS를 사용한다. 공개 페이지는 서버 컴포넌트를 기본으로 하고 상호작용·폼·소켓은 클라이언트 경계에 둔다. |
 | `backend/` | Express의 `app.ts`는 라우터와 미들웨어를 구성한다. `server.ts`가 HTTP 서버를 만들고 Socket.IO를 연결한다. 업무 API의 기본 경로는 `/api/v1`이다. |
-| `frontend/docs`, `frontend/scripts` | 마켓 사용법과 이전 검증 기록은 `docs/market-demo`에, 브라우저 도구는 `scripts`에 둔다. AWS 업데이트 시 EC2에 설치된 Next.js 서비스의 실행 경로와 권한을 확인한다. |
+| `frontend/docs`, `frontend/e2e` | 마켓 사용법과 이전 검증 기록은 `docs/market-demo`에, 브라우저 검사는 `e2e`에 둔다. AWS 업데이트 시 EC2에 설치된 Next.js 서비스의 실행 경로와 권한을 확인한다. |
 | `backend/docs`, `backend/scripts` | [API·DB·외부 연동 문서](./README.md#백엔드-기술-문서)와 공통 실행·검사 도구. AWS 업데이트는 [배포 계획](./구현계획서.md#aws-배포-계획)에 따라 서버에 설치된 운영 설정을 확인하고 진행한다. |
 | `backend/prisma/` | Prisma ORM으로 PostgreSQL 인증·업무 모델과 마이그레이션을 관리한다. 프런트에서 DB를 직접 호출하지 않는다. |
 
