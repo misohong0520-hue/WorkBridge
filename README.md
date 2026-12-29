@@ -167,7 +167,7 @@ project3/
 │  └─ docs/ · scripts/           화면 안내와 브라우저 도구
 └─ backend/                      요청 접수, 업무 판단, 데이터 저장과 알림
    ├─ src/
-   │  ├─ server.ts · app.ts      서버 시작과 요청 경로 설정
+   │  ├─ server.ts · app.ts      서버 시작·종료와 요청 출처·본문·경로 처리
    │  ├─ codex-worker.ts         비공개 견적 실행기의 소켓 확인과 종료 처리
    │  ├─ config/ · lib/          환경 설정, 로그인과 DB 연결
    │  ├─ middleware/             요청자, 권한, 입력 검사와 공통 오류 처리
@@ -180,7 +180,7 @@ project3/
    │  ├─ schema.prisma           Prisma Client 생성 방법과 DB 종류
    │  ├─ schema/                 현재 데이터의 항목과 관계
    │  └─ migrations/             DB 구조와 접근 정책을 바꾼 순서
-   ├─ tests/                     서버, DB, 외부 서비스 연결 검사
+   ├─ tests/                     서버 시작과 종료, API, 임시 DB와 외부 연동 검사
    └─ docs/ · scripts/           기술 문서와 공통 실행 도구
 ```
 
@@ -250,6 +250,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 3. 이어서 `dev`의 `concurrently`가 웹과 서버 명령을 동시에 실행한다. `-w frontend`는 웹의 `package.json`에서, `-w backend`는 서버의 `package.json`에서 같은 이름의 `dev` 명령을 찾으라는 뜻이다.
 4. **웹 쪽**은 [웹 실행 설정](./frontend/package.json) → [공통 레이아웃](./frontend/src/app/layout.tsx) → [첫 페이지](./frontend/src/app/page.tsx) 순으로 읽는다. Next.js가 3000번에서 보여 주는 첫 화면에 공고 목록이 어떻게 들어오는지 볼 수 있다.
 5. **서버 쪽**은 [서버 실행 설정](./backend/package.json) → [`server.ts`](./backend/src/server.ts) 순으로 읽는다. [`app.ts`](./backend/src/app.ts)가 구성한 API와 [`socket.ts`](./backend/src/realtime/socket.ts)가 담당하는 실시간 통신이 4000번 포트를 함께 쓴다.
+6. `startServer`는 DB 점검이 끝나고 포트가 실제로 열린 뒤에만 [`startDeadlineJob`](./backend/src/modules/projects/project.close.ts)을 호출한다. 다른 서버가 해당 포트를 쓰고 있다면 새 서버는 공고를 바꾸지 않고 종료한다. `Ctrl+C` 등으로 서버를 종료하면 새 요청과 예약을 막고 처리 중인 요청과 공고 작업을 마친 뒤 DB 연결을 닫는다.
 
 이제 화면에서 검색 버튼을 눌렀다고 생각하고, 웹이 보낸 검색어를 서버가 어디에서 받는지 따라가 보자.
 
@@ -301,7 +302,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 - **입력** — [새 공고](./frontend/src/app/projects/new/page.tsx)와 [수정 페이지](./frontend/src/app/projects/%5Bid%5D/edit/page.tsx) → [`ProjectEditor.tsx`](./frontend/src/features/projects/manage/ProjectEditor.tsx) → [`ProjectForm.tsx`](./frontend/src/features/projects/manage/ProjectForm.tsx) → [`ProjectInputs.tsx`](./frontend/src/features/projects/manage/ProjectInputs.tsx) 순으로 연다. 화면의 세 단계가 어디서 바뀌는지는 [`useProjectForm.ts`](./frontend/src/features/projects/manage/useProjectForm.ts)에서, 올바른 금액과 날짜의 조건은 [`project.schema.ts`](./frontend/src/features/projects/manage/project.schema.ts)에서 찾는다.
 - **저장** — [`project.api.ts`](./frontend/src/features/projects/manage/project.api.ts)의 `createProject` 또는 `updateProject` → [`project.route.ts`](./backend/src/modules/projects/project.route.ts) → [`project.service.ts`](./backend/src/modules/projects/project.service.ts) 순서다. 새 초안을 만드는 요청과 기존 초안을 바꾸는 요청을 구분한다.
-- **게시와 마감** — [`project.schedule.ts`](./backend/src/modules/projects/project.schedule.ts)가 DB 시각을 기준으로 모집 여부를 판단한다. [`project.close.ts`](./backend/src/modules/projects/project.close.ts)는 서버를 시작할 때와 이후 매분 예약 게시나 마감이 필요한 공고를 한 번에 최대 100건씩 확인한다.
+- **게시와 마감** — [`project.schedule.ts`](./backend/src/modules/projects/project.schedule.ts)가 DB 시각을 기준으로 모집 여부를 판단한다. [`project.close.ts`](./backend/src/modules/projects/project.close.ts)는 서버 포트가 열린 직후와 이후 매분 예약 게시나 마감이 필요한 공고를 한 번에 최대 100건씩 확인한다. 앞선 조회가 끝나지 않았으면 이번 주기는 건너뛰고, 실패한 조회는 다음 주기에 다시 시도한다.
 - **수정과 삭제** — 지원 이력이 생기면 예산·마감일을 바꾸거나 공고를 삭제할 수 없다. 삭제가 허용되는 공고도 DB에는 행을 남기고 `deletedAt`에 삭제한 시각을 기록해 목록과 상세에서 제외한다.
 - **분석** — [`EstimatePanel.tsx`](./frontend/src/features/estimates/components/EstimatePanel.tsx) → [`estimate.api.ts`](./frontend/src/features/estimates/estimate.api.ts) → [`estimate.route.ts`](./backend/src/modules/estimates/estimate.route.ts) → [`estimate.controller.ts`](./backend/src/modules/estimates/estimate.controller.ts) → [`estimate.service.ts`](./backend/src/modules/estimates/estimate.service.ts) 순으로 읽는다. `previewEstimate`가 [기능과 수량](./backend/src/integrations/ai/estimate.scope.ts)을 제안한다. `createEstimate`는 [확인한 범위](./backend/src/modules/estimates/estimate.rules.ts)를 [분석기](./backend/src/integrations/ai/ai.client.ts)에 보내고 응답의 기능·수량·단위와 합계를 검사한다. 분석 중 초안이 바뀌면 저장하지 않는다.
 - **비교** — [`EstimateHistory.tsx`](./frontend/src/features/estimates/components/EstimateHistory.tsx)가 [이력 서비스](./backend/src/modules/estimates/estimate-history.service.ts)의 `listEstimates`로 요약을 10건씩 요청한다. 선택한 견적만 `getEstimate`로 읽고 [`EstimateReport.tsx`](./frontend/src/features/estimates/components/EstimateReport.tsx)에서 항목별 소계와 예산 차이를 보여 준다.
@@ -544,7 +545,7 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 
 | 확인하려는 내용 | 루트에서 쓰는 명령 | 검사 범위 |
 | --- | --- | --- |
-| 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
+| 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. [요청 처리](./backend/tests/app.test.ts)와 [서버 시작·종료](./backend/tests/server.test.ts)는 실제 계정이나 DB 없이 검사한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
 | 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [신고·회원 이력 접근과 동시 처리](./backend/tests/moderation-integration.test.ts), [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
 | 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/admin.ts)을 확인한다. 마켓 전용 화면 검사는 `test:market`에서 따로 실행한다. |
@@ -583,9 +584,9 @@ npm run test:e2e
 | [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
 | [백엔드](#백엔드-파일-안내) | 140 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
-| [테스트와 운영 도구](#테스트와-운영-도구) | 68 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
+| [테스트와 운영 도구](#테스트와-운영-도구) | 69 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **454개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 439개(`frontend` 211개, `backend` 228개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **455개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 440개(`frontend` 211개, `backend` 229개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -974,7 +975,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`server.ts`](./backend/src/server.ts) | API 서버의 시작점이다. DB 연결을 확인하고 Express와 Socket.IO를 같은 포트에서 열며 마감 작업을 시작한다. |
+| [`server.ts`](./backend/src/server.ts) | DB를 확인하고 Express와 Socket.IO를 같은 포트에서 연 뒤 공고 작업을 시작한다. 종료할 때 요청과 공고 작업이 끝나면 DB 연결을 한 번만 닫는다. |
 | [`app.ts`](./backend/src/app.ts) | 인증 요청을 먼저 분리한다. 업무 API에서는 변경 요청의 출처를 확인한 뒤 JSON을 읽고 상태 조회와 기능별 경로, 공통 오류 처리를 연결한다. |
 | [`config/env.ts`](./backend/src/config/env.ts) | 서버 환경 변수를 검사한다. 개발 중 지정된 Google 설정 파일이 있으면 그 파일에서 로그인 설정 두 항목을 우선 읽는다. |
 | [`config/features.ts`](./backend/src/config/features.ts) | 현재 환경의 설정값을 기준으로 견적·업로드·회원 간 결제의 사용 가능 여부를 정한다. 외부 서버와의 연결 성공은 별도로 확인한다. |
@@ -1024,7 +1025,7 @@ npm run test:e2e
 | [`project.permission.ts`](./backend/src/modules/projects/project.permission.ts) | 기본 프로필이 필요한 경로에 공통으로 적용할 Express 미들웨어를 제공한다. |
 | [`project.lock.ts`](./backend/src/modules/projects/project.lock.ts) | 공고 변경 전에 공통으로 사용할 행 잠금과 소유권·모집 상태·게시 가능 여부 검사를 제공한다. |
 | [`project.schedule.ts`](./backend/src/modules/projects/project.schedule.ts) | DB 시각으로 모집 기간을 판정한다. 정기 작업과 직접 의뢰가 예약 공고를 게시할 때 같은 함수로 상태와 버전을 바꾼다. |
-| [`project.close.ts`](./backend/src/modules/projects/project.close.ts) | 수동 마감과 알림을 처리한다. 시작 시와 이후 매분 공고를 최대 100건씩 확인해 예약 게시 함수나 마감 처리를 호출한다. |
+| [`project.close.ts`](./backend/src/modules/projects/project.close.ts) | 수동 마감과 알림을 처리한다. 예약 게시·자동 마감은 한 번에 최대 100건씩 확인하며 첫 실행과 매분 작업이 겹치지 않도록 한다. |
 
 ### 북마크와 추천 API
 
@@ -1324,7 +1325,7 @@ npm run test:e2e
 
 ## 테스트와 운영 도구
 
-웹 관련 파일 17개와 서버 관련 파일 51개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
+웹 관련 파일 17개와 서버 관련 파일 52개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
 
 - [브라우저에서 확인하는 동작](#브라우저에서-확인하는-동작) · [거래 검사에 쓰는 도구](#거래-검사에-쓰는-도구) · [회원과 마켓 검사](#회원과-마켓-검사) · [견적과 외부 연동 검사](#견적과-외부-연동-검사)
 - [거래와 운영 기능 검사](#거래와-운영-기능-검사) · [화면 안내와 브라우저 도구](#화면-안내와-브라우저-도구) · [백엔드 기술 문서](#백엔드-기술-문서) · [설치와 실행 도구](#설치와-실행-도구)
@@ -1370,6 +1371,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`app.test.ts`](./backend/tests/app.test.ts) | 인증과 DB를 대체하고 상태 점검 실패와 복구, 출처 확인 순서, 인코딩, 1 MiB 경계와 없는 경로의 오류를 HTTP 응답과 대조한다. |
+| [`server.test.ts`](./backend/tests/server.test.ts) | 실제 임시 포트와 모의 DB를 사용해 시작 실패, 포트 충돌, 반복 종료, 요청·공고 작업 종료 순서와 정기 조회 재시도를 확인한다. |
 | [`profile.test.ts`](./backend/tests/profile.test.ts) | 프리랜서 찾기의 조건과 기본값, 프로필 부분 수정, 포트폴리오 링크 및 공개 범위의 입력 규칙을 검사한다. |
 | [`profile-requirements.test.ts`](./backend/tests/profile-requirements.test.ts) | 활동별로 필요한 필드와 기술명 표준화, 평가 대상에 맞는 후기 태그 및 기존 입력 형식의 호환성을 확인한다. |
 | [`profile-completion.test.ts`](./backend/tests/profile-completion.test.ts) | 공고 게시와 지원 전에 빠진 프로필 항목을 정확히 알려주는지 검사한다. 신입 경력 0년도 입력값으로 본다. |

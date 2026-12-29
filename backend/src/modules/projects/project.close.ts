@@ -1,6 +1,6 @@
 /*
  * modules/projects 폴더는 공고 작성과 게시, 모집 일정 관리, 검색·조회와 마감 처리를 담당한다.
- * 이 파일은 의뢰인의 수동 마감과 정기 작업의 예약 게시·자동 마감을 처리하고 마감 안내를 보낼 대상을 정한다.
+ * 수동 마감과 예약 게시·자동 마감, 알림을 처리한다. 종료 시에는 진행 중인 작업이 끝날 때까지 기다린다.
  */
 
 import cron from 'node-cron';
@@ -80,13 +80,25 @@ export async function closeExpiredProjects() {
   }
 }
 
-/** 서버 시작 시 한 번 실행한 뒤 매분 예약 게시와 마감을 확인한다. 호출자가 서버 종료 시 작업을 해제할 수 있도록 정리 함수를 반환한다. */
+/** 포트가 열린 직후와 매분 예약 게시와 마감을 확인한다. 서버가 종료될 때 호출할 정리 함수를 반환한다. */
 export function startDeadlineJob() {
-  // noOverlap은 이전 예약 작업이 끝나지 않았을 때 다음 주기의 실행이 겹치지 않게 한다.
-  const task = cron.schedule('* * * * *', closeExpiredProjects, { noOverlap: true });
-  void task.execute().catch(() => console.warn('마감 공고를 조회하지 못했습니다.'));
-  // 이 함수 자체를 반환하므로 지금 타이머를 멈추지 않는다. 서버를 종료할 때 호출자가 실행한다.
-  return () => {
-    void task.destroy();
+  let stopped = false;
+  let running: Promise<void> | undefined;
+
+  /** 시작 직후의 조회도 정기 실행과 겹치지 않게 한다. 조회 실패 시 접속 정보 대신 안내만 남기고 다음 주기에 다시 시도한다. */
+  async function run() {
+    if (stopped || running) return;
+    running = closeExpiredProjects().catch(() => console.warn('마감 공고를 조회하지 못했습니다.'));
+    await running;
+    running = undefined;
+  }
+
+  const task = cron.schedule('* * * * *', run);
+  void run();
+  // 예약을 지워도 이미 시작된 DB 작업은 계속되므로 마지막 작업이 끝나야 서버가 DB 연결을 닫을 수 있다.
+  return async () => {
+    stopped = true;
+    await task.destroy();
+    await running;
   };
 }
