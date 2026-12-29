@@ -32,8 +32,9 @@ npm run dev
 ```
 
 - `npm ci`는 [잠금 파일](./package-lock.json)에 기록된 버전으로 두 앱의 라이브러리를 설치한다. 재설치 전에는 앱과 DB를 모두 중지한다.
-- [`npm run setup`](./backend/scripts/setup.mjs)은 없는 환경 파일만 만들고 [로컬 PostgreSQL](./backend/scripts/postgres.mjs)의 위치와 접속 주소를 확인한다. 이어서 Prisma Client를 생성하고 아직 적용하지 않은 [DB 변경 이력](#db-변경-이력)을 순서대로 반영한다. 기존 환경 파일은 덮어쓰지 않는다.
+- [`npm run setup`](./backend/scripts/setup.mjs)은 없는 환경 파일만 만들고 [로컬 PostgreSQL](./backend/scripts/postgres.mjs)의 위치와 접속 주소를 확인한다. 이어서 Prisma Client를 생성하고 아직 적용하지 않은 [DB 변경 이력](#db-변경-이력)을 순서대로 반영한다. 기존 환경 파일은 덮어쓰지 않는다. 최초 설치에서는 [서버 예제](./backend/.env.example)를 직접 복사하지 않는다. 설치 도구가 DB 계정별 비밀번호와 세션 키를 채워 `backend/.env`를 만든다.
 - `npm run db:start`는 로컬 DB만 시작한다. 평소 웹을 열 때는 `npm run dev`에 이 단계가 포함되어 있다.
+- `npm run db:migrate`에는 `MIGRATION_DATABASE_URL`이 필요하다. 이 값이 없으면 앱 계정으로 대체하지 않는다. `DATABASE_URL`도 설정했다면 두 주소의 호스트·포트·DB 이름이 같고 계정은 다른지 확인한다. 셸에 지정한 값은 `backend/.env`에 있는 값보다 우선한다. `npm run db:validate`와 `npm run db:generate`는 두 주소 없이도 실행할 수 있다.
 - [마켓 화면](http://localhost:3000/projects)은 3000번에서 열고, 웹이 호출하는 API와 Google 로그인 후 돌아오는 주소는 4000번을 사용한다.
 
 ### 처음 설치한 경우와 기존 마켓의 차이
@@ -169,7 +170,7 @@ project3/
    ├─ src/
    │  ├─ server.ts · app.ts      서버 시작·종료와 요청 출처·본문·경로 처리
    │  ├─ codex-worker.ts         비공개 견적 실행기의 소켓 확인과 종료 처리
-   │  ├─ config/ · lib/          환경 설정, 로그인과 DB 연결
+   │  ├─ config/ · lib/          웹·DB 주소 확인, 로그인과 DB 연결
    │  ├─ middleware/             요청자, 권한, 입력 검사와 공통 오류 처리
    │  ├─ modules/                기능별 API와 업무 규칙
    │  ├─ realtime/               Socket.IO 연결, 알림과 채팅 변경 전송
@@ -180,7 +181,7 @@ project3/
    │  ├─ schema.prisma           Prisma Client 생성 방법과 DB 종류
    │  ├─ schema/                 현재 데이터의 항목과 관계
    │  └─ migrations/             DB 구조와 접근 정책을 바꾼 순서
-   ├─ tests/                     서버 시작과 종료, API, 임시 DB와 외부 연동 검사
+   ├─ tests/                     설정, 서버 시작과 종료, API, 임시 DB와 외부 연동 검사
    └─ docs/ · scripts/           기술 문서와 공통 실행 도구
 ```
 
@@ -246,7 +247,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 **명령 하나로 웹과 서버가 함께 켜지는 이유**를 알아보려면 아래 순서로 파일을 열어 보자. 모든 `npm run` 명령의 시작 위치는 `project3` 최상위다.
 
 1. [루트 `package.json`](./package.json)에서 `workspaces`를 찾는다. 여기에 등록된 `frontend`와 `backend`가 각각 하나의 앱이다. 처음 설치할 때는 `scripts`의 `setup`에서 [초기 설정](./backend/scripts/setup.mjs)으로, 평소 실행할 때는 `predev`와 `dev`로 이어진다.
-2. `npm run dev`를 요청하면 npm이 먼저 `predev`를 실행한다. 이어지는 `db:start`는 [`postgres.mjs`](./backend/scripts/postgres.mjs)를 통해 로컬 PostgreSQL을 준비한다.
+2. `npm run dev`를 요청하면 npm이 먼저 `predev`를 실행한다. 이어지는 `db:start`는 [`postgres.mjs`](./backend/scripts/postgres.mjs)를 통해 `backend/.env`의 로컬 마켓 주소와 두 계정을 확인하고 PostgreSQL을 준비한다. API를 직접 실행할 때도 [`env.ts`](./backend/src/config/env.ts)가 앱 연결에 마켓 소유자 계정을 쓰는 것을 막는다.
 3. 이어서 `dev`의 `concurrently`가 웹과 서버 명령을 동시에 실행한다. `-w frontend`는 웹의 `package.json`에서, `-w backend`는 서버의 `package.json`에서 같은 이름의 `dev` 명령을 찾으라는 뜻이다.
 4. **웹 쪽**은 [웹 실행 설정](./frontend/package.json) → [공통 레이아웃](./frontend/src/app/layout.tsx) → [첫 페이지](./frontend/src/app/page.tsx) 순으로 읽는다. Next.js가 3000번에서 보여 주는 첫 화면에 공고 목록이 어떻게 들어오는지 볼 수 있다.
 5. **서버 쪽**은 [서버 실행 설정](./backend/package.json) → [`server.ts`](./backend/src/server.ts) 순으로 읽는다. [`app.ts`](./backend/src/app.ts)가 구성한 API와 [`socket.ts`](./backend/src/realtime/socket.ts)가 담당하는 실시간 통신이 4000번 포트를 함께 쓴다.
@@ -451,7 +452,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 [개발 서버 시작 순서](#최상위에서-두-앱으로-이어지는-순서)와 [검증 명령](#검증하기)을 참고한다. TypeScript 검사 범위는 [웹 설정](./frontend/tsconfig.json)과 [서버 설정](./backend/tsconfig.json), 서버 배포용 컴파일 범위는 [빌드 설정](./backend/tsconfig.build.json)에서 확인한다. [DB 함수와 변경 이력](./backend/docs/erd.md#postgresql-함수와-변경-이력)에는 SQL 원본과 호출 위치를 연결했다.
 
-서버에서 `npm run build -w backend`가 타입 오류로 실패하면 기존 `backend/dist/`에 마지막으로 성공한 빌드가 남을 수 있다. 오류를 고치고 빌드 성공을 확인한 뒤 `npm run start -w backend`를 실행한다.
+프로젝트 루트에서 `npm run build -w backend`가 타입 오류로 실패하면 기존 `backend/dist/`에 마지막으로 성공한 빌드가 남을 수 있다. 오류를 고치고 빌드 성공을 확인한 뒤 `npm run start -w backend`를 실행한다.
 
 [구현계획서](./구현계획서.md) · [개발 지침](./AGENTS.md) · [라이브러리](./라이브러리-추천.md) · [서버 인터페이스](./backend/docs/api.md) · [ERD와 RLS](./backend/docs/erd.md) · [OpenAPI](./backend/docs/openapi.json) · [AWS 업데이트](#aws-업데이트-전-확인-사항)
 
@@ -516,6 +517,8 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 
 [frontend/.env.example](./frontend/.env.example)과 [backend/.env.example](./backend/.env.example)에 변수 이름이 있다. 개발용 연결 정보, 개인 서명이나 비밀키를 커밋하지 않는다.
 
+`FRONTEND_ORIGIN`에는 화면 주소에서 경로를 뺀 부분을 넣는다. 예를 들어 `http://localhost:3000/`은 브라우저가 보내는 `http://localhost:3000`과 같게 처리한다. `BETTER_AUTH_URL`에는 인증 서버 주소를 넣는다. 뒤에 `/api/auth`를 붙인 경우에도 같은 인증 경로를 사용한다. 두 설정 모두 사용자 정보, 쿼리나 `#` 뒤의 값을 포함하면 서버 시작을 중단한다.
+
 | 기능 | 기본 로컬 동작 | 외부 연결 시 설정 |
 | --- | --- | --- |
 | 인증 | 이메일·비밀번호와 Better Auth 쿠키 세션 | Google 가입·로그인 버튼은 이메일 양식 위에 표시한다. 연결에는 서버의 `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`이 모두 필요하다. 로컬 콜백은 `http://localhost:4000/api/auth/callback/google`이다. |
@@ -528,7 +531,7 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 `npm run dev`는 내 컴퓨터에서 앱을 실행하고, `npm run build`는 두 앱을 빌드한다. 두 명령 모두 AWS에 파일을 올리거나 서버를 재시작하지 않는다. 현재 저장소에는 두 앱을 한꺼번에 포장하는 배포 스크립트가 없다. 운영 환경에서 Next.js와 Express를 어떻게 실행하는지는 EC2에 설치된 서비스 설정에서 확인한다.
 
 1. **업데이트 전**에는 [AWS 배포 계획](./구현계획서.md#aws-배포-계획)에서 대상과 복구 방법을 확인한다. WorkBridge 전용 DB(5433)의 백업과 격리 복원 결과를 점검하고 WordPress와 사주 서비스의 응답을 기록한다.
-2. **배포할 때**는 [빌드·배포·복구 순서](./구현계획서.md#aws-업데이트와-복구-순서)에 따라 Linux에서 빌드한 결과를 새 버전 폴더에 준비한다. 서버에 설치된 설정과 운영 도구가 새 버전에서도 작동하는지 확인한 뒤 WorkBridge만 전환한다.
+2. **배포할 때**는 [빌드·배포·복구 순서](./구현계획서.md#aws-업데이트와-복구-순서)에 따라 Linux에서 빌드한 결과를 새 버전 폴더에 준비한다. Prisma CLI를 실행할 폴더에는 [설정 파일](./backend/prisma.config.ts)과 [스키마·변경 이력](./backend/prisma), 설정 파일이 불러오는 [DB 주소 검사 코드](./backend/src/config/database.ts)를 같은 구조로 둔다. 서버에 설치된 설정과 운영 도구가 새 버전에서도 작동하는지 확인한 뒤 WorkBridge만 전환한다.
 3. **업데이트 후**에는 [API 상태](https://workbridge.hongsik.blog/api/v1/health)와 로그인, 실시간 연결, 백업·감시 상태를 확인한다. WordPress와 사주 응답도 전환 전과 비교한다.
 
 ### 이전 운영 검증 기록 읽기
@@ -584,11 +587,11 @@ npm run test:e2e
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
 | [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
-| [백엔드](#백엔드-파일-안내) | 140 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
+| [백엔드](#백엔드-파일-안내) | 141 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
-| [테스트와 운영 도구](#테스트와-운영-도구) | 69 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
+| [테스트와 운영 도구](#테스트와-운영-도구) | 70 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **455개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 440개(`frontend` 211개, `backend` 229개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **457개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 442개(`frontend` 211개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -979,7 +982,8 @@ npm run test:e2e
 | --- | --- |
 | [`server.ts`](./backend/src/server.ts) | DB를 확인하고 Express와 Socket.IO를 같은 포트에서 연 뒤 공고 작업을 시작한다. 종료할 때 요청과 공고 작업이 끝나면 DB 연결을 한 번만 닫는다. |
 | [`app.ts`](./backend/src/app.ts) | 인증 요청을 먼저 분리한다. 업무 API에서는 변경 요청의 출처를 확인한 뒤 JSON을 읽고 상태 조회와 기능별 경로, 공통 오류 처리를 연결한다. |
-| [`config/env.ts`](./backend/src/config/env.ts) | 서버 환경 변수를 검사한다. 개발 중 지정된 Google 설정 파일이 있으면 그 파일에서 로그인 설정 두 항목을 우선 읽는다. |
+| [`config/env.ts`](./backend/src/config/env.ts) | 앱용 DB 주소를 확인하고 웹과 인증 서버 주소를 브라우저가 쓰는 형식으로 통일한다. 개발용 Google 설정 파일이 있으면 로그인 설정 두 항목을 우선 읽는다. |
+| [`config/database.ts`](./backend/src/config/database.ts) | API와 Prisma가 PostgreSQL 주소의 호스트·포트·DB 이름·계정을 비교할 수 있게 분리한다. 주소 뒤의 옵션으로 연결 대상을 바꾸면 거부한다. |
 | [`config/features.ts`](./backend/src/config/features.ts) | 현재 환경의 설정값을 기준으로 견적·업로드·회원 간 결제의 사용 가능 여부를 정한다. 외부 서버와의 연결 성공은 별도로 확인한다. |
 | [`lib/auth.ts`](./backend/src/lib/auth.ts) | Better Auth를 Prisma에 연결하고 이메일과 Google 로그인, 세션 쿠키와 로그아웃 후 처리를 설정한다. |
 | [`lib/prisma-client.ts`](./backend/src/lib/prisma-client.ts) | PostgreSQL 드라이버 설정과 Prisma 객체 생성 방법을 통일한다. 실제 공유 연결은 prisma.ts에서 만든다. |
@@ -1261,8 +1265,8 @@ npm run test:e2e
 | [`package.json`](./backend/package.json) | Express 서버의 개발·빌드·시작과 Prisma 관련 명령, 자필 서명 처리용 `sharp` 등 사용 패키지를 선언한다. 실시간 연결 테스트에서 직접 사용하는 `socket.io-client`는 개발 의존성에 포함한다. 테스트 명령은 루트의 `package.json`에 있다. |
 | [`tsconfig.json`](./backend/tsconfig.json) | 서버·Prisma 설정·테스트·스크립트의 TypeScript 파일을 검사한다. 기본 검사는 파일을 생성하지 않고, 이 설정을 상속한 서버 빌드는 타입 오류가 있으면 `dist/`에 쓰지 않는다. |
 | [`tsconfig.build.json`](./backend/tsconfig.build.json) | 서버 배포용으로 `src/`의 TypeScript만 컴파일해 `dist/`에 자바스크립트를 만든다. |
-| [`.env.example`](./backend/.env.example) | 서버가 읽는 환경 변수의 예시다. 앱이 쓰는 DB 연결과 스키마 변경용 연결을 구분해 둔다. |
-| [`prisma.config.ts`](./backend/prisma.config.ts) | Prisma CLI가 읽는 스키마와 변경 이력의 위치, DB 접속 주소의 우선순위를 정한다. |
+| [`.env.example`](./backend/.env.example) | 최초 설치에서 서버의 `.env`를 만들 때 쓰는 예제다. DB 용도별 주소와 세션 키 자리, 웹 주소와 선택 기능의 설정 방법을 안내한다. |
+| [`prisma.config.ts`](./backend/prisma.config.ts) | Prisma가 읽는 스키마·변경 이력의 위치와 변경용 주소를 정한다. 앱 주소도 있으면 대상 DB가 같고 계정이 다른지 확인한다. |
 
 [이 장의 목차](#백엔드-파일-안내) · [읽는 순서](#코드를-읽는-순서) · [파일 색인 처음으로](#파일별-역할-색인)
 
@@ -1327,7 +1331,7 @@ npm run test:e2e
 
 ## 테스트와 운영 도구
 
-웹 관련 파일 17개와 서버 관련 파일 52개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
+웹 관련 파일 17개와 서버 관련 파일 53개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
 
 - [브라우저에서 확인하는 동작](#브라우저에서-확인하는-동작) · [거래 검사에 쓰는 도구](#거래-검사에-쓰는-도구) · [회원과 마켓 검사](#회원과-마켓-검사) · [견적과 외부 연동 검사](#견적과-외부-연동-검사)
 - [거래와 운영 기능 검사](#거래와-운영-기능-검사) · [화면 안내와 브라우저 도구](#화면-안내와-브라우저-도구) · [백엔드 기술 문서](#백엔드-기술-문서) · [설치와 실행 도구](#설치와-실행-도구)
@@ -1358,6 +1362,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`trade-flow.test.ts`](./backend/tests/trade-flow.test.ts) | 회원 가입부터 정산과 후기 또는 전액 환불까지 API, 가상 결제사와 임시 DB에 남은 결과를 대조한다. |
+| [`database-config.test.mjs`](./backend/tests/database-config.test.mjs) | 예제에 가짜 값을 채워 로컬 설정을 읽고, 변경용 주소 누락·계정 중복·다른 DB와 잘못된 주소가 처리되는 방식을 확인한다. |
 | [`trade-database.ts`](./backend/tests/trade-database.ts) | 임시 DB가 준비됐는지 확인하고 주소·포트·저장 경로와 역할이 검사 설정과 맞을 때만 연결 주소를 넘긴다. |
 | [`trade-gateway.ts`](./backend/tests/trade-gateway.ts) | 실제 결제망에 연결하지 않고 주문별 상태를 메모리에 보관해 웹훅과 별개로 조회 결과를 제공한다. |
 | [`trade-isolation.test.ts`](./backend/tests/trade-isolation.test.ts) | 가상 결제사의 외부 연결을 차단하고 임시 DB의 실행 정보가 누락되거나 다른 서버를 가리키면 경로를 드러내지 않고 거절하는지 검사한다. |
@@ -1401,7 +1406,7 @@ npm run test:e2e
 | [`codex.test.ts`](./backend/tests/codex.test.ts) | 실제 CLI 실행 없이 로그인·오류 변환과 전송 범위를 확인한다. 작업 목록을 생략해도 초안 원문이 빠지는지 검사한다. |
 | [`codex-private.test.ts`](./backend/tests/codex-private.test.ts) | 로컬 소켓과 모의 분석으로 잘못된 소켓 인계 거부, 종료 시 기존 응답과 새 요청의 구분, 작업 조건별 결과 재사용과 실패 시 재시도를 검사한다. |
 | [`codex-live.test.ts`](./backend/tests/codex-live.test.ts) | 별도로 실행하는 Codex 연동 검사다. 실제로 산출한 단가와 초안에 적용된 예산을 대조한다. |
-| [`features.test.ts`](./backend/tests/features.test.ts) | 견적·파일 저장·결제의 활성화 조건을 검사한다. 서버가 잘못된 결제 키와 S3 설정을 거부하고 오류에 항목 이름만 표시하는지도 확인한다. |
+| [`features.test.ts`](./backend/tests/features.test.ts) | 웹 주소 표기 통일, 잘못된 DB 주소와 소유자 계정 거부, 오류에 설정 이름만 표시하는지와 견적·파일 저장·결제의 활성화 조건을 검사한다. |
 | [`provider-requests.test.ts`](./backend/tests/provider-requests.test.ts) | 토스페이먼츠 요청을 가로채 인증 방식과 결제 금액, 승인·조회 응답의 잔액 누락을 검사한다. |
 
 ### 거래와 운영 기능 검사
@@ -1453,7 +1458,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`setup.mjs`](./backend/scripts/setup.mjs) | 최초 설치에서 없는 환경 파일을 만들고 로컬 DB를 준비한다. Prisma Client 생성과 미적용 마이그레이션만 실행하며 예시 계정이나 공고는 넣지 않는다. |
-| [`postgres.mjs`](./backend/scripts/postgres.mjs) | 프로젝트 밖의 사용자 데이터 폴더에서 개발용 PostgreSQL을 시작하고 서버 위치와 접속 정보를 확인한다. 종료 요청 시에도 대상 서버가 맞는지 검사한다. |
+| [`postgres.mjs`](./backend/scripts/postgres.mjs) | 주소 오류에 접속 정보를 표시하지 않고 앱·소유자 계정을 검사한다. 프로젝트 밖의 개발용 PostgreSQL을 시작하고 종료할 때도 대상 서버를 확인한다. |
 | [`test-trade.mjs`](./backend/scripts/test-trade.mjs) | 문의·거래·마켓 등 선택한 검사마다 임시 PostgreSQL에 마이그레이션을 적용하고 회원·공고·계약 등이 비어 있는지 확인한다. 종료 시 DB가 멈췄는지와 경로를 확인한 뒤 해당 임시 폴더만 정리한다. |
 | [`export-openapi.ts`](./backend/scripts/export-openapi.ts) | 서버에 등록한 API 명세를 JSON으로 내보낸다. 웹의 타입 생성 단계에서 이 JSON을 읽는다. |
 

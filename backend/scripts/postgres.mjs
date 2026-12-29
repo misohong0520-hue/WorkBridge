@@ -1,6 +1,6 @@
 /*
  * backend/scripts는 개발 환경 준비와 반복 작업을 명령줄에서 실행할 수 있게 한다.
- * 프로젝트 밖의 사용자 데이터 폴더에서 개발용 PostgreSQL을 시작하거나 안전하게 종료한다.
+ * 비공개 설정과 저장 위치를 확인한 뒤 프로젝트 밖의 개발용 PostgreSQL을 시작하거나 안전하게 종료한다.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -39,13 +39,15 @@ function verifyPath(dir) {
   if (realpathSync.native(dir) !== dir) throw Error('로컬 DB 경로가 다른 폴더로 연결되어 있습니다.');
 }
 
-/** 설치와 실행이 같은 로컬 DB를 쓰는지 확인하고, 앱과 DB 소유자의 접속 정보를 반환한다. */
-function settings() {
-  const config = parse(readFileSync(join(project, 'backend/.env')));
+/** 환경 파일 내용을 받아 로컬 마켓 주소와 역할을 확인한다. 주소를 해석하지 못해도 비밀번호는 출력하지 않는다. */
+export function parseMarketSettings(contents) {
+  const config = parse(contents);
   /** 환경 변수의 접속 주소가 지정한 역할과 로컬 DB를 가리키는지 확인한 뒤 비밀번호만 꺼낸다. */
   function password(name, role) {
-    const url = new URL(config[name]);
+    // new URL은 주소 형식이 틀리면 오류에 입력 원문을 담을 수 있어 실패 시 null을 반환하는 방법을 쓴다.
+    const url = URL.parse(config[name] ?? '');
     if (
+      !url ||
       url.protocol !== 'postgresql:' ||
       url.host !== local + ':' + port ||
       url.pathname !== '/' + database ||
@@ -124,7 +126,7 @@ function start(owner, initialize) {
 
 /** 실제 서버 위치를 확인하고 로컬 DB 주소를 반환한다. 최초 설치에서만 누락된 DB와 접속 역할을 만든다. */
 export async function localDatabase({ initialize = false } = {}) {
-  const keys = settings();
+  const keys = parseMarketSettings(readFileSync(join(project, 'backend/.env')));
   start(keys.owner, initialize);
   const client = new pg.Client({
     host: local,

@@ -1,6 +1,6 @@
 /*
  * config는 프로세스가 받은 설정을 검사하고 이 환경에서 쓸 수 있는 기능을 결정한다.
- * 서버 환경 변수를 정해진 타입으로 변환한다. 필수값이나 운영 조건이 잘못되면 시작 단계에서 중단한다.
+ * PostgreSQL과 웹 주소 등 서버 설정을 검사한다. 출처는 브라우저와 같은 형태로 바꾸고 오류에는 항목 이름만 표시한다.
  */
 
 import 'dotenv/config';
@@ -11,15 +11,36 @@ import { parseEnv } from 'node:util';
 
 import { z } from 'zod';
 
+import { databaseTarget } from './database.js';
 import { aiProviderSchema, tossClientKeySchema, tossSecretKeySchema } from './features.js';
+
+/** 브라우저가 보내는 출처에는 끝 슬래시와 기본 포트가 없다. 인증 주소는 서버에 등록한 /api/auth 경로도 허용한다. */
+function webOrigin(allowAuthPath = false) {
+  return z
+    .url({ protocol: /^https?$/ })
+    .transform((value) => new URL(value))
+    .refine((url) => {
+      // 경로, 사용자 정보나 쿼리를 잘라내고 다른 주소를 허용하는 일을 막는다.
+      if (url.href === url.origin + '/') return true;
+      return allowAuthPath && [url.origin + '/api/auth', url.origin + '/api/auth/'].includes(url.href);
+    })
+    .transform((url) => url.origin);
+}
+
+/** 개발용 DB 시작 단계를 거치지 않고 API를 직접 실행해도 마켓 소유자 계정은 앱 연결로 쓰지 않는다. */
+function isAppDatabase(value: string) {
+  const target = databaseTarget(value);
+  return target !== undefined && target.user !== 'workbridge_owner';
+}
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  DATABASE_URL: z.url(),
+  DATABASE_URL: z.string().trim().refine(isAppDatabase),
   // 환경 변수는 문자열로 들어온다. 숫자로 변환한 뒤 포트로 쓸 수 있는 정수인지 확인한다.
   PORT: z.coerce.number().int().positive().max(65535).default(4000),
   BETTER_AUTH_SECRET: z.string().min(32),
-  BETTER_AUTH_URL: z.url(),
-  FRONTEND_ORIGIN: z.url(),
+  BETTER_AUTH_URL: webOrigin(true),
+  FRONTEND_ORIGIN: webOrigin(),
   GOOGLE_CLIENT_ID: z.string().trim().optional(),
   GOOGLE_CLIENT_SECRET: z.string().trim().optional(),
   AI_PROVIDER: aiProviderSchema.optional(),

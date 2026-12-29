@@ -1,9 +1,9 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 서버가 허용하는 Codex 실행 방식과 주소를 확인하고, 파일 저장·결제 설정과 잘못된 입력을 검사한다.
+ * 서버의 DB와 웹 주소, Codex 실행 방식, 파일 저장·결제 설정과 잘못된 입력을 검사한다.
  */
 
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   aiProviderSchema,
@@ -18,25 +18,54 @@ const production = { NODE_ENV: 'production', ALLOW_MOCK_PAYMENTS: false } as con
 // 환경변수 검사를 위해 서버 모듈을 불러와도 개발자의 .env 파일은 읽지 않는다.
 vi.mock('dotenv/config', () => ({}));
 
-it('잘못된 견적 설정과 결제 키, S3 주소가 있으면 시작을 막고 항목 이름만 표시한다', async () => {
-  // 서버가 시작할 때 읽는 설정을 가짜 값으로 채운다. DB 연결이나 외부 요청은 하지 않는다.
-  vi.stubEnv('NODE_ENV', 'test');
-  vi.stubEnv('DATABASE_URL', 'postgresql://localhost/workbridge_test');
-  vi.stubEnv('BETTER_AUTH_SECRET', 'x'.repeat(32));
-  vi.stubEnv('BETTER_AUTH_URL', 'http://localhost:4000');
-  vi.stubEnv('FRONTEND_ORIGIN', 'http://localhost:3000');
-  vi.stubEnv('AI_PROVIDER', 'unsupported');
-  vi.stubEnv('TOSS_SECRET_KEY', 'live_sk_invalid');
-  vi.stubEnv('S3_BUCKET', 's3://example/portfolio');
-  try {
+describe('서버 시작 전 설정 검사', () => {
+  // 필수값은 가짜 로컬 설정으로 채우고 각 검사에서 확인할 항목만 바꾼다.
+  beforeEach(() => {
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/workbridge_test');
+    vi.stubEnv('BETTER_AUTH_SECRET', 'x'.repeat(32));
+    vi.stubEnv('BETTER_AUTH_URL', 'http://localhost:4000');
+    vi.stubEnv('FRONTEND_ORIGIN', 'http://localhost:3000');
+  });
+
+  // 설정 모듈은 처음 읽은 값을 보관하므로 환경변수와 캐시를 함께 복구한다.
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('브라우저가 보내는 출처와 일치하도록 끝 슬래시와 기본 포트를 정리한다', async () => {
+    vi.stubEnv('FRONTEND_ORIGIN', 'https://WORKBRIDGE.example:443/');
+    vi.stubEnv('BETTER_AUTH_URL', 'https://workbridge.example/api/auth');
+    const { env } = await import('../src/config/env.js');
+    expect(env.FRONTEND_ORIGIN).toBe('https://workbridge.example');
+    expect(env.BETTER_AUTH_URL).toBe('https://workbridge.example');
+  });
+
+  it('앱이 마켓 DB의 소유자 계정으로 시작하는 것을 거부한다', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://workbridge_owner@localhost/workbridge_test');
+    await expect(import('../src/config/env.js')).rejects.toThrow(
+      /^환경변수를 확인하세요\. DATABASE_URL$/,
+    );
+  });
+
+  it('DB 종류나 웹 주소가 잘못되면 사용자 정보와 경로를 노출하지 않고 설정 이름만 표시한다', async () => {
+    vi.stubEnv('DATABASE_URL', 'https://private.invalid/db');
+    vi.stubEnv('BETTER_AUTH_URL', 'file:///private');
+    vi.stubEnv('FRONTEND_ORIGIN', 'https://user:private@workbridge.example/path');
+    await expect(import('../src/config/env.js')).rejects.toThrow(
+      /^환경변수를 확인하세요\. DATABASE_URL, BETTER_AUTH_URL, FRONTEND_ORIGIN$/,
+    );
+  });
+
+  it('잘못된 견적 설정과 결제 키, S3 주소가 있으면 시작을 막고 항목 이름만 표시한다', async () => {
+    vi.stubEnv('AI_PROVIDER', 'unsupported');
+    vi.stubEnv('TOSS_SECRET_KEY', 'live_sk_invalid');
+    vi.stubEnv('S3_BUCKET', 's3://example/portfolio');
     await expect(import('../src/config/env.js')).rejects.toThrow(
       /^환경변수를 확인하세요\. AI_PROVIDER, TOSS_SECRET_KEY, S3_BUCKET$/,
     );
-  } finally {
-    // 설정을 처음 읽을 때 발생한 오류가 다음 검사에 남지 않도록 환경과 모듈 캐시를 복구한다.
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  }
+  });
 });
 
 // 허용 목록 전체를 비교해 다른 실행 방식이 추가되면 설정과 상태 응답을 함께 검토하도록 한다.
