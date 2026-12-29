@@ -148,9 +148,13 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | `GET /me/applications` | 프리랜서 | 본인의 지원서 배열. |
 | `POST /applications/:id/accept` | 공고 작성자 | `{contractId}`. 선택한 지원서를 수락하고 대기자 자동 거절·계약 생성·알림 기록을 함께 커밋한다. 중복 선정은 409다. |
 | `POST /applications/:id/reject` | 공고 작성자. `{reason?}`, 사유 최대 500자 | 거절된 지원서와 사유. 당사자에게 알린다. 처리한 지원서는 409다. |
-| `GET /notifications` | 로그인. `cursor?`는 직전 응답의 `nextCursor` | `{items,unreadCount,nextCursor}`. 한 번에 최대 20건, 마지막 커서는 `null`이다. 다른 사용자의 커서는 400이다. |
-| `PATCH /notifications/read-all` | 로그인. `{throughId}`에 조회 당시 맨 위 알림 ID를 보낸다. | `{count,unreadCount}`. 해당 알림까지 본인의 미확인 항목만 읽음 처리한다. 이후 도착한 알림은 남긴다. |
+| `GET /notifications` | 로그인. `cursor?`는 직전 응답의 `nextCursor` | `{items,unreadCount,nextCursor}`. 목록 최대 20건과 전체 미확인 수는 같은 시점을 기준으로 한다. 마지막 커서는 `null`이다. 다른 사용자의 커서는 400이다. |
+| `PATCH /notifications/read-all` | 로그인. `{throughId}`에 조회 당시 첫 페이지 맨 위 알림 ID를 보낸다. | `{count,unreadCount}`. 새로 읽은 건수와 남은 미확인 건수다. 기준 알림이 없거나 다른 회원의 것이면 404다. |
 | `PATCH /notifications/:id/read` | 알림 수신자 | `{id,type,title,message,link,createdAt,readAt}`. 첫 읽음 시각은 유지한다. 타인의 알림은 404다. |
+
+[알림 목록](../src/modules/notifications/notification.service.ts)은 `createdAt`이 최신인 순서로, 같은 시각에는 ID 내림차순으로 정렬한다. 일괄 읽음은 기준 알림과 그보다 오래된 본인 알림에 적용하며 아직 불러오지 않은 페이지도 포함한다. [수신자별 저장 순서](../prisma/migrations/202612290002_notification_order/migration.sql)를 지키므로 먼저 시작한 업무라도 목록 조회 후에 저장이 확정된 알림은 미확인으로 남는다.
+
+직접 의뢰의 발송·거절·철회 알림은 `/invitations`로, 수락 알림은 해당 계약으로 연결된다. [알림 화면](../../frontend/src/features/notifications/NotificationInbox.tsx)은 미확인 알림을 클릭하면 읽음을 저장한 뒤 허용된 내부 경로를 연다.
 
 [Socket.IO 서버](../src/realtime/socket.ts)는 연결 시 쿠키로 세션을 검증한다. 서버가 `user:{userId}`와 `session:{sessionId}` 룸을 지정한다. 브라우저가 수신자를 지정하거나 알림을 직접 생성하는 경로는 없다.
 

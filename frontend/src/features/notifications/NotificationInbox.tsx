@@ -48,7 +48,7 @@ function InboxList({ userId }: { userId: string }) {
     // 처리 중에 온 새 알림도 볼 수 있도록 해당 회원의 목록을 다시 확인한다.
     onSettled: () => queryClient.invalidateQueries({ queryKey: notificationKey(userId) }),
   });
-  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+  const { data, error, refetch, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage } =
     useNotifications(userId);
   if (!data && error) return <ErrorMessage message={error.message} onRetry={() => refetch()} />;
   if (!data) return <LoadingSkeleton />;
@@ -86,10 +86,11 @@ function InboxList({ userId }: { userId: string }) {
           <MessageRow key={message.id} message={message} userId={userId} />
         ))}
       </ul>
+      {/* 이전 페이지 요청이 새 알림을 반영하는 첫 페이지 갱신을 취소하지 않게 한다. */}
       {hasNextPage && (
         <Button
           variant="outline"
-          disabled={isFetchingNextPage}
+          disabled={isFetching}
           className="mt-5 w-full"
           onClick={() => fetchNextPage()}
         >
@@ -107,8 +108,8 @@ function MessageRow({ message, userId }: { message: Notification; userId: string
   const { mutate, isPending } = useMutation({
     // 사용자가 선택한 알림 한 건만 읽음으로 처리한다.
     mutationFn: () => readNotification(message.id),
-    // 알림 목록과 헤더의 미확인 수가 일치하도록 같은 조회 결과를 갱신한다.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationKey(userId) }),
+    // 로그인 만료로 한 건을 읽지 못한 경우에도 목록과 헤더가 이전 알림을 계속 표시하지 않도록 다시 조회한다.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: notificationKey(userId) }),
     // 읽음 상태를 저장하지 못한 이유를 사용자에게 알린다.
     onError: (error) => toast.error(error.message),
   });

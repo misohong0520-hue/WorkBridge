@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 마켓 API와 PostgreSQL의 접근 정책을 함께 검사한다. 동시 선정, 자동 마감, 소켓 알림까지 연결한다.
+ * 마켓 API와 PostgreSQL의 접근 정책을 함께 검사한다. 동시 선정, 자동 마감, 소켓 알림과 일괄 읽음 범위를 확인한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -207,6 +207,59 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('마켓 API와 Postgr
     expect(next.body.nextCursor).toBeNull();
     const all = [...page.body.items, ...next.body.items];
     expect(new Set(all.map(({ id }) => id)).size).toBe(24);
+  });
+
+  it('같은 회원의 알림 두 건이 동시에 저장돼도 목록을 연 후 확정된 알림은 읽지 않는다', async () => {
+    const { notify } = await import('../src/modules/notifications/notification.service.js');
+    const recipient = await register('CLIENT');
+    const url = '/api/v1/notifications';
+    const notice = {
+      recipientId: recipient.id,
+      type: 'APPLICATION_SUBMITTED',
+      title: '새 지원',
+      message: '지원서가 도착했습니다.',
+      link: '/me/projects',
+    };
+    let secondWrite: Promise<unknown> | undefined;
+    let throughId: string;
+    try {
+      throughId = await db.withActor(first.id, async (tx) => {
+        // 이 업무가 시작된 후 다른 연결이 먼저 알림을 확정한다. 업무 시작 시각을 쓰면 첫 번째 지원이 이보다 과거가 된다.
+        await db.withActor(owner.id, (other) => notify(other, [{ ...notice, eventKey: 'visible' }]));
+        // 첫 업무의 알림은 아직 확정하지 않는다. 같은 수신자의 다음 알림이 이를 앞지르면 안 된다.
+        await notify(tx, [{ ...notice, eventKey: 'waiting', title: '첫 번째 지원' }]);
+        secondWrite = db.withActor(second.id, (other) =>
+          notify(other, [{ ...notice, eventKey: 'next', title: '두 번째 지원' }]),
+        );
+        // 임의로 시간을 재지 않고 이 연결 때문에 실제로 다른 쓰기가 대기할 때 목록을 연다.
+        await vi.waitFor(async () => {
+          const [row] = await tx.$queryRaw<{ waiting: boolean }[]>`
+            SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted
+              AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS waiting`;
+          expect(row.waiting).toBe(true);
+        });
+        const page = await recipient.browser.get(url).expect(200);
+        expect(page.body.unreadCount).toBe(1);
+        return page.body.items[0].id as string;
+      });
+    } finally {
+      await secondWrite;
+    }
+    const read = await recipient.browser
+      .patch(url + '/read-all')
+      .send({ throughId })
+      .expect(200);
+    expect(read.body).toEqual({ count: 1, unreadCount: 2 });
+    const latest = await recipient.browser.get(url).expect(200);
+    expect(latest.body.items).toMatchObject([
+      { title: '두 번째 지원', readAt: null },
+      { title: '첫 번째 지원', readAt: null },
+      { id: throughId, readAt: expect.any(String) },
+    ]);
+    // 서로 다른 저장 묶음의 순서가 같은 밀리초에 만들어진 임의 ID에 좌우되지 않는지 확인한다.
+    const [newest, previous, visible] = latest.body.items;
+    expect(Date.parse(newest.createdAt)).toBeGreaterThan(Date.parse(previous.createdAt));
+    expect(Date.parse(previous.createdAt)).toBeGreaterThan(Date.parse(visible.createdAt));
   });
 
   it('실제 로그인 세션으로 지원 알림을 수신하고 로그아웃 즉시 구독을 종료한다', async () => {

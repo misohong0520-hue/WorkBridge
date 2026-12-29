@@ -21,6 +21,7 @@ export function distinctNotifications(pages: { items: Notification[] }[]) {
 /** 프로필의 후기 영역과 지정된 업무 화면 경로는 그대로 돌려주고 그 외의 링크는 null로 막는다. */
 export function getNotificationPath(link: string) {
   // 서버가 생성한 알림의 앱 내부 경로만 열도록 제한한다.
+  if (link === '/invitations') return link;
   if (/^\/(clients|freelancers)\/[A-Za-z0-9_-]{1,128}#reviews$/.test(link)) return link;
   if (!/^\/(projects|contracts|me|payments)(?:\/[A-Za-z0-9_-]+)*$/.test(link)) return null;
   return link;

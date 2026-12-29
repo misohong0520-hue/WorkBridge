@@ -11,15 +11,17 @@
 | 내 PC에서 시작하기 | [설치와 실행](#로컬에서-시작하기) · [데이터 위치](#데이터가-저장되는-곳) · [검증하기](#검증하기) |
 | 최상위 구성 살펴보기 | [폴더 8개](#최상위-폴더) · [파일 12개](#최상위-파일) · [실행 명령 따라가기](#최상위에서-두-앱으로-이어지는-순서) |
 | 소스 구조 이해하기 | [두 앱의 내부 구조](#두-앱의-내부-구조) · [파일 이름 읽기](#파일-이름-읽는-법) · [코드를 읽는 순서](#코드를-읽는-순서) |
-| 사용자 동작 따라가기 | [가입과 로그인](#로그인한-회원을-확인하는-과정) · [활동별 프로필](#활동별로-필요한-프로필) · [공고와 견적](#공고-작성과-견적-반영) · [계약 전 문의와 메시지함](#계약-전-문의와-메시지함) · [지원과 알림](#공고-지원-한-건을-따라-읽는-순서) · [직접 의뢰와 개인 거래](#지원과-직접-의뢰의-경로-구분) · [개인 거래의 결제](#개인-거래의-결제와-정산) · [계약부터 후기까지](#계약부터-결제와-후기까지) · [내역과 통계](#내-거래-내역과-관리자-통계) · [신고와 회원 관리](#신고-처리와-회원-이용-제한) |
+| 사용자 동작 따라가기 | [가입과 로그인](#로그인한-회원을-확인하는-과정) · [활동별 프로필](#활동별로-필요한-프로필) · [공고와 견적](#공고-작성과-견적-반영) · [계약 전 문의와 메시지함](#계약-전-문의와-메시지함) · [공고 지원](#공고-지원-한-건을-따라-읽는-순서) · [알림과 읽음](#알림-도착과-읽음-처리) · [직접 의뢰와 개인 거래](#지원과-직접-의뢰의-경로-구분) · [개인 거래의 결제](#개인-거래의-결제와-정산) · [계약부터 후기까지](#계약부터-결제와-후기까지) · [내역과 통계](#내-거래-내역과-관리자-통계) · [신고와 회원 관리](#신고-처리와-회원-이용-제한) |
 | 파일 역할 찾아보기 | [전체 색인](#파일별-역할-색인) · [프런트엔드](#프런트엔드-파일-안내) · [백엔드](#백엔드-파일-안내) · [DB 구조와 변경 이력](#db-구조와-변경-이력) · [테스트와 운영 도구](#테스트와-운영-도구) |
 | 기능 사용해 보기 | [회원 간 거래](#회원-간-거래-확인) · [기존 거래 확인](#기존-거래-확인) · [AI 단가 분석](#codex-cli로-단가-분석하기) · [외부 연동](#선택-연동과-사용-범위) |
 
 ## 로컬에서 시작하기
 
-기존 설치에서는 `project3`에서 `npm run dev`를 실행한다. 필요한 경우 로컬 PostgreSQL을 먼저 켠 뒤 웹과 API를 함께 시작한다. [웹 화면](http://localhost:3000)과 [API 상태](http://localhost:4000/api/v1/health)를 확인한다. `Ctrl+C`는 웹과 API를 종료한다. DB까지 종료하려면 두 앱이 멈춘 뒤 `npm run db:stop`을 실행한다.
+기존 설치에서는 아래 DB 변경을 반영한 뒤 `project3`에서 `npm run dev`를 실행한다. 필요한 경우 로컬 PostgreSQL을 먼저 켠 뒤 웹과 API를 함께 시작한다. [웹 화면](http://localhost:3000)과 [API 상태](http://localhost:4000/api/v1/health)를 확인한다. `Ctrl+C`는 웹과 API를 종료한다. DB까지 종료하려면 두 앱이 멈춘 뒤 `npm run db:stop`을 실행한다.
 
 **기존 설치에서 DB 변경을 반영할 때**는 앱 시작 전에 [DB 설정](./backend/prisma.config.ts)의 대상이 본인 로컬 DB인지 확인한다. `npm run db:start` → `npm run db:migrate` → `npm run db:generate` 순서로 실행한다. `db:migrate`는 미적용 변경을 모두 반영하므로 이전 버전의 적용 이력도 먼저 확인한다. [메시지함 변경](./backend/prisma/migrations/202612280022_inquiries/migration.sql)은 테이블 3개와 접근 규칙을 추가한다. [신고·회원 이력 변경](./backend/prisma/migrations/202612290001_moderation_audit/migration.sql)은 기존 기록을 유지하고 담당자가 읽거나 쓸 수 있는 범위를 좁힌다. 회원과 공고를 다시 만들 필요가 없다.
+
+**이 버전의 API를 시작하기 전**에 [알림 저장 순서 변경](./backend/prisma/migrations/202612290002_notification_order/migration.sql)을 적용한다. 이 변경은 기존 알림을 그대로 두고 `wb_notification_time` 함수를 추가한다. 함수가 없으면 알림을 함께 저장하는 지원·직접 의뢰·계약 요청도 실패한다.
 
 처음 설치하는 PC에서는 Node.js 22.23 이상을 준비한 뒤 다음 순서로 실행한다.
 
@@ -108,7 +110,7 @@ project3/
 | --- | --- | --- |
 | [`README.md`](./README.md) | 지금 읽고 있는 문서다. 설치·실행 절차와 현재 폴더 구조를 설명하고 실제 코드로 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
 | [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. 폴더별 책임, 한글 주석, README 갱신, 로컬 Git 커밋, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
-| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
+| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [알림과 읽음](./구현계획서.md#6-socketio-실시간-알림), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
 | [`라이브러리-추천.md`](./라이브러리-추천.md) | 화면, 인증, 데이터 저장과 테스트 등에 어떤 도구를 선택했는지와 그 이유를 설명한다. | “로그인에 Better Auth를 쓰고 실시간 알림에 Socket.IO를 쓰는 이유는 무엇일까?” |
 
 **설치와 실행을 관리하는 파일 2개**
@@ -313,6 +315,13 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 6. **한 명 선정** — 의뢰인이 [지원자 관리 화면](./frontend/src/app/projects/%5Bid%5D/applicants/page.tsx)에서 [`ApplicantDecision.tsx`](./frontend/src/features/applications/ApplicantDecision.tsx)의 수락 버튼을 누른다. 이번 `POST /api/v1/applications/:id/accept`의 `:id`는 **지원서 번호**다. [`application.service.ts`](./backend/src/modules/applications/application.service.ts)의 `acceptApplication`에서 선정, 나머지 대기자 거절과 계약 생성을 함께 확인한다.
 
 **직접 확인할 질문** — 이미 지원한 사람이 다시 눌렀을 때 의뢰인에게 알림이 한 번 더 갈까? `submitApplication`에서 `ALREADY_APPLIED`, `notify`, `emitCreated`의 순서를 찾아보자. 중복 지원은 새 알림을 저장하기 전에 중단된다.
+
+### 알림 도착과 읽음 처리
+
+1. 지원·직접 의뢰·계약 등에서 [`notify`](./backend/src/modules/notifications/notification.service.ts)를 호출한다. 같은 회원에게 두 업무가 동시에 알리면 [DB 함수](./backend/prisma/migrations/202612290002_notification_order/migration.sql)가 먼저 저장 중인 업무가 끝난 다음 새 알림 시각을 정한다. 저장이 확정되면 [소켓](./backend/src/realtime/notification.socket.ts)으로 수신자의 탭에 알림 ID만 보낸다.
+2. [헤더와 알림함](./frontend/src/features/notifications/useNotifications.ts)은 같은 회원의 목록과 미확인 수를 공유한다. 서버는 두 값을 같은 시점에 맞춰 돌려준다. 첫 조회 중에 새 알림이 오면 이전 요청을 취소하고 다시 조회한다. 개별·일괄 읽음 후에도 목록을 확인하고, 로그인 만료나 이용 제한으로 조회가 거절되면 기존 내용을 숨긴다.
+3. [알림함](./frontend/src/features/notifications/NotificationInbox.tsx)에서 한 건을 누르면 처음 읽은 시각을 기록하고 [허용된 화면](./frontend/src/features/notifications/notification.utils.ts)으로 이동한다. 직접 의뢰 도착·거절·취소는 의뢰 목록, 수락은 해당 계약으로 이어진다.
+4. **모두 읽음**은 맨 위 알림의 ID를 [서버](./backend/src/modules/notifications/notification.controller.ts)에 보낸다. 이전 페이지까지 읽음 처리하되 그 뒤에 도착한 알림은 남긴다. 같은 회원의 다른 탭도 알림 수를 다시 확인한다.
 
 ### 계약 전 문의와 메시지함
 
@@ -520,7 +529,7 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 | 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
 | 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [신고·회원 이력 접근과 동시 처리](./backend/tests/moderation-integration.test.ts), [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
-| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/admin.ts)을 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
+| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/admin.ts)을 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
 | 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/practice.spec.ts)를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
@@ -555,10 +564,10 @@ npm run test:e2e
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
 | [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
 | [백엔드](#백엔드-파일-안내) | 138 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
-| [DB 구조와 변경 이력](#db-구조와-변경-이력) | 36 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
+| [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
 | [테스트와 운영 도구](#테스트와-운영-도구) | 67 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **450개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 435개(`frontend` 211개, `backend` 224개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **451개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 436개(`frontend` 211개, `backend` 225개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -812,11 +821,11 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`NotificationBell.tsx`](./frontend/src/features/notifications/NotificationBell.tsx) | 로그인한 회원에게 알림함 링크와 읽지 않은 알림 수를 표시한다. |
-| [`NotificationInbox.tsx`](./frontend/src/features/notifications/NotificationInbox.tsx) | 알림 목록을 이어 붙이고 읽음 처리 후 관련 화면으로 연결한다. |
-| [`useNotifications.ts`](./frontend/src/features/notifications/useNotifications.ts) | 알림과 채팅의 소켓 이벤트를 구분한다. 재접속 시 내 목록과 대화를 다시 조회한다. |
+| [`NotificationInbox.tsx`](./frontend/src/features/notifications/NotificationInbox.tsx) | 읽음에 성공하면 관련 화면을 열고 실패하면 목록과 로그인 상태를 다시 확인한다. 새 알림을 반영하는 동안 이전 알림 더 보기를 잠시 막는다. |
+| [`useNotifications.ts`](./frontend/src/features/notifications/useNotifications.ts) | 알림과 채팅 이벤트를 구분하고 재접속 때 목록을 복구한다. 첫 응답보다 먼저 온 알림을 반영하고 접근 거절 시 로그인 상태를 다시 확인한다. |
 | [`notification.api.ts`](./frontend/src/features/notifications/notification.api.ts) | 알림 페이지를 요청하고 읽음 처리할 한 건 또는 범위를 서버에 전달한다. |
-| [`notification.utils.ts`](./frontend/src/features/notifications/notification.utils.ts) | 페이지 사이에 겹친 알림을 정리하고 클릭했을 때 열 수 있는 내부 경로를 판별한다. |
-| [`notification.utils.test.ts`](./frontend/src/features/notifications/notification.utils.test.ts) | 페이지 경계의 중복 제거와 알림 링크 허용 범위를 검증한다. |
+| [`notification.utils.ts`](./frontend/src/features/notifications/notification.utils.ts) | 페이지 사이에 겹친 알림을 정리하고 직접 의뢰 목록 등 허용된 내부 경로를 판별한다. |
+| [`notification.utils.test.ts`](./frontend/src/features/notifications/notification.utils.test.ts) | 페이지 경계의 중복 제거, 의뢰 목록 이동과 임의 하위 경로·외부 주소 차단을 검증한다. |
 
 ### 계약과 납품 화면
 
@@ -953,7 +962,7 @@ npm run test:e2e
 | [`config/features.ts`](./backend/src/config/features.ts) | 현재 환경의 설정값을 기준으로 견적·업로드·회원 간 결제의 사용 가능 여부를 정한다. 외부 서버와의 연결 성공은 별도로 확인한다. |
 | [`lib/auth.ts`](./backend/src/lib/auth.ts) | Better Auth를 Prisma에 연결하고 이메일과 Google 로그인, 세션 쿠키와 로그아웃 후 처리를 설정한다. |
 | [`lib/prisma-client.ts`](./backend/src/lib/prisma-client.ts) | PostgreSQL 드라이버 설정과 Prisma 객체 생성 방법을 통일한다. 실제 공유 연결은 prisma.ts에서 만든다. |
-| [`lib/prisma.ts`](./backend/src/lib/prisma.ts) | 공용 Prisma 연결과 사용자별 트랜잭션을 제공한다. 서버의 사용자 ID를 DB 행 접근 정책에 전달하는 지점이다. |
+| [`lib/prisma.ts`](./backend/src/lib/prisma.ts) | 공용 Prisma 연결을 만들고 현재 트랜잭션에만 회원 ID를 설정한다. 알림 목록과 미확인 수처럼 같은 시점의 자료가 필요하면 조회할 때 격리 수준을 지정할 수 있다. |
 | [`codex-worker.ts`](./backend/src/codex-worker.ts) | 운영용 Codex 실행기의 시작점이다. systemd가 전달한 소켓을 integrations/ai의 견적 서버에 연결한다. |
 
 ### 요청 전후 공통 검사
@@ -1063,7 +1072,7 @@ npm run test:e2e
 | --- | --- |
 | [`notification.route.ts`](./backend/src/modules/notifications/notification.route.ts) | 로그인한 사용자가 자신의 알림을 조회하거나 한 건 또는 여러 건을 읽음으로 바꿀 경로를 등록한다. |
 | [`notification.controller.ts`](./backend/src/modules/notifications/notification.controller.ts) | 조회 시작점이나 읽음 기준이 되는 알림 ID를 검증하고 로그인한 수신자의 요청을 처리한다. |
-| [`notification.service.ts`](./backend/src/modules/notifications/notification.service.ts) | 업무 데이터와 같은 트랜잭션에 알림을 저장하고 수신자가 조회하거나 읽을 수 있는 범위를 정한다. |
+| [`notification.service.ts`](./backend/src/modules/notifications/notification.service.ts) | 수신자별 도착 순서를 지켜 업무 변경과 알림을 함께 저장한다. 목록과 미확인 수를 같은 시점에 맞춰 조회하고 본인 알림의 읽음 범위를 정한다. |
 
 ### 실시간 연결과 전송
 
@@ -1288,6 +1297,7 @@ npm run test:e2e
 | [`202612280021_invitations/migration.sql`](./backend/prisma/migrations/202612280021_invitations/migration.sql) | 직접 의뢰를 수락할 때 `wb_accept_invitation`이 대기 지원서를 찾거나 만들고, 선정·계약 생성·나머지 대기자 거절을 함께 처리한다. |
 | [`202612280022_inquiries/migration.sql`](./backend/prisma/migrations/202612280022_inquiries/migration.sql) | 문의·메시지·읽음 테이블과 중복 방지 조건, 참여자별 접근 정책을 추가한다. |
 | [`202612290001_moderation_audit/migration.sql`](./backend/prisma/migrations/202612290001_moderation_audit/migration.sql) | 신고·회원 감사 이력을 조회하거나 기록할 때 기존 정책에 더해 현재 담당 권한, 이용 제한 여부와 본인 관련 여부를 확인한다. |
+| [`202612290002_notification_order/migration.sql`](./backend/prisma/migrations/202612290002_notification_order/migration.sql) | 같은 회원에게 알림을 저장하는 요청이 겹치면 순서대로 도착 시각을 정하는 `wb_notification_time`을 추가한다. 기존 알림은 변경하지 않는다. |
 | [`migration_lock.toml`](./backend/prisma/migrations/migration_lock.toml) | 이 마이그레이션들이 PostgreSQL용임을 Prisma에 알려 준다. 실행할 SQL 목록은 위의 날짜별 폴더에서 찾는다. |
 
 [이 장의 목차](#db-구조와-변경-이력) · [읽는 순서](#코드를-읽는-순서) · [파일 색인 처음으로](#파일별-역할-색인)
@@ -1308,7 +1318,7 @@ npm run test:e2e
 | [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저에서 모집부터 후기, 환불과 회원 관리, 권한 회수 후 검색란과 이력 숨김을 검사한다. 모의 견적의 재시도, 소계와 차액, 모바일 비교, 임시 DB 예산 반영을 확인한다. |
 | [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공고와 프리랜서를 찾고 포트폴리오를 연 뒤 두 계정으로 진행하는 거래를 검증한다. |
 | [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 선택과 다른 활동으로 공고를 수정하고 모바일에서 의뢰문 유지, 새 조건 확인, 실시간 수락과 계약 연결을 검사한다. |
-| [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 두 계정으로 다음 페이지를 읽고 거절·취소 후 목록 갱신, 필터 복원과 마감된 의뢰의 응답 차단을 검사한다. |
+| [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 의뢰 알림의 첫 조회 지연과 화면 이동, 두 탭 읽음 동기화, 로그인 만료를 검사한다. 의뢰 목록 추가 조회와 거절·취소·만료도 확인한다. |
 | [`metrics.spec.ts`](./frontend/e2e/metrics.spec.ts) | 과거 기간의 첫 응답으로 월 변경을 재현한다. 같은 화면에서 다음 조회의 날짜 갱신과 권한 회수 후 결과 숨김, 날짜 오류, 윤년 비교, 조건 복원, 모바일 표시를 검사한다. |
 | [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 두 회원의 화면에서 공고 문의, 지원자 답장, 프로필 문의와 계약 대화를 열고 모바일 메시지함의 읽음 수를 확인한다. |
 | [`practice.spec.ts`](./frontend/e2e/practice.spec.ts) | 의뢰인으로 시작한 회원이 추천에서 공고를 저장하고 관심 목록을 통해 지원한다. 지원 후 두 목록의 차이와 직접 의뢰까지 확인한다. |
@@ -1350,7 +1360,7 @@ npm run test:e2e
 | [`market-api.test.ts`](./backend/tests/market-api.test.ts) | DB와 인증을 대체한 Express 요청으로 지원 처리, 접근 제한과 커밋 이후의 알림 순서를 검사한다. |
 | [`project-protection-integration.test.ts`](./backend/tests/project-protection-integration.test.ts) | 공고가 삭제되거나 동시에 수정될 때 기존 거래 조건과 원본이 보존되는지 API와 DB 양쪽에서 확인한다. |
 | [`project-schedule.test.ts`](./backend/tests/project-schedule.test.ts) | 한국 시간의 모집 시작과 마감 경계, 마감일 검색 범위와 페이지 크기를 검사한다. |
-| [`market-integration.test.ts`](./backend/tests/market-integration.test.ts) | 마켓 API와 PostgreSQL의 접근 정책을 함께 검사한다. 동시 선정, 자동 마감, 소켓 알림까지 연결한다. |
+| [`market-integration.test.ts`](./backend/tests/market-integration.test.ts) | 마켓 API와 DB 권한, 동시 선정과 자동 마감, 소켓 알림을 검사한다. 목록을 연 뒤 저장이 확정된 알림이 일괄 읽음에서 제외되는지 확인한다. |
 | [`market-socket.test.ts`](./backend/tests/market-socket.test.ts) | 실제 소켓 연결에서 비회원과 만료된 세션을 거절하고 해당 회원의 여러 탭에만 이벤트가 가는지 확인한다. |
 | [`invitations-integration.test.ts`](./backend/tests/invitations-integration.test.ts) | 당사자별 권한과 동시 발송·응답, 예약 게시·만료, 지원 거절과 철회, 같은 시각에 보낸 의뢰의 페이지 경계를 검증한다. |
 | [`market-demo.test.ts`](./backend/tests/market-demo.test.ts) | 임시 DB에서 프로필 등록 전후의 북마크 권한, 일반·마켓 공고의 추천 순위와 개인 지원 이력의 분리, 문의 전후의 원본 보존를 확인한다. 한 회원이 결제와 후기를 마쳐도 다른 회원의 원본은 그대로여야 한다. |

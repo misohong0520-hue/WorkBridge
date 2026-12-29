@@ -9,24 +9,42 @@ import { io } from 'socket.io-client';
 import { toast } from 'sonner';
 
 import { refreshChat } from '@/features/chat/useChat';
-import { API_ORIGIN } from '@/lib/api';
+import { API_ORIGIN, ApiError } from '@/lib/api';
 
 import { getNotifications } from './notification.api';
 
 /** 계정별로 분리하면서 헤더와 알림함은 같은 결과를 쓸 수 있도록 회원 ID로 캐시 키를 만든다. */
 export const notificationKey = (userId: string) => ['notifications', userId] as const;
 
+/** 세션이 끝나거나 이용이 제한된 경우에는 이전 응답에 있던 개인 알림을 다시 표시하지 않는다. */
+function accessDenied(error: unknown) {
+  return error instanceof ApiError && [401, 403].includes(error.status);
+}
+
 /** 서버가 돌려준 다음 커서로 이전 알림을 이어 읽고 창에 다시 초점이 오면 최신 상태를 확인한다. */
 export function useNotifications(userId: string) {
-  return useInfiniteQuery({
+  const cache = useQueryClient();
+  const list = useInfiniteQuery({
     queryKey: notificationKey(userId),
     // 첫 요청은 위치를 비워 최신 알림을 받고 다음 요청은 직전 응답의 커서에서 이어 간다.
-    queryFn: ({ pageParam, signal }) => getNotifications(pageParam, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      try {
+        return await getNotifications(pageParam, signal);
+      } catch (error) {
+        // 소켓 종료 안내를 받지 못한 경우에도 서버가 조회를 거절하면 헤더와 알림함의 로그인 상태를 확인한다.
+        if (accessDenied(error)) void cache.invalidateQueries({ queryKey: ['me'] });
+        throw error;
+      }
+    },
+    // 로그인한 동안에는 헤더가 목록을 구독한다. 로그아웃이나 계정 변경으로 구독이 끝나면 즉시 비운다.
+    gcTime: 0,
+    retry: (failures, error) => !accessDenied(error) && failures < 1,
     initialPageParam: null as string | null,
     // 다음 위치가 없으면 더 불러올 알림도 없는 것으로 판단한다.
     getNextPageParam: (page) => page.nextCursor,
     refetchOnWindowFocus: 'always',
   });
+  return accessDenied(list.error) ? { ...list, data: undefined } : list;
 }
 
 /**
@@ -41,14 +59,19 @@ export function useNotificationSocket(userId: string) {
       withCredentials: true,
       autoConnect: false,
     });
-    /** 헤더의 미확인 수와 목록에서 보여 주는 읽음 상태가 함께 바뀌도록 같은 회원의 알림 조회를 갱신한다. */
-    const refreshNotifications = () => {
-      void queryClient.invalidateQueries({ queryKey: notificationKey(userId) });
+    /** 실시간 변경 전의 응답이 뒤늦게 도착해도 새 알림이나 읽음 상태를 놓치지 않도록 다시 조회한다. */
+    const refreshNotifications = async () => {
+      const queryKey = notificationKey(userId);
+      // 첫 응답이 없으면 일반 갱신 요청은 이미 진행 중인 조회를 재사용한다. 이 경우에는 이전 요청을 먼저 취소한다.
+      if (queryClient.getQueryData(queryKey) === undefined) {
+        await queryClient.cancelQueries({ queryKey });
+      }
+      await queryClient.invalidateQueries({ queryKey });
     };
     const chatKeys = ['chat', 'inquiry', 'inbox'];
     /** 연결 직후와 새 알림 수신 시 의뢰, 공고, 지원, 계약과 대화를 다시 확인해 연결이 끊긴 동안의 변경도 반영한다. */
     const refreshActivity = () => {
-      refreshNotifications();
+      void refreshNotifications();
       // 알림에는 거래 내용이 없으므로 현재 로그인한 회원의 의뢰 목록을 다시 가져온다.
       for (const key of ['invitations', ...chatKeys]) {
         void queryClient.invalidateQueries({ queryKey: [key, userId] });

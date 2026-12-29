@@ -24,6 +24,7 @@ describe('실시간 알림', () => {
     expect(distinctNotifications(pages)).toEqual([latest, older]);
   });
   it.each([
+    '/invitations',
     '/me/applications',
     '/projects/my-project/applicants',
     '/contracts/123_abc',
@@ -36,6 +37,8 @@ describe('실시간 알림', () => {
     '//example.org/',
     '/contracts/../forbidden',
     '/api/auth/sign-out',
+    '/invitations/other',
+    '/invitations?next=https://example.org',
     '/clients/abc#settings',
     '/freelancers/../#reviews',
   ])('알림 대상 이외의 경로를 열지 않는다 %s', (path) => expect(getNotificationPath(path)).toBeNull());

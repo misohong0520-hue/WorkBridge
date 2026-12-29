@@ -457,7 +457,7 @@ erDiagram
 
 `moderation_audit_scope`는 앱 계정이 신고·회원 이력을 조회하거나 추가할 때 이용 제한과 현재 권한을 확인한다. 권한을 잃으면 자신이 작성한 이력도 읽을 수 없다. `REPORT:`로 시작하는 이력은 신고자와 신고 대상자를 제외한 신고 담당자만, `MEMBER:`로 시작하는 이력은 대상 회원을 제외한 회원 담당자만 접근할 수 있다. 결제·환불 등 다른 이력에는 기존 권한 기준을 유지한다.
 
-[통합 테스트](../tests/market-integration.test.ts)는 로컬 `workbridge_test`에서 계정 네 개를 생성한다. 타인의 북마크 조회·알림 변경과 사용자 컨텍스트 없는 조회가 차단되는지 확인한다. 같은 시각의 알림 24건을 커서로 복구하고 다른 계정의 커서를 거부하는지도 확인한다. 테스트 데이터는 생성한 계정 ID 범위에서 정리한다.
+[통합 테스트](../tests/market-integration.test.ts)는 격리된 `workbridge_test`에 필요한 계정을 만들어 타인의 북마크 조회·알림 변경과 사용자 정보 없는 조회가 차단되는지 확인한다. 같은 시각의 알림 24건을 커서로 복구하고 다른 회원의 커서는 거절하는지 검사한다. 같은 회원에게 보낼 알림 두 건을 동시에 저장할 때는 목록 조회 후 확정된 두 건 모두 일괄 읽음에서 제외되는지 확인한다.
 
 ## PostgreSQL 함수와 변경 이력
 
@@ -473,6 +473,7 @@ erDiagram
 | [`wb_application_count(project_id)`](../prisma/migrations/202612280006_schedule/migration.sql#L10) | [공고 조회](../src/modules/projects/project.query.ts)에서 지원서 본문을 공개하지 않고 건수만 구한다. 삭제한 공고와 다른 회원의 초안은 집계에서 제외한다. |
 | [`wb_lock_project(project_id)`](../prisma/migrations/202612280006_schedule/migration.sql#L23) | [공고 잠금](../src/modules/projects/project.lock.ts)에서 접근 가능한 공고 한 행을 잠그고 ID를 돌려준다. 지원과 마감이 겹치면 먼저 시작한 변경이 끝난 뒤 다음 요청이 상태를 검사한다. |
 | [`wb_accept_invitation(iid)`](../prisma/migrations/202612280021_invitations/migration.sql#L48) | [직접 의뢰 수락](../src/modules/invitations/invitation.service.ts)에서 공고를 먼저 잠그고 수신자와 버전, 기한을 다시 확인한다. 대기 중인 지원서를 활용하거나 새로 만든 뒤 계약 ID와 나머지 지원자에게 거절을 알릴 정보를 돌려준다. |
+| [`wb_notification_time(recipients)`](../prisma/migrations/202612290002_notification_order/migration.sql#L3) | [`notify`](../src/modules/notifications/notification.service.ts)가 수신자 ID 목록을 넘긴다. 같은 수신자를 포함하는 저장 요청은 앞선 트랜잭션이 끝날 때까지 기다린다. DB 현재 시각과 해당 수신자들의 최신 알림보다 1밀리초 뒤인 시각 중 늦은 값을 새 묶음의 `created_at`으로 쓴다. 기존 행은 변경하지 않는다. |
 | [`wb_toss_owner(oid, pkey)`](../prisma/migrations/202612280015_trade_history/migration.sql#L29) | [결제 상태 동기화](../src/modules/payments/payment-sync.service.ts)에서 토스 주문 번호와 저장된 결제 키가 모두 맞을 때만 의뢰인 ID를 찾는다. 결제 성공 여부는 이후에 결제사 조회 결과로 확인한다. |
 | [`wb_metrics(day_from, day_to, sample_scope, trade_status)`](../prisma/migrations/202612280018_metrics/migration.sql#L2) | [운영 통계 조회](../src/modules/metrics/metrics.query.ts)에서 기간별로 호출한다. 통계 권한과 이용 제한을 확인하고 한국 시각의 시작일 자정부터 종료일 다음 날 자정 직전까지 집계한 JSON을 반환한다. [통계 서비스](../src/modules/metrics/metrics.service.ts)가 마켓 예시 자료를 구분한다. 직전 기간 비교에도 같은 함수와 자료 구분을 쓴다. |
 

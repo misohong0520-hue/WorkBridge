@@ -1,6 +1,6 @@
 /*
  * modules/notifications 폴더는 회원별 알림을 기록하고 목록과 읽음 상태를 여러 화면에서 공유하도록 돕는다.
- * 이 파일은 업무 데이터와 같은 트랜잭션에 알림을 저장하고 수신자가 조회하거나 읽을 수 있는 범위를 정한다.
+ * 이 파일은 업무 변경과 알림을 함께 저장하고, 수신자별 도착 순서에 따라 조회와 읽음 범위를 정한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -31,14 +31,19 @@ const publicFields = {
   createdAt: true,
 } as const;
 
-/** 전달받은 알림에 ID를 부여해 한 번에 저장한다. 호출자가 커밋 후 소켓으로 알릴 수 있도록 알림 ID와 수신자 ID만 돌려준다. */
+/** 수신자별 저장 순서가 정해지면 알림을 한 번에 저장한다. 커밋 후 소켓으로 알릴 ID와 수신자 ID만 돌려준다. */
 export async function notify(
   tx: Prisma.TransactionClient,
   items: NotificationInput[],
 ): Promise<NotificationEvent[]> {
   if (!items.length) return [];
+  // 같은 수신자의 다른 알림이 먼저 저장을 시작했다면 완료될 때까지 기다린 뒤 이 묶음의 도착 시각을 정한다.
+  const recipients = [...new Set(items.map((entry) => entry.recipientId))];
+  const [clock] = await tx.$queryRaw<
+    { now: Date }[]
+  >`SELECT public.wb_notification_time(${recipients}::text[]) AS now`;
   // 지원서 접수 알림은 의뢰인만 읽을 수 있다. 저장 전에 ID를 만들어 두면 지원자 권한으로 알림을 다시 읽을 필요가 없다.
-  const rows = items.map((entry) => ({ ...entry, id: randomUUID() }));
+  const rows = items.map((entry) => ({ ...entry, id: randomUUID(), createdAt: clock.now }));
   await tx.notification.createMany({ data: rows });
   return rows.map(({ id, recipientId }) => ({ id, recipientId }));
 }
@@ -48,7 +53,8 @@ export async function notify(
  * 한 페이지의 목록과 별개로 전체 미확인 건수를 세고 다음 페이지가 있을 때만 이어서 볼 ID를 준다.
  */
 export function getNotifications(recipientId: string, cursor?: string) {
-  return withActor(recipientId, async (tx) => {
+  /** 로그인한 회원의 커서를 확인하고 그다음 페이지와 전체 미확인 건수를 가져온다. */
+  async function readPage(tx: Prisma.TransactionClient) {
     if (cursor) {
       const anchor = await tx.notification.findFirst({
         where: { id: cursor, recipientId },
@@ -68,7 +74,9 @@ export function getNotifications(recipientId: string, cursor?: string) {
     const items = rows.slice(0, PAGE_SIZE);
     const nextCursor = rows.length > PAGE_SIZE ? items.at(-1)?.id : null;
     return { items, unreadCount, nextCursor: nextCursor ?? null };
-  });
+  }
+  // 목록 조회 직후 다른 탭이 읽거나 새 알림이 저장돼도 이 응답의 목록과 건수는 같은 시점을 기준으로 한다.
+  return withActor(recipientId, readPage, { isolationLevel: 'RepeatableRead' });
 }
 
 /**
