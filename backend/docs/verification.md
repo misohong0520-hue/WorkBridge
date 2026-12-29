@@ -1,6 +1,6 @@
 # WorkBridge 기술 요건 검증서
 
-2026년 12월 30일 · v1.1 · 배포 앱의 로컬 커밋 `72dfbb2` · [공개 GitHub 저장소](https://github.com/misohong0520-hue/WorkBridge) · [산출물 구현계획서](../../산출물-구현계획서.md#workbridge에서-제시할-자료)
+2026년 12월 30일 · v1.1 · 배포 앱의 로컬 커밋 `72dfbb2` · [공개 GitHub 저장소](https://github.com/misohong0520-hue/WorkBridge)
 
 [배포·HTTPS](#1-aws-배포와-https) · [DB·접근 정책·시드](#2-postgresql-구조와-재현-절차) · [인증·파일·실시간](#3-인증과-파일-접근-실시간-알림) · [서버 명세](#4-express-요청과-처리-결과)
 
@@ -29,7 +29,7 @@ WorkBridge는 개발자 1명이 Codex를 활용해 설계·구현·검증·배�
 | `npm run build` | Prisma Client 7.10.1 생성과 Express 컴파일에 성공했다. Next.js 16.5.3은 정적 페이지 30개를 생성했다. |
 | [빌드한 화면 검사](../../README.md#검증하기) | `WORKBRIDGE_E2E=1`로 만든 빌드를 사용했다. `E2E_USE_BUILD=1`로 일반 브라우저 26건과 마켓 3건을 통과했다. |
 
-> [기술 스택 대체 인정](../../산출물-구현계획서.md#workbridge에서-제시할-자료) · 사용자 확인에 따라 기존 AWS 기반 구성을 대체 인정으로 반영했다. Vercel의 배포 역할은 EC2가 맡는다. Supabase의 DB·권한·인증·저장소·실시간 기능은 PostgreSQL과 행 수준 보안(RLS), Better Auth, 비공개 S3, Socket.IO로 구현했다. Server Actions와 Route Handlers에 해당하는 요청 처리는 Express가 담당한다.
+> **기술 스택 대체 인정** · 사용자 확인에 따라 기존 AWS 기반 구성을 대체 인정으로 반영했다. Vercel의 배포 역할은 EC2가 맡는다. Supabase의 DB·권한·인증·저장소·실시간 기능은 PostgreSQL과 행 수준 보안(RLS), Better Auth, 비공개 S3, Socket.IO로 구현했다. Server Actions와 Route Handlers에 해당하는 요청 처리는 Express가 담당한다.
 
 ## 2. PostgreSQL 구조와 재현 절차
 
