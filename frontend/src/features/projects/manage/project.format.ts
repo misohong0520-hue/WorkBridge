@@ -3,7 +3,7 @@
  * 이 파일은 공고의 날짜와 원화 표시를 통일하고 화면에서 모집 진행 여부를 판단한다.
  */
 
-import { isPast } from 'date-fns';
+import { isAfter } from 'date-fns';
 
 import type { Project } from '@/features/projects/project.types';
 
@@ -16,9 +16,10 @@ const shortDate = new Intl.DateTimeFormat('ko-KR', {
 // sv-SE는 날짜를 YYYY-MM-DD 순서로 표현한다. 어느 날짜에 해당하는지는 별도의 timeZone으로 한국 시각을 적용한다.
 const numericDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' });
 
-/** 서버에서 받은 시각을 한국의 연·월·일 표기로 바꿔 등록일과 모집 일정을 보여 준다. */
+/** 서버 시각을 한국 날짜로 바꾼다. 날짜가 잘못되어도 상세 화면의 나머지 내용은 보여 준다. */
 export function formatProjectDate(iso: string) {
-  return shortDate.format(new Date(iso));
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '날짜 확인 필요' : shortDate.format(date);
 }
 
 /** 한국 시각 기준의 날짜를 날짜 입력란이 받는 YYYY-MM-DD 형태로 반환한다. */
@@ -31,7 +32,7 @@ export function formatCurrency(won: number) {
   return `${won.toLocaleString('ko-KR')}원`;
 }
 
-/** 서버 상태가 모집 중이어도 이미 마감 시각이 지났다면 화면에서 지원을 안내하지 않도록 한다. */
-export function isRecruiting(project: Project) {
-  return project.status === 'OPEN' && !isPast(new Date(project.deadline));
+/** 서버의 모집 판정과 같이 마감 시각 직전까지만 허용한다. 마감일을 읽을 수 없어도 지원을 열지 않는다. */
+export function isRecruiting(project: Project, now = Date.now()) {
+  return project.status === 'OPEN' && isAfter(new Date(project.deadline), now);
 }

@@ -31,9 +31,11 @@ function daysLeft(iso: string) {
 
 /** 모집 중이면 남은 일수를, 예약 공고면 시작일을 표시한다. 나머지는 모집 상태에 맞게 문구를 바꾼다. */
 export function ProjectCard({ project: p }: { project: Project }) {
-  const left = daysLeft(p.deadline);
-  let countdown = left === 0 ? '오늘 마감' : 'D-' + left;
-  if (!isRecruiting(p)) countdown = p.status === 'OPEN' ? '모집 마감' : projectStatusLabel[p.status];
+  // 마감된 공고나 마감일을 읽을 수 없는 공고에서는 남은 날짜를 계산하지 않는다.
+  const recruiting = isRecruiting(p);
+  const left = recruiting ? daysLeft(p.deadline) : null;
+  let countdown = p.status === 'OPEN' ? '모집 마감' : projectStatusLabel[p.status];
+  if (left !== null) countdown = left === 0 ? '오늘 마감' : 'D-' + left;
   if (p.status === 'SCHEDULED' && p.startsAt)
     countdown =
       '모집 예정 · ' + formatDeadlineInput(new Date(p.startsAt)).slice(5).replace('-', '.') + ' 시작';
@@ -51,7 +53,7 @@ export function ProjectCard({ project: p }: { project: Project }) {
         <span
           className={cn(
             'mr-auto text-[13px] font-semibold text-slate-500',
-            left <= 7 && isRecruiting(p) && 'text-orange-700',
+            left !== null && left <= 7 && 'text-orange-700',
           )}
         >
           {countdown}

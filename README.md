@@ -296,7 +296,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 3. 서버에 묻기 | [`useProjects.ts`](./frontend/src/features/projects/hooks/useProjects.ts) → [`api.ts`](./frontend/src/lib/api.ts) | `nuqs`가 검색 조건을 주소에 남긴다. `search`와 페이지 번호 등으로 조회하고, TanStack Query가 조건별 결과를 기억한다. 기본 상태는 모집 중(`OPEN`), 한 페이지는 10건이다. |
 | 4. 서버에서 길 찾기 | [`app.ts`](./backend/src/app.ts) → [`project.route.ts`](./backend/src/modules/projects/project.route.ts) → [`project.controller.ts`](./backend/src/modules/projects/project.controller.ts) | `/api/v1`에 연결된 `marketRouter`에서 `GET /projects`를 찾는다. `listProjects`가 검색 조건을 읽는다. |
 | 5. DB에서 고르기 | [`project.schema.ts`](./backend/src/modules/projects/project.schema.ts) → [`project.query.ts`](./backend/src/modules/projects/project.query.ts) → [`project.prisma`](./backend/prisma/schema/project.prisma) | `getProjects`는 제목·설명·기술에서 검색어를 찾고 분야는 이름 전체를 비교한다. 목록·전체 건수·지원자 수는 같은 시점의 자료를 쓴다. `skip`은 건너뛸 수, `take`는 가져올 수다. |
-| 6. 목록 그리기 | [`ExploreProjects.tsx`](./frontend/src/features/projects/components/ExploreProjects.tsx) → [`ProjectList.tsx`](./frontend/src/features/projects/components/ProjectList.tsx) → [`ProjectCard.tsx`](./frontend/src/features/projects/components/ProjectCard.tsx) | 응답의 `items` 배열을 목록에 넘긴다. 카드 하나가 공고의 제목, 예산과 지원자 수를 어떻게 표시하는지 본다. |
+| 6. 목록 그리기 | [`ExploreProjects.tsx`](./frontend/src/features/projects/components/ExploreProjects.tsx) → [`ProjectList.tsx`](./frontend/src/features/projects/components/ProjectList.tsx) → [`ProjectCard.tsx`](./frontend/src/features/projects/components/ProjectCard.tsx) | 응답의 `items` 배열을 목록에 넘긴다. 카드에는 예산과 지원자 수, 모집 중이면 마감까지 남은 일수가 보인다. [북마크 버튼](./frontend/src/features/projects/components/BookmarkButton.tsx)은 로그인 확인에 실패하면 재시도를 안내하고 비회원이면 현재 검색 주소를 기억한 채 로그인 화면을 연다. |
 
 검색 요청에서 일부 조건만 적으면 `GET /api/v1/projects?search=예약&page=1&pageSize=10`이다. `?` 뒤의 값은 검색 조건이다. **두 번째 페이지**라면 `skip = (2 - 1) × 10`이므로 앞의 10건을 건너뛰고 최대 10건을 가져온다.
 
@@ -797,15 +797,15 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`components/ExploreProjects.tsx`](./frontend/src/features/projects/components/ExploreProjects.tsx) | 검색창, 분야 선택, 상세 필터와 공고 목록을 한 화면에 연결한다. |
-| [`components/ProjectHero.tsx`](./frontend/src/features/projects/components/ProjectHero.tsx) | 공고 탐색 화면 상단에 제목과 검색창을 배치해 키워드 검색을 시작한다. |
+| [`components/ProjectHero.tsx`](./frontend/src/features/projects/components/ProjectHero.tsx) | 검색어를 목록으로 넘긴다. 같은 [다리 그림](./frontend/public/bridge.png)을 작은 화면에서는 검색창 위에, 큰 화면에서는 오른쪽에 배치한다. |
 | [`components/ProjectFilter.tsx`](./frontend/src/features/projects/components/ProjectFilter.tsx) | 모집 상태, 마감일 범위, 필요 기술과 예산을 고르는 필터 창을 제공한다. |
 | [`hooks/useProjects.ts`](./frontend/src/features/projects/hooks/useProjects.ts) | 공유 주소의 공백 예산과 0원을 구분하고 검색·정렬 조건에 맞는 공고를 10건씩 가져온다. |
 | [`components/ProjectList.tsx`](./frontend/src/features/projects/components/ProjectList.tsx) | 탐색, 관심 목록과 추천 화면이 같은 카드 배치를 사용하도록 한다. |
-| [`components/ProjectCard.tsx`](./frontend/src/features/projects/components/ProjectCard.tsx) | 공고별 일정과 예산, 지원자 수, 추천 이유를 상세 링크와 함께 한 카드에 요약한다. |
+| [`components/ProjectCard.tsx`](./frontend/src/features/projects/components/ProjectCard.tsx) | 공고 일정과 예산, 지원자 수, 추천 이유와 상세 링크를 표시한다. 마감 시각이 지났거나 잘못된 경우 남은 일수를 계산하지 않는다. |
 | [`components/ProjectStatusBadge.tsx`](./frontend/src/features/projects/components/ProjectStatusBadge.tsx) | 공고의 각 상태에 쓸 한국어 이름과 색상을 한곳에 정의한다. |
 | [`manage/ProjectDetail.tsx`](./frontend/src/features/projects/manage/ProjectDetail.tsx) | 공고 상세에서 본인 공고 관리, 모집 중인 공고 문의, 지원, 개인 거래 동선을 구분한다. |
 | [`manage/useProject.ts`](./frontend/src/features/projects/manage/useProject.ts) | 공고 상세 조회와 공고 변경 후 관련 목록을 다시 불러오는 작업을 한곳에 모은다. |
-| [`components/BookmarkButton.tsx`](./frontend/src/features/projects/components/BookmarkButton.tsx) | 관심 공고를 저장하거나 해제하는 버튼과 로그인 후 돌아올 경로를 관리한다. |
+| [`components/BookmarkButton.tsx`](./frontend/src/features/projects/components/BookmarkButton.tsx) | 회원 확인 중에는 중복 조작을 막고 실패하면 재시도할 수 있다. 저장·해제 후 탐색, 상세, 연관 공고, 북마크와 추천 목록을 갱신한다. |
 | [`components/SavedProjects.tsx`](./frontend/src/features/projects/components/SavedProjects.tsx) | 맞춤 추천과 북마크를 같은 목록에 표시하되 각 화면의 제목과 안내 문구를 구분한다. |
 | [`components/RelatedProjects.tsx`](./frontend/src/features/projects/components/RelatedProjects.tsx) | 현재 공고의 상세 화면에 함께 살펴볼 만한 다른 공고를 연결한다. |
 | [`project.types.ts`](./frontend/src/features/projects/project.types.ts) | 생성된 OpenAPI 명세에서 공고와 지원서 타입을 가져와 관련 화면에서 같은 응답 구조를 참조하게 한다. |
@@ -824,8 +824,8 @@ npm run test:e2e
 | [`useProjectForm.ts`](./frontend/src/features/projects/manage/useProjectForm.ts) | 작성 단계 이동과 오류 위치 안내, 초안 저장과 게시, 견적 반영 뒤의 버전 관리를 담당한다. |
 | [`project.schema.ts`](./frontend/src/features/projects/manage/project.schema.ts) | 단계별 입력을 검사하고 한국 날짜와 기술 목록을 API 형식으로 변환한 뒤 게시 요건을 확인한다. |
 | [`project.api.ts`](./frontend/src/features/projects/manage/project.api.ts) | 공고 상세와 내 공고 목록을 조회하고 초안 생성부터 게시·마감·삭제까지의 변경 요청을 보낸다. |
-| [`project.format.ts`](./frontend/src/features/projects/manage/project.format.ts) | 공고의 날짜와 원화 표시를 통일하고 화면에서 모집 진행 여부를 판단한다. |
-| [`project.schema.test.ts`](./frontend/src/features/projects/manage/project.schema.test.ts) | 초안과 게시 조건의 차이, 기술명 중복 제거와 한국 시각 기준 마감일 변환을 검사한다. |
+| [`project.format.ts`](./frontend/src/features/projects/manage/project.format.ts) | 공고의 날짜와 원화를 표시한다. 모집 중인 공고도 마감 시각 직전까지만 지원할 수 있다. 잘못된 날짜는 확인이 필요하다고 표시한다. |
+| [`project.schema.test.ts`](./frontend/src/features/projects/manage/project.schema.test.ts) | 초안과 게시 조건, 기술명 중복 제거, 한국 날짜 변환, 마감 전후와 마감 정각, 잘못된 날짜와 조기 마감을 검사한다. |
 
 ### 견적 화면
 
@@ -987,7 +987,7 @@ npm run test:e2e
 | [`.env.example`](./frontend/.env.example) | 웹에서 사용할 API 주소 등 설정값의 예시다. `NEXT_PUBLIC_`으로 시작하는 값은 브라우저에 공개될 수 있다. |
 | [`components.json`](./frontend/components.json) | shadcn/ui가 컴포넌트를 추가할 때 사용할 스타일과 파일 위치, 가져오기 경로를 정한다. |
 | [`postcss.config.mjs`](./frontend/postcss.config.mjs) | PostCSS에서 Tailwind CSS를 실행해 화면에 사용한 유틸리티 클래스의 스타일을 생성한다. |
-| [`public/bridge.png`](./frontend/public/bridge.png) | 프로젝트 탐색 화면의 상단 영역에 쓰는 다리 이미지다. |
+| [`public/bridge.png`](./frontend/public/bridge.png) | 프로젝트 탐색 상단의 다리 그림이다. 화면 크기에 따라 같은 파일을 한 번만 배치한다. |
 
 [이 장의 목차](#프런트엔드-파일-안내) · [읽는 순서](#코드를-읽는-순서) · [파일 색인 처음으로](#파일별-역할-색인)
 

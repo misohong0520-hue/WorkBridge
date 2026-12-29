@@ -1,11 +1,12 @@
 /*
  * features/projects/manage 폴더는 공고의 작성과 수정부터 게시, 지원 현황 확인과 모집 마감까지 담당한다.
- * 이 파일은 초안과 게시 조건의 차이, 기술명 중복 제거와 한국 시각 기준 마감일 변환을 검사한다.
+ * 이 파일은 초안과 게시 조건의 차이, 기술명 중복 제거, 한국 시각 기준 마감일 변환과 모집 종료 시점을 검사한다.
  */
 
 import { describe, expect, it } from 'vitest';
 
 import type { Project } from '../project.types';
+import { formatProjectDate, isRecruiting } from './project.format';
 import {
   getFormValues,
   getPublishingError,
@@ -51,6 +52,18 @@ describe('프로젝트 작성과 수정', () => {
     const ready = { ...draft, budget: 1 };
     expect(getPublishingError(ready, deadline - 1)).toBeNull();
     expect(getPublishingError(ready, deadline)?.field).toBe('deadline');
+  });
+  it('모집 중인 공고도 마감 시각 직전까지만 지원할 수 있다', () => {
+    const open: Project = { ...project, status: 'OPEN', budget: 100_000 };
+    const deadline = Date.parse(open.deadline);
+    // 서버에서 모집 중으로 받은 공고도 화면을 보는 사이 마감될 수 있어 시각까지 비교한다.
+    expect(isRecruiting(open, deadline - 1)).toBe(true);
+    expect(isRecruiting(open, deadline)).toBe(false);
+    expect(isRecruiting(open, deadline + 1)).toBe(false);
+    expect(isRecruiting({ ...open, deadline: 'invalid' }, deadline - 1)).toBe(false);
+    expect(formatProjectDate('invalid')).toBe('날짜 확인 필요');
+    // 공고 주인이 일찍 닫은 경우에는 마감일이 남아 있어도 지원할 수 없다.
+    expect(isRecruiting({ ...open, status: 'CLOSED' }, deadline - 1)).toBe(false);
   });
   it('기술 입력은 공백과 대소문자 중복을 제거한다', () => {
     expect(parseSkills(input.skills)).toEqual(['react', 'Vue', 'CSS']);

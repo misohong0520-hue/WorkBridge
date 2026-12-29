@@ -1,6 +1,6 @@
 /*
  * features/projects/components 폴더는 공고를 검색하고 조건에 맞는 프로젝트를 비교하거나 저장하는 화면을 모은다.
- * 이 파일은 공고 탐색 화면 상단에 제목과 검색창을 배치해 키워드 검색을 시작한다.
+ * 이 파일은 공고 탐색 상단의 그림과 검색창을 화면 너비에 맞춰 배치하고 검색어를 목록으로 전달한다.
  */
 
 import { Search } from 'lucide-react';
@@ -19,14 +19,15 @@ export function ProjectHero({ search, onSearch }: { search: string; onSearch: (t
         <p className="mt-3 hidden text-[15px] leading-6 font-medium tracking-[-.022em] text-[#475d7e] md:block lg:text-[17px]">
           프로젝트 탐색부터 계약과 결제까지, 한곳에서 시작하세요.
         </p>
+        {/* 같은 그림을 작은 화면에서는 검색창 위에, 넓은 화면에서는 오른쪽에 배치한다. */}
         <Image
           src="/bridge.png"
           loading="eager"
-          width={460}
-          height={259}
-          sizes="240px"
+          width={1672}
+          height={941}
+          sizes="(min-width: 1224px) 500px, (min-width: 768px) 43vw, 235px"
           alt=""
-          className="mx-auto mt-3 -mb-3 w-[235px] md:hidden"
+          className="mx-auto mt-3 -mb-3 h-auto w-[235px] md:absolute md:top-[48.5%] md:right-[3%] md:-z-10 md:m-0 md:w-[43%] md:-translate-y-1/2"
         />
         <form
           key={search}
@@ -50,15 +51,6 @@ export function ProjectHero({ search, onSearch }: { search: string; onSearch: (t
           <Button className="h-full rounded-[10px] px-4 text-base sm:px-7">검색</Button>
         </form>
       </div>
-      <Image
-        src="/bridge.png"
-        loading="eager"
-        width={920}
-        height={518}
-        sizes="(min-width: 1224px) 500px, 43vw"
-        alt=""
-        className="absolute top-[48.5%] right-[3%] -z-10 hidden w-[43%] -translate-y-1/2 md:block"
-      />
     </section>
   );
 }
