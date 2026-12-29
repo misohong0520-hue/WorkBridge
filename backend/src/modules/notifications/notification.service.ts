@@ -1,0 +1,121 @@
+/*
+ * modules/notifications 폴더는 회원별 알림을 기록하고 목록과 읽음 상태를 여러 화면에서 공유하도록 돕는다.
+ * 이 파일은 업무 데이터와 같은 트랜잭션에 알림을 저장하고 수신자가 조회하거나 읽을 수 있는 범위를 정한다.
+ */
+
+import { randomUUID } from 'node:crypto';
+
+import type { Prisma } from '../../generated/prisma/client.js';
+import { withActor } from '../../lib/prisma.js';
+import { AppError } from '../../middleware/error.middleware.js';
+import { emitRead, type NotificationEvent } from '../../realtime/notification.socket.js';
+
+export type NotificationInput = {
+  recipientId: string;
+  type: string;
+  title: string;
+  message: string;
+  link: string;
+  // 같은 사건을 양쪽에 알릴 수 있다. DB는 수신자와 사건 키가 모두 같은 알림만 중복으로 막는다.
+  eventKey: string;
+};
+
+const PAGE_SIZE = 20;
+const publicFields = {
+  id: true,
+  type: true,
+  title: true,
+  message: true,
+  link: true,
+  readAt: true,
+  createdAt: true,
+} as const;
+
+/** 전달받은 알림에 ID를 부여해 한 번에 저장한다. 호출자가 커밋 후 소켓으로 알릴 수 있도록 알림 ID와 수신자 ID만 돌려준다. */
+export async function notify(
+  tx: Prisma.TransactionClient,
+  items: NotificationInput[],
+): Promise<NotificationEvent[]> {
+  if (!items.length) return [];
+  // 지원서 접수 알림은 의뢰인만 읽을 수 있다. 저장 전에 ID를 만들어 두면 지원자 권한으로 알림을 다시 읽을 필요가 없다.
+  const rows = items.map((entry) => ({ ...entry, id: randomUUID() }));
+  await tx.notification.createMany({ data: rows });
+  return rows.map(({ id, recipientId }) => ({ id, recipientId }));
+}
+
+/**
+ * 본인 알림만 최신순으로 읽는다. 다른 사람의 알림을 시작점으로 지정하면 400으로 중단한다.
+ * 한 페이지의 목록과 별개로 전체 미확인 건수를 세고 다음 페이지가 있을 때만 이어서 볼 ID를 준다.
+ */
+export function getNotifications(recipientId: string, cursor?: string) {
+  return withActor(recipientId, async (tx) => {
+    if (cursor) {
+      const anchor = await tx.notification.findFirst({
+        where: { id: cursor, recipientId },
+        select: { id: true },
+      });
+      if (!anchor) throw new AppError(400, '알림 목록의 시작 지점이 올바르지 않습니다.');
+    }
+    const rows = await tx.notification.findMany({
+      where: { recipientId },
+      select: publicFields,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      // 기준 알림은 지난 페이지에 이미 표시했다. 그다음부터 한 건 더 읽어 다음 페이지 유무를 판단한다.
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+      take: PAGE_SIZE + 1,
+    });
+    const unreadCount = await tx.notification.count({ where: { recipientId, readAt: null } });
+    const items = rows.slice(0, PAGE_SIZE);
+    const nextCursor = rows.length > PAGE_SIZE ? items.at(-1)?.id : null;
+    return { items, unreadCount, nextCursor: nextCursor ?? null };
+  });
+}
+
+/**
+ * 첫 페이지를 열었을 때의 최신 알림을 기준으로 그보다 나중에 도착한 알림을 제외한다.
+ * 본인의 기준 알림과 그 이전의 미확인 알림만 읽음으로 바꾸고 변경 건수와 남은 건수를 반환한다.
+ */
+export async function readNotificationsThrough(recipientId: string, throughId: string) {
+  const result = await withActor(recipientId, async (tx) => {
+    const anchor = await tx.notification.findFirst({
+      where: { id: throughId, recipientId },
+      select: { createdAt: true },
+    });
+    if (!anchor) throw new AppError(404, '기준 알림을 찾을 수 없습니다.');
+    const { count } = await tx.notification.updateMany({
+      where: {
+        recipientId,
+        readAt: null,
+        // 생성 시각이 같은 알림은 목록과 동일한 ID 정렬 기준으로 읽음 범위를 나눈다.
+        OR: [
+          { createdAt: { lt: anchor.createdAt } },
+          { createdAt: anchor.createdAt, id: { lte: throughId } },
+        ],
+      },
+      data: { readAt: new Date() },
+    });
+    const unreadCount = await tx.notification.count({ where: { recipientId, readAt: null } });
+    return { count, unreadCount };
+  });
+  if (result.count) emitRead({ recipientId, id: throughId });
+  return result;
+}
+
+/** 본인 알림을 처음 읽을 때만 시각을 기록하고 소켓으로 알린다. 여러 번 눌러도 처음 읽은 시각을 유지한다. */
+export async function readNotification(recipientId: string, id: string) {
+  const { notification, changed } = await withActor(recipientId, async (tx) => {
+    const updated = await tx.notification.updateMany({
+      where: { id, recipientId, readAt: null },
+      data: { readAt: new Date() },
+    });
+    // 변경 건수가 0이어도 이미 읽은 알림일 수 있다. 같은 수신자 조건으로 조회해 기존 기록과 없는 알림을 구별한다.
+    const notification = await tx.notification.findFirst({
+      where: { id, recipientId },
+      select: publicFields,
+    });
+    if (!notification) throw new AppError(404, '알림을 찾을 수 없습니다.');
+    return { notification, changed: updated.count === 1 };
+  });
+  if (changed) emitRead({ id, recipientId });
+  return notification;
+}

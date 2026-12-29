@@ -1,0 +1,48 @@
+{
+  "name": "backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^9",
+    "@aws-sdk/client-s3": "^3",
+    "@aws-sdk/s3-request-presigner": "^3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "better-auth": "1.7.32",
+    "cors": "^2",
+    "dotenv": "^17",
+    "express": "^5",
+    "express-rate-limit": "^8",
+    "file-type": "^22",
+    "helmet": "^9",
+    "multer": "^2",
+    "node-cron": "^4",
+    "pdfkit": "^0.17.2",
+    "pg": "^8.23.1",
+    "pino-http": "^11",
+    "pretendard": "^1.3.9",
+    "socket.io": "^4.8",
+    "swagger-ui-express": "^5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2",
+    "@types/express": "^5",
+    "@types/multer": "^2",
+    "@types/pdfkit": "^0.17.3",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^6",
+    "@types/swagger-ui-express": "^4",
+    "prisma": "7.10.1",
+    "supertest": "^7",
+    "tsx": "^4"
+  }
+}

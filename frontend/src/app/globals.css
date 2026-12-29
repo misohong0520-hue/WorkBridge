@@ -1,0 +1,78 @@
+/* app은 Next.js의 URL 구조를 정의하고 각 주소를 기능별 화면에 연결한다. */
+/* 화면 전체의 색과 글꼴, 공용 입력 요소와 인쇄 시 숨겨야 할 영역을 지정한다. */
+
+@import 'tailwindcss';
+/* Tailwind 유틸리티에서 참조할 공통 디자인 값을 정의한다. */
+@theme {
+  --font-sans: 'Pretendard Variable', 'Malgun Gothic', system-ui, sans-serif;
+  --color-primary: #285fe9;
+  --color-primary-foreground: #fff;
+  --color-background: #f7f9fc;
+  --color-foreground: #15223b;
+  --color-muted-foreground: #64748b;
+  --color-border: #e3e8f0;
+  --color-ring: #285fe9;
+  --color-destructive: #dc2626;
+}
+/* 전체 페이지에 적용할 기본 색상과 글꼴, 키보드 포커스 표시를 정한다. */
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-background);
+    color: var(--color-foreground);
+    letter-spacing: -0.015em;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 3px solid #659bff;
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: #dbeafe;
+    color: #1d4ed8;
+  }
+}
+/* 여러 화면이 같은 폭과 여백, 입력란, 패널 형태를 사용할 수 있도록 공통 클래스를 묶는다. */
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-[1224px] px-5 sm:px-8;
+  }
+  .field {
+    @apply block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-[15px] font-normal text-slate-900 shadow-xs outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-3 focus:ring-blue-100 disabled:bg-slate-100;
+  }
+  .panel {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-[0_2px_5px_rgba(20,40,80,.025)];
+  }
+  .hero {
+    background: linear-gradient(108deg, #e8f1ff 0%, #e6f0ff 43%, #deedff 72%, #d7e7ff 100%);
+  }
+  .label {
+    @apply grid gap-2 text-sm font-semibold text-slate-700;
+  }
+  .form-error {
+    @apply text-sm font-medium text-red-600;
+  }
+}
+/* 인쇄할 때 문서 내용만 남도록 메뉴, 하단 영역과 일시적인 알림을 숨긴다. */
+@media print {
+  header,
+  footer,
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}

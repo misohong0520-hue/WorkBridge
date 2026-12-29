@@ -1,0 +1,30 @@
+// prisma/schema는 업무별 모델을 나누어 정의한다. 각 파일의 관계는 하나의 PostgreSQL 스키마로 합쳐진다.
+// 신고한 회원과 대상 회원을 구분하고 담당자가 처리한 결과를 저장한다.
+
+// 접수부터 검토와 조치, 종료까지 담당자가 바꿀 수 있는 처리 단계를 구분한다.
+enum ReportStatus {
+  RECEIVED
+  REVIEWING
+  ACTIONED
+  DISMISSED
+  CLOSED
+}
+
+// 같은 사용자 테이블을 두 번 참조하므로 신고 작성자와 대상자를 관계 이름으로 구별한다.
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String       @map("reporter_id")
+  targetId   String       @map("target_id")
+  reporter   User         @relation("ReportsFiled", fields: [reporterId], references: [id])
+  target     User         @relation("ReportsReceived", fields: [targetId], references: [id])
+  reason     String
+  status     ReportStatus @default(RECEIVED)
+  result     String?
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // 일반 회원은 자신이 접수한 신고를, 담당자는 같은 처리 단계의 신고를 모아 보므로 두 가지 검색 순서를 지원한다.
+  @@index([reporterId, createdAt])
+  @@index([status, createdAt])
+  @@map("reports")
+}

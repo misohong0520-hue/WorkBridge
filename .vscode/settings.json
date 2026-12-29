@@ -1,0 +1,18 @@
+{
+  "files.exclude": {
+    ".github": true,
+    ".husky": true,
+    ".vscode": true,
+    "**/node_modules": true,
+    "**/.local": true,
+    "frontend/.next": true,
+    "frontend/.next-e2e": true,
+    "frontend/next-env.d.ts": true,
+    "backend/dist": true,
+    "**/src/generated": true,
+    "**/*.tsbuildinfo": true,
+    "**/coverage": true,
+    "**/test-results": true,
+    "**/playwright-report": true
+  }
+}

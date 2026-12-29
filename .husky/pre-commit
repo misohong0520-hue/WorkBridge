@@ -1,0 +1,4 @@
+# .husky는 Git 작업 직전에 로컬에서 실행할 검사를 모은다.
+# 커밋에 포함할 파일만 lint-staged로 검사한다. 확장자별 실행 명령은 루트 package.json에 있다.
+
+npx lint-staged

@@ -1,0 +1,35 @@
+// prisma/schema는 업무별 모델을 나누어 정의한다. 각 파일의 관계는 하나의 PostgreSQL 스키마로 합쳐진다.
+// 의뢰인이 특정 프리랜서에게 공고를 보낸 시점의 조건과 응답을 관리한다.
+
+// 수신자의 수락·거절과 발신자의 철회를 구분한다.
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+// 동일한 공고 버전의 같은 수신자에게는 한 번만 보낸다. 수락해 계약이 생기면 계약 ID를 연결한다.
+model Invitation {
+  id             String           @id @default(cuid())
+  projectId      String           @map("project_id")
+  clientId       String           @map("client_id")
+  freelancerId   String           @map("freelancer_id")
+  // 의뢰한 시점의 공고 버전이다. 나중에 공고 조건이 달라졌는지 확인하기 위해 수락할 때 현재 버전과 비교한다.
+  projectVersion Int              @map("project_version")
+  message        String
+  status         InvitationStatus @default(PENDING)
+  contractId     String?          @unique @map("contract_id")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  respondedAt    DateTime?        @map("responded_at") @db.Timestamptz(3)
+
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  client     User      @relation("SentInvitations", fields: [clientId], references: [id], onDelete: Cascade)
+  freelancer User      @relation("ReceivedInvitations", fields: [freelancerId], references: [id], onDelete: Cascade)
+  contract   Contract? @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, freelancerId, projectVersion])
+  @@index([clientId, createdAt])
+  @@index([freelancerId, createdAt])
+  @@map("invitations")
+}

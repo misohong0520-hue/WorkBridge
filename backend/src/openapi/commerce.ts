@@ -1,0 +1,364 @@
+/*
+ * openapi는 API 입력과 응답을 문서화한다. 화면에서 쓰는 API 타입도 이 규격에서 만든다.
+ * 공고 초안의 견적부터 양측 계약, 결제, 납품과 후기까지 거래 단계별 요청과 응답을 모은다.
+ */
+
+import { z } from 'zod';
+
+import { estimateOutput } from '../integrations/ai/estimate.schema.js';
+import { workItem } from '../integrations/ai/estimate.scope.js';
+import {
+  amountSchema,
+  approvalSchema,
+  cancelSchema,
+  deliverySchema,
+  endSchema,
+  idSchema,
+  offerSchema,
+  progressSchema,
+  revisionSchema,
+  signSchema,
+} from '../modules/contracts/contract.schema.js';
+import { draftSchema } from '../modules/estimates/estimate.schema.js';
+import { confirmSchema, orderSchema } from '../modules/payments/payment.schema.js';
+import { reviewSchema } from '../modules/reviews/review.schema.js';
+import { endpoint, timestamp } from './registry.js';
+
+const id = idSchema;
+const params = z.object({ id });
+const participant = z.object({ id, name: z.string() });
+const contractStatus = z.enum([
+  'NEGOTIATING',
+  'SIGNING',
+  'SIGNED',
+  'ACTIVE',
+  'DELIVERED',
+  'REVISION_REQUESTED',
+  'REFUNDED',
+  'COMPLETED',
+  'ENDED',
+  'CANCELLED',
+]);
+const payment = z.object({
+  orderId: orderSchema,
+  amount: amountSchema,
+  status: z.enum([
+    'READY',
+    'CONFIRMING',
+    'HELD',
+    'RELEASED',
+    'FAILED',
+    'UNKNOWN',
+    'EXPIRED',
+    'REFUND_PENDING',
+    'REFUNDED',
+  ]),
+  provider: z.enum(['MOCK', 'TOSS']),
+});
+const order = payment.extend({ contractId: id }).meta({ id: 'Order' });
+const record = { id, contractId: id, authorId: id, createdAt: timestamp };
+const offer = offerSchema
+  .extend({
+    ...record,
+    amount: amountSchema,
+    acceptedAt: timestamp.nullable(),
+    rejectedAt: timestamp.nullable(),
+  })
+  .meta({ id: 'Offer' });
+const delivery = z
+  .object({
+    ...record,
+    version: z.int(),
+    revision: z.object({ reason: z.string(), createdAt: timestamp }).nullable().optional(),
+    message: z.string(),
+    url: z.string().nullable(),
+  })
+  .meta({ id: 'Delivery' });
+const review = reviewSchema.extend({ ...record, targetId: id }).meta({ id: 'Review' });
+const summary = z
+  .object({
+    id,
+    status: contractStatus,
+    amount: amountSchema.nullable(),
+    updatedAt: timestamp,
+    project: z.object({ title: z.string() }),
+    client: participant,
+    freelancer: participant,
+  })
+  .meta({ id: 'ContractSummary' });
+const recordFields = z
+  .object({
+    id,
+    projectId: id,
+    applicationId: id,
+    clientId: id,
+    freelancerId: id,
+    status: contractStatus,
+    version: z.int(),
+    amount: amountSchema.nullable(),
+    duration: z.int().nullable(),
+    terms: z.string().nullable(),
+    feeRate: z.int(),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    completedAt: timestamp.nullable(),
+    endedAt: timestamp.nullable(),
+    endReason: z.string().nullable(),
+  })
+  .meta({ id: 'ContractRecord' });
+const detail = z
+  .object({
+    ...recordFields.shape,
+    client: participant,
+    freelancer: participant,
+    project: z.object({ title: z.string(), description: z.string() }),
+    application: z.object({ amount: amountSchema, duration: z.int(), message: z.string() }),
+    offers: offer.array(),
+    signatures: z.array(
+      z.object({ signerId: id, name: z.string(), signedAt: timestamp, version: z.int() }),
+    ),
+    progress: z.array(z.object({ ...record, percent: z.int(), note: z.string() })),
+    deliveries: delivery.array(),
+    payments: payment.array(),
+    settlement: z
+      .object({
+        amount: amountSchema,
+        feeRate: z.int(),
+        feeAmount: z.int(),
+        netAmount: z.int(),
+        createdAt: timestamp,
+      })
+      .nullable(),
+    reviews: review.array(),
+  })
+  .meta({ id: 'Contract' });
+const contract = { tag: '계약', params, method: 'post' } as const;
+
+/** 문서 생성 시 거래 관련 세부 경로를 하나의 레지스트리에 모으는 진입점이다. */
+export function registerCommerce() {
+  registerProgress();
+  registerEstimates();
+  registerContractChanges();
+  registerContractDocuments();
+  registerOffersAndSignatures();
+  registerDeliveryAndReviews();
+  registerPayments();
+}
+
+/** 계약별 작업 진행 기록을 조회하거나 남기는 요청과 특정 납품본의 수정 요청을 구분한다. */
+function registerProgress() {
+  const progress = progressSchema.extend(record);
+  endpoint({
+    method: 'post',
+    params,
+    tag: '납품',
+    path: '/contracts/{id}/progress',
+    body: progressSchema,
+    summary: '진행률 기록',
+    success: 201,
+    result: progress,
+  });
+  endpoint({
+    method: 'get',
+    params,
+    tag: '납품',
+    path: '/contracts/{id}/progress',
+    summary: '진행 이력',
+    result: progress.array(),
+  });
+  endpoint({
+    method: 'post',
+    params,
+    tag: '납품',
+    path: '/deliveries/{id}/revisions',
+    summary: '최신본 수정 요청',
+    body: revisionSchema,
+    success: 201,
+    result: revisionSchema.extend({ deliveryId: id, createdAt: timestamp }),
+  });
+}
+
+/** 분석할 작업 범위 확인, 견적 산출, 초안 예산에 반영하는 세 단계의 입출력을 정의한다. */
+function registerEstimates() {
+  endpoint({
+    method: 'get',
+    tag: '견적',
+    path: '/projects/{id}/estimate-scope',
+    params,
+    summary: '견적 대상 기능 및 수량 확인',
+    result: z.object({ version: z.int(), work: workItem.array() }),
+  });
+  endpoint({
+    method: 'post',
+    tag: '견적',
+    path: '/projects/{id}/estimates',
+    params,
+    summary: '초안의 단가 분석',
+    body: draftSchema,
+    success: 201,
+    result: estimateOutput
+      .extend({
+        items: estimateOutput.shape.items.element
+          .extend({ unit: z.string(), description: z.string() })
+          .array(),
+        id,
+        projectId: id,
+        projectVersion: z.int(),
+        source: z.literal('CODEX'),
+        total: amountSchema,
+        createdAt: timestamp,
+        appliedAt: timestamp.nullable(),
+      })
+      .meta({ id: 'Estimate' }),
+  });
+  endpoint({
+    method: 'post',
+    tag: '견적',
+    path: '/estimates/{id}/apply',
+    params,
+    summary: '내 초안에 예산 반영',
+    result: z.object({ budget: amountSchema, version: z.int() }),
+  });
+}
+
+/** 한 제안의 거절, 협상 전체의 종료, 공고 취소를 별도 요청으로 구분한다. */
+function registerContractChanges() {
+  endpoint({
+    ...contract,
+    path: '/offers/{id}/reject',
+    summary: '최신 제안 거절 후 협상 유지',
+    result: offer,
+  });
+  endpoint({
+    ...contract,
+    path: '/contracts/{id}/end-negotiation',
+    summary: '서명 전 협상 종료와 재모집 또는 마감',
+    body: endSchema,
+    result: recordFields,
+  });
+  endpoint({
+    ...contract,
+    path: '/projects/{id}/cancel',
+    summary: '소유자가 체결 전 프로젝트 취소',
+    body: cancelSchema,
+    result: z.object({ id, status: z.literal('CANCELLED') }),
+  });
+}
+
+/** 계약 목록과 상세의 JSON 응답 및 체결본 PDF를 내려받는 응답 형식을 등록한다. */
+function registerContractDocuments() {
+  endpoint({
+    ...contract,
+    method: 'get',
+    path: '/contracts/{id}/pdf',
+    summary: '체결된 계약서만 PDF로 다운로드',
+    responses: {
+      200: {
+        description: '전자서명 포함 PDF',
+        content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
+      },
+    },
+  });
+  endpoint({
+    tag: '계약',
+    method: 'get',
+    path: '/contracts',
+    summary: '내 계약 목록',
+    result: summary.array(),
+  });
+  endpoint({
+    ...contract,
+    method: 'get',
+    path: '/contracts/{id}',
+    summary: '당사자 계약 상세',
+    result: detail,
+  });
+}
+
+/** 조건 제안과 수락, 확정한 계약 버전에 대한 전자서명에 필요한 입력을 정의한다. */
+function registerOffersAndSignatures() {
+  endpoint({
+    ...contract,
+    path: '/contracts/{id}/offers',
+    summary: '조건 제안',
+    body: offerSchema,
+    success: 201,
+    result: offer,
+  });
+  endpoint({
+    ...contract,
+    path: '/offers/{id}/accept',
+    summary: '상대의 최신 제안 수락',
+    result: recordFields,
+  });
+  endpoint({
+    ...contract,
+    path: '/contracts/{id}/signatures',
+    summary: '최신 문안에 서명',
+    body: signSchema,
+    result: recordFields,
+  });
+}
+
+/** 작업물 제출과 검수 완료, 상대방에 대한 후기 등록을 계약 경로에 연결한다. */
+function registerDeliveryAndReviews() {
+  endpoint({
+    ...contract,
+    path: '/contracts/{id}/deliveries',
+    summary: '프리랜서 납품',
+    body: deliverySchema,
+    success: 201,
+    result: delivery,
+  });
+  endpoint({
+    ...contract,
+    path: '/contracts/{id}/complete',
+    body: approvalSchema,
+    bodyOptional: true,
+    summary: '의뢰인 검수 승인과 모의 정산',
+    result: recordFields,
+  });
+  endpoint({
+    ...contract,
+    tag: '리뷰',
+    path: '/contracts/{id}/reviews',
+    summary: '완료 계약의 상대방 평가',
+    body: reviewSchema,
+    success: 201,
+    result: review,
+  });
+}
+
+/** 주문 생성과 결과 조회, 결제 승인과 상태 재확인을 구별해 문서화한다. 환불은 ledger에서 확인한다. */
+function registerPayments() {
+  const payments = { tag: '테스트 결제', result: order };
+  const orderParams = z.object({ orderId: orderSchema });
+  endpoint({
+    ...payments,
+    method: 'post',
+    path: '/contracts/{id}/orders',
+    params,
+    summary: '의뢰인 테스트 주문 발급',
+  });
+  endpoint({
+    ...payments,
+    method: 'get',
+    path: '/payments/{orderId}',
+    params: orderParams,
+    summary: '내 주문 상태 조회',
+  });
+  endpoint({
+    ...payments,
+    method: 'post',
+    path: '/payments/confirm',
+    summary: '테스트 결제 승인',
+    body: confirmSchema,
+  });
+  endpoint({
+    ...payments,
+    method: 'post',
+    path: '/payments/{orderId}/reconcile',
+    params: orderParams,
+    summary: '미확정 주문 대조 및 복구',
+  });
+}

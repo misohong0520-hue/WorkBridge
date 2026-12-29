@@ -1,0 +1,33 @@
+// prisma/schema는 업무별 모델을 나누어 정의한다. 각 파일의 관계는 하나의 PostgreSQL 스키마로 합쳐진다.
+// 지원자가 제출한 조건과 의뢰인의 결정을 공고에 연결한다.
+
+// 검토 중인 지원과 수락 또는 거절로 결정된 지원을 구분한다.
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+// 같은 회원은 같은 공고에 한 번만 지원한다. 수락 시 생성된 계약은 이 지원서를 참조한다.
+model Application {
+  id              String            @id @default(cuid())
+  projectId       String            @map("project_id")
+  freelancerId    String            @map("freelancer_id")
+  amount          Int
+  duration        Int
+  message         String
+  status          ApplicationStatus @default(PENDING)
+  rejectionReason String?           @map("rejection_reason")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // 지원서가 남아 있는 동안 이 공고나 회원을 DB에서 직접 삭제하려 하면 Restrict가 막는다.
+  project         Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  freelancer      User              @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  contract        Contract?
+
+  @@unique([projectId, freelancerId])
+  // 공고별 지원자 심사와 회원별 내 지원 내역은 검색 기준이 다르므로 각 화면에 맞춰 인덱스를 따로 둔다.
+  @@index([projectId, status])
+  @@index([freelancerId, createdAt])
+  @@map("applications")
+}

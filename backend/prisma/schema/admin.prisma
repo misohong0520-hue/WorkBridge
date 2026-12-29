@@ -1,0 +1,48 @@
+// prisma/schema는 업무별 모델을 나누어 정의한다. 각 파일의 관계는 하나의 PostgreSQL 스키마로 합쳐진다.
+// 회원의 활동과 별개로 운영 담당자의 권한, 이용 제한과 처리 이력을 저장한다.
+
+// 통계 조회, 환불, 정산과 회원 관리처럼 업무에 필요한 권한을 개별적으로 부여한다.
+enum AdminPermission {
+  METRICS
+  SETTLEMENTS
+  REFUNDS
+  MEMBERS
+  REPORTS
+}
+
+// 부여 시점, 만료 시각과 회수 시각을 구분해 현재 사용할 수 있는 권한을 판정한다.
+model AdminGrant {
+  userId      String          @map("user_id")
+  permission  AdminPermission
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime?       @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime?       @map("revoked_at") @db.Timestamptz(3)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 두 값이 함께 기본 키다. 같은 회원에게 다른 권한을 줄 수 있지만 같은 권한 한 종류를 두 줄로 저장할 수는 없다.
+  @@id([userId, permission])
+  @@map("admin_grants")
+}
+
+// 이용 제한이 걸린 회원을 사용자 ID로 찾는다. 로그인과 기존 세션 검사가 이 정보를 함께 사용한다.
+model MemberRestriction {
+  userId        String   @id @map("user_id")
+  restrictedAt  DateTime @default(now()) @map("restricted_at") @db.Timestamptz(3)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("member_restrictions")
+}
+
+// 담당자가 어떤 대상에 무슨 조치를 했는지 사유와 시각을 함께 남긴다.
+model AuditEntry {
+  id        String   @id @default(cuid())
+  actorId   String   @map("actor_id")
+  targetId  String   @map("target_id")
+  action    String
+  reason    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  actor     User     @relation(fields: [actorId], references: [id])
+
+  @@index([targetId, createdAt])
+  @@map("audit_entries")
+}

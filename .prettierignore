@@ -1,0 +1,16 @@
+# 프로젝트 루트에서 두 앱의 Prettier 검사 범위를 정한다.
+# 자동 생성물, 문서, 로컬 실행 파일과 테스트 결과에는 소스 포맷 규칙을 적용하지 않는다.
+node_modules
+.next
+.next-e2e
+**/.next-e2e
+dist
+*.md
+**/src/generated
+**/next-env.d.ts
+package-lock.json
+backend/docs/openapi.json
+**/.local
+**/coverage
+**/test-results
+**/playwright-report

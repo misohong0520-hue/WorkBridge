@@ -1,0 +1,97 @@
+// prisma/schema는 업무별 모델을 나누어 정의한다. 각 파일의 관계는 하나의 PostgreSQL 스키마로 합쳐진다.
+// 계약별 메시지와 계약 전 문의를 분리해 저장한다. 각 대화마다 참여자가 마지막으로 읽은 위치도 따로 둔다.
+
+// 선정된 두 당사자와 대화의 생명주기는 계약과 일치한다.
+// 재전송을 구별하는 요청 ID와 표시 순서인 sequence를 별도로 기록한다. 조건 제안과도 연결할 수 있다.
+model ChatMessage {
+  id String @id @default(cuid())
+  contractId String @map("contract_id")
+  senderId String @map("sender_id")
+  requestId String @map("request_id")
+  sequence Int
+  text String
+  offerId String? @unique @map("offer_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  // 연결된 제안이 삭제되면 제안 번호만 비워 두고 대화 내용은 남긴다.
+  offer Offer? @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  attachment ChatAttachment?
+
+  // 같은 계약에서 두 메시지가 같은 순번을 갖지 못한다. 같은 발신자가 같은 요청 번호로 재전송해도 한 번만 저장된다.
+  @@unique([contractId, sequence])
+  @@unique([contractId, senderId, requestId])
+  @@map("chat_messages")
+}
+
+// 메시지에 첨부한 비공개 파일의 저장 키와 형식, 크기를 보관한다.
+model ChatAttachment {
+  id String @id @default(cuid())
+  messageId String @unique @map("message_id")
+  objectKey String @unique @map("object_key")
+  contentType String @map("content_type")
+  size Int
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@map("chat_attachments")
+}
+
+// 계약과 회원의 조합마다 마지막으로 읽은 메시지 순번을 관리해 여러 기기에서 읽음 위치를 공유한다.
+model ChatRead {
+  contractId String @map("contract_id")
+  userId String @map("user_id")
+  sequence Int
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@id([contractId, userId])
+  @@map("chat_reads")
+}
+
+// 공고 상세와 지원자 목록에서 같은 두 사람이 만나면 한 대화를 연다.
+// 공고가 없는 프로필 문의는 두 회원이 어느 쪽에서 시작하든 한 건만 허용한다(마이그레이션의 부분 고유 인덱스).
+model Inquiry {
+  id        String  @id @default(cuid())
+  hostId    String  @map("host_id")
+  memberId  String  @map("member_id")
+  projectId String? @map("project_id")
+  host      User    @relation("InquiryHost", fields: [hostId], references: [id], onDelete: Cascade)
+  member    User    @relation("InquiryMember", fields: [memberId], references: [id], onDelete: Cascade)
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  messages  InquiryMessage[]
+  reads     InquiryRead[]
+
+  @@unique([projectId, memberId])
+  @@index([hostId])
+  @@index([memberId])
+  @@map("inquiries")
+}
+
+// 계약 제안과 섞이지 않는 문의 메시지다. 첨부가 있으면 재전송 검사용 파일 지문도 저장한다.
+model InquiryMessage {
+  id          String   @id @default(cuid())
+  inquiryId   String   @map("inquiry_id")
+  senderId    String   @map("sender_id")
+  requestId   String   @map("request_id")
+  sequence    Int
+  text        String
+  objectKey   String?  @unique @map("object_key")
+  contentType String?  @map("content_type")
+  size        Int?
+  fileHash    String?  @map("file_hash")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  inquiry     Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@unique([inquiryId, sequence])
+  @@unique([inquiryId, senderId, requestId])
+  @@map("inquiry_messages")
+}
+
+// 다른 기기에서 같은 문의를 열어도 읽은 위치가 뒤로 가지 않도록 회원별로 한 줄만 유지한다.
+model InquiryRead {
+  inquiryId String  @map("inquiry_id")
+  userId    String  @map("user_id")
+  sequence  Int
+  inquiry   Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@id([inquiryId, userId])
+  @@map("inquiry_reads")
+}

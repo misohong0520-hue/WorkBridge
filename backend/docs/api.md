@@ -1,0 +1,301 @@
+# WorkBridge 서버 인터페이스 명세
+
+이 문서는 격리 개발본의 [OpenAPI 명세](./openapi.json)와 Express 구현을 기준으로 한다. 현재 명세에는 91개 경로가 있으며, 같은 경로의 조회와 등록을 각각 세면 101개 작업이다. AWS에서 검증한 시점과 범위는 [운영 검증 기록](../../README.md#이전-운영-검증-기록-읽기)에서 별도로 확인한다.
+
+**로컬 API 서버는 `http://localhost:4000`이다.** 인증은 `/api/auth`, 업무 API는 `/api/v1`, 실시간 알림과 대화는 `/socket.io/`를 사용한다. 예를 들어 아래 표의 `GET /projects`는 `GET http://localhost:4000/api/v1/projects`다. 운영 호스트는 [workbridge.hongsik.blog](https://workbridge.hongsik.blog)다.
+
+[Express 진입점](../src/app.ts) · [인증 설정](../src/lib/auth.ts) · [오류 처리](../src/middleware/error.middleware.ts) · [테이블과 RLS](./erd.md)
+
+## 통합 회원의 거래
+
+일반 회원은 같은 세션에서 공고 게시와 지원, 직접 의뢰와 수신을 모두 할 수 있다. 모든 변경은 본인 인증과 해당 거래의 소유권을 확인한다.
+
+| 경로 | 처리 기준 |
+| --- | --- |
+| `POST /invitations` | 본인이 게시한 모집 공고의 `projectId`, `projectVersion`, `freelancerId`, `message`를 받는다. 수신자에게 알리고 의뢰 ID를 반환한다. |
+| `GET /me/invitations` | 보낸 의뢰와 받은 의뢰를 조회한다. 마감 또는 조건 변경 시 수락을 차단한다. |
+| `POST /invitations/:id/accept`, `decline`, `withdraw` | 수신자가 수락·거절하고 발신자가 철회한다. 수락 시 공고 잠금 안에서 1인 선정과 계약 생성을 처리한다. |
+| `POST /practice` | 기존 예시 공고(01~24번) 지원과 예시 프로필(01~20번) 직접 의뢰에 한해 본인 기록을 만든다. 같은 대상에 같은 방식으로 진행 중인 건이 있으면 해당 건을 반환한다. 새 거래를 시작할 때 대상이 DB에 없으면 404를 반환한다. |
+| `GET /practice`, `GET /practice/:id` | 본인 목록 또는 상세만 반환한다. 결제 키는 응답에 포함하지 않는다. |
+| `POST /practice/:id/actions` | 버전과 현재 단계를 대조해 서명, 테스트 결제, 납품 또는 승인, 후기 순서로 진행한다. 수수료는 10%다. |
+| `POST /practice/:id/order`, `confirm`, `reconcile` | 토스 테스트 주문을 발급하고 금액과 주문을 검증한다. 승인 응답이 불명확하면 조회로 복구한다. 개인 거래는 일반 결제 Webhook과 관리자 원장에 합치지 않는다. |
+
+## 요청과 응답 규칙
+
+- JSON 본문은 `Content-Type: application/json`으로 전송한다. 업무 API의 JSON 제한은 1 MiB다. 파일은 `multipart/form-data`로 보낸다. 경로의 `:id`는 실제 식별자로 교체한다. 표에서 `?`를 붙인 입력 필드는 선택 사항이다.
+- 브라우저는 세션 쿠키를 포함해 요청한다. 로컬에서는 `credentials: "include"`를 설정한다. 쿠키가 있는 변경 요청에는 설정한 프론트 주소와 같은 `Origin`이 필요하다. 서버가 세션, 기본 프로필과 대상 소유권을 확인한다.
+- 성공은 별도 표시가 없으면 HTTP 200이다. 객체나 배열을 직접 반환한다. 금액은 원화 정수, 기간은 일 단위 정수, 시각은 ISO 8601 문자열이다.
+- 업무 오류는 보통 `{code,message,fields?}`다. 예를 들어 이미 지원한 공고에 다시 지원하면 HTTP 409와 `{"code":"ALREADY_APPLIED","message":"이미 지원한 공고입니다."}`를 받는다. 인증 모듈과 업로드 요청 제한은 자체 오류 형식을 쓸 수 있다.
+
+| 상태 | 의미와 호출자 처리 |
+| --- | --- |
+| 400, 413, 422 | 잘못된 입력, 요청 크기 초과, 처리할 수 없는 견적을 구분한다. `INVALID_INPUT`의 `fields`에 오류가 난 필드 경로가 담긴다. |
+| 401, 403, 404 | 로그인 필요, 역할·소유권·출처 불일치, 리소스 없음 또는 비공개 대상이다. |
+| 409 | 중복·상태·버전 충돌이다. 상세를 재조회한 뒤 현재 가능한 동작을 안내한다. |
+| 429 | 요청 제한이다. 견적은 사용자별로 분당 5회, 채팅 첨부는 사용자별로 분당 15회다. 포트폴리오 등록·공개 범위 변경은 IP별로 분당 15회, 프로필 사진은 10회, 토스 Webhook은 90회다. |
+| 500, 502, 503, 504 | 내부 오류, 외부 서비스 응답 문제, 설정·사용 한도 문제, 응답 시간 초과다. 결제 승인 결과가 불분명하면 기존 주문부터 조회한다. |
+
+## 1. 로그인과 온보딩
+
+이 표에만 인증 접두사를 포함한 전체 경로를 썼다. Better Auth가 인증 응답과 쿠키를 관리한다. 가입 뒤 역할을 선택하지 않은 사용자에게는 프로필 등록 화면을 보여 준다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `POST /api/auth/sign-up/email` | 비회원. `{name,email,password}`. 비밀번호 8~128자 | 사용자·로그인 계정을 만들고 세션 쿠키를 설정한다. 이미 등록한 이메일은 다시 가입할 수 없다. |
+| `POST /api/auth/sign-in/email` | `{email,password}` | 인증된 사용자 정보와 세션 쿠키. 인증 실패 시 입장할 수 없다. |
+| `POST /api/auth/sign-in/social` | `{provider:"google",callbackURL}`. Google 자격증명이 설정된 서버만 허용 | Google 인증을 시작할 URL을 받는다. |
+| `GET /api/auth/callback/google` | Google이 보낸 `code`, `state` 또는 오류 | Better Auth가 요청 상태와 응답을 확인해 세션을 설정하고 콜백 주소로 이동시킨다. 잘못된 상태로 로그인할 수 없다. |
+| `GET /api/auth/get-session` | 현재 쿠키 | 사용자와 세션 정보 또는 `null`. |
+| `POST /api/auth/sign-out` | 로그인 세션 | 현재 세션과 쿠키를 해제한다. 해당 세션의 소켓만 종료한다. |
+
+Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거친다. OAuth 토큰을 암호화해 저장하며 동일 이메일만으로 계정을 자동 연결하지 않는다. 이용 제한 중에는 세션 생성과 인증이 필요한 업무 요청을 차단한다.
+
+## 2. 사용자와 포트폴리오
+
+이하 표에서 업무 API의 `/api/v1`은 생략한다. [프로필 라우터](../src/modules/profile/profile.route.ts)와 [파일 저장소](../src/integrations/s3/s3.client.ts)가 처리한다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `GET /health` | 공개 | DB 확인 후 `status`, `aiProvider`, 설정 여부 `googleEnabled`, `aiEnabled`, `s3Enabled`, `tossEnabled`, 동작 가능 여부 `estimateEnabled`, `uploadEnabled`, `mockPaymentsEnabled`를 반환한다. 토스 설정 시 공개 테스트 키 `tossClientKey`를 포함한다. CLI나 외부 API를 호출하지 않는다. |
+| `GET /me` | 로그인 | `{id,name,image,email,profile,missingFields,permissions}`. 프로필에는 본인의 비공개 항목도 포함한다. 온보딩 전에는 `profile: null`이다. |
+| `POST /me/profile` | 로그인. `role`과 선택 프로필 필드 | 201, 새 프로필. 역할은 `CLIENT` 또는 `FREELANCER`다. 중복 생성은 409다. |
+| `PATCH /me/profile` | 본인. 아래 역할별 필드 중 하나 이상 | 수정된 프로필. 역할은 변경할 수 없다. |
+| `POST /me/avatar` | 프로필을 만든 본인. `file`로 PNG·JPEG·WebP 한 개, 최대 5 MiB | 공개 사진을 등록하거나 교체하고 캐시 갱신용 버전이 포함된 `{image}`를 돌려준다. |
+| `GET /avatars/:id` | 공개. 사용자 ID | 현재 사진을 이미지로 반환하거나 S3 서명 URL로 302 이동한다. |
+| `GET /clients/:id` | 공개 | 의뢰인 소개·회사명·사업 분야·웹사이트, 받은 후기·태그·개수·평균. 의뢰인이 아니면 404다. |
+| `GET /freelancers` | 공개. `search` 200자, `skill` 40자, `page` 기본 1, `pageSize` 기본 12·최대 100 | `{items,total}`. 이름·소개·경력·기술을 검색하고 기술로 필터링한다. 각 항목은 `id,name,image,bio,skills,portfolioCount,reviewCount,averageRating`을 포함한다. |
+| `GET /freelancers/:id` | 공개 | 이름·사진·공개 프로필, 공개 포트폴리오, 받은 리뷰·태그·개수·평균. 프리랜서가 아니면 404다. |
+| `POST /me/portfolio` | 프리랜서. `title` 1~120자, `isPublic?`, HTTPS `url` 또는 `file` 중 하나 | 201, `{id,title,url,isPublic,contentType}`. 기본 비공개. PNG·JPEG·WebP·PDF 한 개, 최대 5 MiB다. 링크와 파일을 함께 보내면 400이다. |
+| `PATCH /me/portfolio/:id` | 포트폴리오를 등록한 프리랜서. `{isPublic:boolean}` | 공개 여부를 변경한 항목을 반환한다. 다른 프리랜서의 항목은 404, 의뢰인 요청은 403이다. |
+| `GET /portfolio/:id/file` | 공개 항목은 누구나, 비공개 항목은 소유자 | S3 사용 시 90초간 유효한 URL로 302 이동한다. 개발용 로컬 저장소에서는 첨부 파일을 반환한다. 미허용·링크 전용 항목은 404다. |
+
+`bio`는 공통이다. 의뢰인은 `companyName,industry,website`를, 프리랜서는 `category,career,skills,yearsExperience,hourlyRate`를 입력할 수 있다. 최초 등록은 시작 활동만으로 가능하다. 최초 등록 시 선택과 무관한 항목은 400 `PROFILE_ROLE`로 거부하며 등록 후에는 누구나 양쪽 필드를 수정할 수 있다. 공고 게시 전에는 소개·회사명·사업 분야, 지원 전에는 소개·활동 분야·기술·경력 연수·시간당 단가·포트폴리오 1건 이상을 확인한다. 누락 시 409 `PROFILE_INCOMPLETE`와 `fields`를 확인해 보완한다. 공개 프로필에는 이메일과 비공개 자료를 표시하지 않는다. 양측의 `averageRating`은 받은 후기가 없으면 `null`이다.
+
+파일은 비어 있지 않아야 하며 업로드 시 선언한 MIME과 실제 바이트로 판별한 형식이 일치해야 한다. Express는 초과 용량이나 잘못된 형식을 400으로 거부한다. 운영 nginx의 요청 본문 제한인 6 MiB를 넘으면 413이 먼저 반환될 수 있다. S3 장애 또는 권한 오류는 503 `STORAGE_UNAVAILABLE`로 처리한다. 실패 후에는 파일을 다시 시도하거나 HTTPS 링크를 등록할 수 있다.
+
+비공개로 전환하면 다른 사용자에게 새 주소를 발급하지 않는다. 발급한 URL은 최대 90초간 유효하다. 목록과 등록 응답에는 S3 객체 키와 서명 URL을 포함하지 않는다.
+
+## 3. 프로젝트와 북마크
+
+[공고 입력 규격](../src/modules/projects/project.schema.ts)에서 제목 1~120자, 설명 1~10,000자, 분야 1~40자, 기술 최대 20개·각 1~40자를 검사한다. 기간은 1~3,650일, 예산은 0~10억 원이다. 게시 시점부터 예산은 1원 이상이어야 한다.
+
+`startsAt`은 선택 필드다. 날짜 또는 시간대가 있는 ISO 시각을 한국 날짜의 자정으로 환산한다. `deadline`은 시간대가 있는 ISO 시각이며 시작일 이후여야 한다. 추천용 `minExperienceYears`는 0~80년, `estimatedHours`는 1~87,600시간이다. 세 필드는 `null`도 허용한다.
+
+공고 입력의 예시는 다음과 같다. 실제 게시할 때는 마감일을 미래로 설정한다.
+
+```json
+{
+  "title": "상품 검색 기능 개발",
+  "description": "기술별 필터와 검색 결과 페이지를 구현합니다.",
+  "category": "웹 개발",
+  "skills": ["React", "Next.js"],
+  "budget": 1500000,
+  "duration": 21,
+  "deadline": "2030-04-30T23:59:59+09:00"
+}
+```
+
+공고 응답은 위 필드와 `id,ownerId,owner,version,status,createdAt,applicationCount,isBookmarked,contractId`를 포함한다. `owner`는 `{id,name,image}`다. 계약 ID는 당사자만 볼 수 있다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `GET /projects` | 공개. 아래 검색 조건 참조 | `{items: 공고[], total}`. 초안과 소프트 삭제한 공고는 제외한다. |
+| `GET /projects/:id` | 공개. 초안은 작성자만 | 공고 한 건. 비공개 초안은 404다. |
+| `GET /projects/:id/related` | 비회원도 공개 공고로 조회 가능 | 일반 공고는 일반 공고끼리, 마켓 공고는 마켓 공고끼리 같은 분야 또는 공통 기술이 있는 모집 공고 최대 3건과 `recommendationReasons`를 반환한다. 현재 공고는 제외한다. |
+| `GET /me/projects` | 의뢰인 | 초안을 포함한 본인 공고 배열. 최근 수정순이다. |
+| `POST /projects` | 의뢰인. 위 공고 입력, `skills`는 선택 | 201, `DRAFT` 공고를 만든다. |
+| `PATCH /projects/:id` | 작성자. 공고 필드 한 개 이상과 `version?` | 초안·예약·모집 중 공고를 수정하고 버전을 올린다. 버전 불일치, 모집 시작 후 시작일 변경, 지원 이력이 있는 공고의 예산·마감 시각 변경은 409다. |
+| `POST /projects/:id/publish` | 작성자. 본문 없음 | 미래 시작일이면 `SCHEDULED`, 그 외에는 `OPEN`으로 바꾼다. 예산이 없거나 마감 시각이 지났으면 400이다. |
+| `POST /projects/:id/close` | 작성자. 본문 없음 | `CLOSED` 공고. 남은 대기 지원서를 일괄 거절하고 의뢰인과 대기 지원자에게 알린다. 예약·모집 중인 공고만 처리한다. |
+| `DELETE /projects/:id` | 작성자 | `{id}`. 지원 이력이 없는 초안·예약·모집·마감 공고에 `deletedAt`을 기록한다. 관련 자료는 보존하고 노출을 중단한다. 지원 이력이 있으면 409다. |
+| `POST /projects/:id/cancel` | 작성자. `{version,reason,contractId?}`, 사유 2~300자 | `{id,status:"CANCELLED"}`. 예약·모집·마감 단계에는 공고 버전으로 대기 지원을 거절하고 알린다. 협상·서명 중에는 계약 ID와 계약 버전을 사용해 협상도 종료한다. 체결 후에는 취소할 수 없다. |
+| `PUT /bookmarks/:projectId` | 로그인 및 기본 프로필 등록 | `{isBookmarked:true}`. 다른 회원의 공개 공고를 저장한다. 반복해도 한 건만 남는다. 본인 공고는 403, 초안·삭제된 공고는 404다. |
+| `DELETE /bookmarks/:projectId` | 로그인 및 기본 프로필 등록 | `{isBookmarked:false}`. 본인이 저장한 항목만 해제한다. |
+| `GET /me/bookmarks` | 로그인 및 기본 프로필 등록 | 본인이 저장한 공고를 최근 저장순으로 반환한다. 초안과 삭제된 공고는 제외한다. |
+| `GET /me/recommendations` | 로그인 및 기본 프로필 등록 | 모집 중인 공고 최대 10건과 각 공고의 추천 이유(`recommendationReasons`)를 반환한다. |
+
+북마크와 개인 추천은 첫 활동으로 의뢰인과 프리랜서 중 어느 쪽을 선택해도 이용할 수 있다. 비회원은 401, 로그인 후 기본 프로필을 등록하지 않은 회원은 403(`PROFILE_REQUIRED`)을 받는다.
+
+- 일반 회원의 개인 추천에서는 다른 일반 회원의 공고와 개인 지원이 가능한 기존 마켓 공고(01~24번)를 함께 비교한다. 마켓 계정은 기존처럼 마켓 공고만 추천받는다.
+- 본인 공고와 본인이 이미 지원한 공고는 제외한다. 마켓 공고의 개인 지원은 본인의 `practice_trades`에서 `APPLY` 기록으로 확인한다. 다른 회원의 지원이나 본인의 직접 의뢰는 영향을 주지 않는다. 지원해도 북마크는 유지된다.
+- 분야·기술·경력이 맞거나 시간당 단가에 예상 작업 시간을 곱한 금액이 예산 이내면 가점을 준다. 비교할 정보가 없으면 해당 항목은 0점이다. 동점이면 등록 시각, 공고 ID 순으로 내림차순 정렬한다. 후보가 없으면 빈 배열을 반환한다.
+
+`GET /projects`의 쿼리 조건은 모두 선택 사항이다.
+
+- `search`는 제목·본문·기술 태그 부분 일치, `category`는 분야, `skill`은 기술 태그 전체 일치로 필터링한다. 영문 대소문자를 구분하지 않는다. `minBudget`과 `maxBudget`은 양 끝값을 포함한다.
+- `status`는 기본 `OPEN`이며 `SCHEDULED`, `CLOSED`, `MATCHED`, `IN_PROGRESS`, `COMPLETED`, `ALL`도 허용한다. 서버는 예약 전환 작업과 별도로 조회 시점의 DB 시각으로 실제 모집 상태를 판단한다. `deadlineFrom`과 `deadlineTo`는 한국 시간의 양 끝 날짜를 포함한다.
+- `sort`는 기본 `latest`, 마감 임박순 `deadline`, 높은 예산순 `budget` 중 하나다. `page`는 1~100,000, `pageSize`는 1~10이다. 기본은 첫 페이지 10건이다.
+
+## 4. 지원과 실시간 알림
+
+지원서 응답은 `id,projectId,freelancerId,amount,duration,message,status,rejectionReason,createdAt,freelancer,project,contractId`로 구성된다. 공고를 등록한 의뢰인과 지원자 본인만 지원서 내용을 열람할 수 있다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `POST /projects/:id/applications` | 프리랜서. `{amount,duration,message}`, 1~10억 원, 1~3,650일, 제안 1~5,000자 | 201, 대기 지원서. 의뢰인에게 알림을 보낸다. 중복·마감 후 지원은 409다. |
+| `GET /projects/:id/applications` | 공고 작성자 | 해당 공고 지원서 배열. 다른 의뢰인의 접근은 403이다. |
+| `GET /me/applications` | 프리랜서 | 본인의 지원서 배열. |
+| `POST /applications/:id/accept` | 공고 작성자 | `{contractId}`. 선택한 지원서를 수락하고 대기자 자동 거절·계약 생성·알림 기록을 함께 커밋한다. 중복 선정은 409다. |
+| `POST /applications/:id/reject` | 공고 작성자. `{reason?}`, 사유 최대 500자 | 거절된 지원서와 사유. 당사자에게 알린다. 처리한 지원서는 409다. |
+| `GET /notifications` | 로그인. `cursor?`는 직전 응답의 `nextCursor` | `{items,unreadCount,nextCursor}`. 한 번에 최대 20건, 마지막 커서는 `null`이다. 다른 사용자의 커서는 400이다. |
+| `PATCH /notifications/read-all` | 로그인. `{throughId}`에 조회 당시 맨 위 알림 ID를 보낸다. | `{count,unreadCount}`. 해당 알림까지 본인의 미확인 항목만 읽음 처리한다. 이후 도착한 알림은 남긴다. |
+| `PATCH /notifications/:id/read` | 알림 수신자 | `{id,type,title,message,link,createdAt,readAt}`. 첫 읽음 시각은 유지한다. 타인의 알림은 404다. |
+
+[Socket.IO 서버](../src/realtime/socket.ts)는 연결 시 쿠키로 세션을 검증한다. 서버가 `user:{userId}`와 `session:{sessionId}` 룸을 지정한다. 브라우저가 수신자를 지정하거나 알림을 직접 생성하는 경로는 없다.
+
+| 이벤트 | 수신 대상과 내용 | 복구와 갱신 |
+| --- | --- | --- |
+| `notification:created` | 수신자의 모든 연결에 `{id}` | 트랜잭션 커밋 후 발송한다. 알림과 관련 목록을 다시 조회한다. |
+| `notification:read` | 읽은 계정의 모든 연결에 `{id}` | 개별 또는 일괄 읽음에 실제 변경이 있으면 발송한다. 일괄 처리 시 기준 ID로 한 번 알린다. |
+| `inquiry:changed` | 두 문의 참여자에게 `{inquiryId,sequence}` | 새 메시지나 첨부를 저장한 뒤 메시지함과 열린 문의를 갱신한다. |
+| `inquiry:read` | 두 문의 참여자에게 `{inquiryId,sequence}` | 마지막으로 읽은 순번이 커지면 메시지함의 안 읽은 수와 대화의 읽음 표시를 갱신한다. |
+| `chat:changed` | 두 계약 당사자에게 `{contractId,sequence}` | 메시지·첨부·제안 저장 후 메시지함과 대화, 관련 계약을 다시 조회한다. |
+| `chat:read` | 두 계약 당사자에게 `{contractId,sequence}` | 읽음 순번이 앞으로 이동하면 메시지함과 두 사람의 읽음 위치를 다시 조회한다. |
+
+로그아웃 시 해당 세션을 끊는다. 접속 중에도 최대 30초 간격으로 만료·세션 삭제·회원 제한을 재확인한다. 연결이 끊겨도 알림은 DB에 남는다. 재접속 시 목록과 미확인 수를 다시 요청하고 필요하면 다음 커서로 이어서 조회한다.
+
+### 메시지함과 계약 전 문의
+
+상단 메뉴의 **메시지함**은 `GET /inbox`로 로그인한 회원의 대화를 최근 메시지순으로 가져온다. [메시지함 서비스](../src/modules/chat/inbox.service.ts)는 첫 메시지를 보낸 대화만 표시한다. 같은 두 사람의 공고 문의, 프로필 문의, 계약 대화도 각각 별개 항목이다. 목록을 보는 것만으로 메시지를 읽음 처리하지 않는다.
+
+- 응답은 `{items,unreadCount}`다. 각 항목의 `kind`가 `INQUIRY`이면 `id`가 문의 번호, `CONTRACT`이면 계약 번호다.
+- `counterpart`는 상대방의 `{id,name,image}`다. `project`는 `{id,title}`이며 프로필 문의에서는 `null`이다. `lastMessage`는 마지막 본문 앞 120자 또는 ‘첨부파일’, `updatedAt`은 마지막 메시지의 시각이다.
+- 각 항목의 `unreadCount`는 내가 읽은 순번 다음부터 **상대방이 보낸 메시지 수**다. 상단에 표시하는 수는 모든 항목의 합계다. 예를 들어 공고 문의 2건과 계약 대화 1건이 안 읽은 상태면 3으로 표시한다. 알림함의 읽음 처리는 이 값에 영향을 주지 않는다.
+
+문의 시작과 이용에는 로그인과 기본 프로필이 필요하다. `POST /inquiries`에 다음 중 **한 필드만** 보낸다. [문의 서비스](../src/modules/chat/inquiry.service.ts)가 상대를 확인하고 새 대화나 기존 대화의 `{id}`를 200으로 돌려준다. 문의를 열거나 메시지를 보내도 지원서·직접 의뢰·계약은 생성되지 않는다.
+
+| 문의를 여는 화면 | 입력 | 연결되는 상대와 대화 |
+| --- | --- | --- |
+| 프로젝트 상세 | `{projectId}` | 다른 회원이 모집 중인 공고의 작성자와 대화한다. 지원 전에도 시작할 수 있다. |
+| 프리랜서 프로필 | `{freelancerId}` | 공개 프리랜서와 공고 없이 대화한다. 두 사람이 서로의 프로필에서 시작해도 같은 대화를 연다. |
+| 지원자 목록 | `{applicationId}` | 모집 중인 공고의 작성자만 검토 중인 지원자에게 연락한다. 그 지원자가 해당 공고에서 이미 문의했다면 같은 대화를 연다. |
+
+여러 번호를 함께 보내거나 임의의 수신자를 추가하면 400이다. 로그인하지 않으면 401, 기본 프로필이 없거나 본인에게 문의하면 403, 접근할 수 없는 대상·지원서·대화는 404다. 모집 기간 밖 공고나 검토가 끝난 지원서에서 새 문의를 시작하면 409다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `GET /inquiries/:id/messages` | 참여자. 과거 내역은 `before`에 직전 응답의 `nextBefore`를 담아 요청한다. | 최근 40건까지 순번 오름차순으로 반환한다. `items,nextBefore,readThrough,otherReadThrough,unreadCount,readOnly`와 `counterpart,project`를 포함한다. 더 오래된 내역이 없으면 `nextBefore`가 `null`이다. |
+| `POST /inquiries/:id/messages` | 참여자. `{requestId,text}`, 발송 번호는 UUID v4, 본문은 공백 제거 후 1~2,000자다. | 201, 서버가 순번을 붙인 메시지다. 문의에서는 계약 조건을 제안할 수 없어 `offerId`는 `null`이다. |
+| `POST /inquiries/:id/attachments` | 참여자. multipart의 `requestId,text?,file`. PNG·JPEG·WebP·PDF 한 개, 최대 5 MiB다. | 201, 첨부가 포함된 메시지다. `attachment`의 `id`는 해당 메시지 번호다. 저장 경로와 파일 지문은 응답에 포함하지 않는다. |
+| `GET /inquiry-attachments/:id/file` | 참여자. 첨부 번호를 사용한다. 이미지에 `preview=1`을 주면 브라우저에서 바로 본다. | 로컬 파일을 보내거나 90초간 유효한 비공개 S3 서명 URL로 302 이동한다. 제삼자는 404다. |
+| `PATCH /inquiries/:id/messages/read` | 참여자. `{sequence}`에 실제로 확인한 메시지의 양수 순번을 넣는다. | `{readThrough}`는 본인이 마지막으로 읽은 순번이다. 존재하지 않는 순번은 400이며 늦게 도착한 작은 순번은 무시한다. |
+
+[메시지 저장 서비스](../src/modules/chat/inquiry-message.service.ts)는 같은 문의에서 같은 사람이 동일한 발송 번호로 본문과 파일을 다시 보내면 200과 기존 메시지를 반환한다. 본문이나 파일 내용이 다르면 409다. 파일은 이름 대신 내용으로 계산한 값인 **파일 지문**으로 비교한다.
+
+공고가 마감되거나 지원자 선정으로 모집이 끝나면 `readOnly`가 `true`가 된다. 기존 문의와 첨부는 계속 보고 읽음 처리할 수 있다. 새 메시지와 첨부는 409로 거절한다. 선정된 두 사람은 계약 화면에서 별도로 대화를 이어간다. 공고와 무관한 프로필 문의는 그대로 유지된다.
+
+## 5. 견적, 제안과 양측 서명
+
+`GET /api/v1/health`의 `aiProvider`는 [Codex CLI 실행 조건](./external-services.md#2-codex-cli-단가-분석)에 따라 정한다. `aiEnabled`와 `estimateEnabled`는 두 Codex 모드에서 모두 `true`, 비활성 상태에서 모두 `false`다. 실제 CLI 로그인과 연결은 분석 요청으로 확인한다.
+
+| `aiProvider` | `source` | 견적 처리 방식 |
+| --- | --- | --- |
+| `codex-private` | `CODEX` | 운영에서 비공개 워커가 실행한다. `work`를 생략하면 자동으로 찾은 기능명과 기술명만 보낸다. 기능명과 기술명, 작업 선택 여부와 수량·단위가 같으면 최대 24시간 동안 결과를 재사용할 수 있다. |
+| `codex` | `CODEX` | 개발 PC에서 실행한다. `work`를 생략하면 연락처와 URL 패턴을 가린 설명의 앞 6,000자와 같은 필터를 거친 기술 목록을 보낸다. |
+| `disabled` | 없음 | 설정을 생략하거나 비활성화했거나 실행 조건과 맞지 않는다. 분석 요청에 503을 반환한다. |
+
+두 모드 모두 초안의 제목과 설명에서 기능명 최대 16개, 제목·설명·기술 목록에서 기술명 최대 8개를 찾는다. 설명에서 기능명 바로 뒤에 나오는 ‘제외’, ‘불필요’ 등 일부 표현을 걸러 내고 수량·단위를 제안한다. 수량과 단위를 인식하지 못하면 1건을 제안한다.
+
+화면에서 `work`를 보내면 두 모드 모두 선택한 기능명·수량·단위와 추린 기술명만 CLI에 전달한다. `work`는 제안된 기능 중 1~16개를 중복 없이 선택한 `{name,quantity,unit}` 배열이다. 수량은 1~1,000의 정수이며 단위는 건·지점·화면·페이지·개·종·시간·일이다. 초안에 없는 기능을 요청하면 422를 반환한다. 운영에서 `work`를 생략하고 인식한 기능도 없으면 워커를 호출하지 않고 422 `ESTIMATE_SCOPE`를 반환한다. 분석에 실패해도 기존 예산을 유지한다.
+
+| CLI 오류 | 의미 |
+| --- | --- |
+| 429 `CODEX_BUSY`, `CODEX_DAILY_LIMIT` | 다른 분석을 처리 중이거나 [워커 실행 한도](./external-services.md#aws-비공개-워커)에 도달했다. 사용자별 요청 제한(`RATE_LIMIT`)과 구분한다. |
+| 502 `CODEX_INVALID`, `CODEX_FAILED` | 유효한 결과를 받지 못했다. 로컬 CLI 실행 실패는 `CODEX_FAILED`로 구분한다. |
+| 503 `CODEX_UNAVAILABLE` | 운영 워커에 연결할 수 없거나 워커가 CLI를 사용할 수 없다. 실행 중 인증이 취소돼도 같은 응답을 보내며 인증 오류 원문은 노출하지 않는다. |
+| 503 `CODEX_BINARY`, `CODEX_LOGIN`, `CODEX_QUOTA` | 로컬 CLI 실행 파일, 로그인 또는 계정 사용 한도에 문제가 있다. 로그인 검사 이후 실행 중 토큰 취소가 확인된 경우도 `CODEX_LOGIN`이다. |
+| 504 `CODEX_TIMEOUT` | 분석 제한 시간(운영 45초, 로컬 90초)을 넘겼다. |
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `GET /projects/:id/estimate-scope` | 의뢰인 본인의 초안 | `{version,work}`. 초안에 따른 기능·수량·단위를 제안한다. 외부 호출과 예산 변경은 없다. |
+| `POST /projects/:id/estimates` | 초안 소유자. `{version,work?}`. 프리랜서는 403, 다른 의뢰인은 404 | 201, `{id,projectId,projectVersion,source,items,total,createdAt,appliedAt}`. 항목별 기능·수량·단가·근거를 검증하고 단위와 설명을 덧붙인다. 선택한 기능과 수량이 결과와 다르면 저장하지 않는다. 합계는 수량에 단가를 곱해 더한다. 아직 예산은 바뀌지 않는다. |
+| `POST /estimates/:id/apply` | 초안 소유자. 프리랜서는 403, 다른 의뢰인은 404 | `{budget,version}`. 초안 버전이 일치할 때만 합계와 적용 시각을 기록한다. 재적용·버전 충돌은 409다. |
+| `GET /contracts` | 로그인 | 참여 계약 배열. 각 항목은 `id,status,amount,updatedAt,project,client,freelancer`를 포함한다. |
+| `GET /contracts/:id` | 계약 당사자 | 프로젝트·지원서 요약, 당사자, 제안 이력, 현재 버전 서명 정보, 진행 기록, 버전별 납품·수정 요청, 최근 결제, 정산과 리뷰를 포함한 계약. 제3자는 404다. |
+| `POST /contracts/:id/offers` | 계약 당사자. `{version,amount,duration,scope}`. 금액은 100원~10억 원의 정수, 작업 범위는 2~4,000자 | 201, 새 제안. 협상·서명 중에만 가능하다. 버전을 올리고 기존 합의 문안을 비운 뒤 상대에게 알린다. 100원 미만 신규 제안은 400, 기존 저액 제안의 수락·서명은 409로 거절하고 재협의로 안내한다. |
+| `POST /offers/:id/accept` | 제안 상대방 | 변경된 계약. 최신안의 금액·기간·범위로 문안을 만들고 서명 단계로 전환한다. 본인 제안이면 403, 예전 제안이면 409다. |
+| `POST /offers/:id/reject` | 최신 제안을 받은 당사자 | 거절 시각을 기록한 제안을 반환하고 상대에게 알린다. 협상은 유지한다. |
+| `POST /contracts/:id/end-negotiation` | 당사자. `{version,reason}`, 사유 2~300자 | 체결 전 계약을 `ENDED`로 바꾸고 선정 지원을 거절해 양측에 알린다. 마감 전이면 재모집하고 기한이 지났으면 마감한다. |
+| `POST /contracts/:id/signatures` | 계약 당사자. `{version,name,consent:true,drawing?}`. 이름 1~60자, 선택 PNG 데이터 URL 최대 70,000자 | 변경된 계약. 같은 버전에 각각 서명하면 `SIGNED`로 바뀐다. 중복·버전 충돌은 409다. |
+| `GET /contracts/:id/pdf` | 서명 완료 계약의 당사자 | 최종 버전과 양측의 서명자·시각을 담은 PDF 파일. 자필 서명이 있으면 원본의 SHA-256 해시를 싣는다. 미체결은 409다. |
+
+### 계약 대화와 파일
+
+[대화 서비스](../src/modules/chat/chat.service.ts)는 계약당 한 쌍의 당사자만 허용한다. 대화로 조건을 제안해도 위 제안·수락·거절 API를 사용한다. 제안 카드에는 기존 제안 ID가 연결된다. 완료·협상 종료·취소·환불된 거래는 읽기 전용이다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `GET /contracts/:id/messages` | 당사자. 이전 페이지는 `before=nextBefore` | 순번 오름차순으로 최대 40건의 `items`와 `nextBefore,readThrough,otherReadThrough,unreadCount,readOnly`를 반환한다. |
+| `POST /contracts/:id/messages` | 당사자. `{requestId,text}`, UUID v4와 1~2,000자 | 201, 순번이 부여된 메시지. 동일한 요청 재전송은 200과 기존 메시지다. 다른 내용으로 같은 발송 번호를 쓰면 409다. |
+| `POST /contracts/:id/attachments` | 당사자. multipart의 `requestId,text?,file`. PNG·JPEG·WebP·PDF 하나, 최대 5 MiB | 201, 첨부 정보가 포함된 메시지. 동일 요청 재전송이면 200이다. |
+| `GET /attachments/:id/file` | 해당 계약 당사자. 이미지에 `preview=1`을 주면 인라인 표시 | 다운로드 파일 또는 S3 서명 URL로 302 이동한다. 제3자는 404다. |
+| `PATCH /contracts/:id/messages/read` | 당사자. `{sequence}`, 실제 메시지의 양수 순번 | `{readThrough}`. 본인이 읽은 위치를 앞으로만 갱신한다. |
+
+## 6. 테스트 결제, 납품과 상호 평가
+
+**실제 결제와 송금은 처리하지 않는다.** 주문 응답은 `{orderId,amount,provider,status,contractId}`다. `provider`는 토스페이먼츠 테스트 환경의 `TOSS` 또는 개발·테스트 환경에서 명시적으로 허용한 `MOCK`이다. PG 비밀키와 승인 키는 주문 응답에서 제외한다.
+
+테스트 키가 하나만 있으면 주문 생성을 503으로 차단한다. 두 키가 갖춰지면 결제 대기 중인 `MOCK` 주문만 만료시키고 `TOSS` 주문을 발급할 수 있다. 기존 토스 주문은 유효한 동안 재사용한다. 30분이 지난 `READY` 주문은 조회에서 결제 내역이 없거나 주문번호·금액·통화가 맞고 미승인이 확인된 경우에만 교체한다.
+
+서버는 토스 응답의 주문번호, 결제 키, 총액과 통화(`KRW`)를 대조한다. 일치하는 `DONE`만 보관 처리한다. [카드 승인 거절 또는 세션 만료](https://docs.tosspayments.com/reference/error-codes)가 명시되고 후속 조회에서도 `404 NOT_FOUND_PAYMENT`가 반환되면 `FAILED`로 전환한다. 타임아웃 후 404, 조회 오류, 금액 불일치 등 불명확한 경우는 `UNKNOWN`을 유지하고 중복 승인을 막는다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `POST /contracts/:id/orders` | 서명 완료 계약의 의뢰인 | 서버가 계약 금액으로 주문을 만든다. 유효한 기존 주문을 반환하며, 30분 지난 대기 주문은 미승인을 확인한 뒤 교체한다. |
+| `GET /payments/:orderId` | 주문 의뢰인 | DB에 저장한 주문 상태. 제3자에게는 404다. |
+| `POST /payments/confirm` | 주문 의뢰인. `{orderId,paymentKey,amount}` | 주문·계약 금액이 다르면 400이다. 승인 결과를 확인하고 주문을 반환한다. `HELD`가 되면 계약과 공고를 진행 중으로 전환하고 양측에 알린다. |
+| `POST /payments/:orderId/reconcile` | 주문 의뢰인 | 결과 미확정 주문의 외부 상태를 조회해 기존 기록을 복구한다. 이미 확정된 주문은 그대로 반환한다. |
+| `GET /contracts/:id/progress` | 계약 당사자 | 최신순 진행 이력 배열. 제3자에게는 404다. |
+| `POST /contracts/:id/progress` | 계약 프리랜서. `{percent,note}`, 0~100 정수와 1~500자 | 201, 진행 기록과 상대방 알림. 작업 중이거나 수정 요청을 받은 상태에서 가능하며 100%가 되어도 자동 정산하지 않는다. |
+| `POST /contracts/:id/deliveries` | 계약 프리랜서. `{message,url?,previousVersion?}`, 2~3,000자, 선택 HTTPS 링크 최대 1,500자 | 201, 납품 기록. `ACTIVE` 또는 `REVISION_REQUESTED` 계약을 `DELIVERED`로 바꾸고 알린다. 재납품에는 직전 버전이 필요하며 이전 제출본을 보존한다. |
+| `POST /deliveries/:id/revisions` | 계약 의뢰인. 최신 납품 ID와 `{reason}` 2~1,000자 | 201, 수정 요청. `REVISION_REQUESTED`로 바꾸고 프리랜서에게 알린다. |
+| `POST /contracts/:id/complete` | 계약 의뢰인. `{version?}`은 최신 납품 버전, 생략하면 1 | 완료된 계약. 이전 버전의 승인 요청은 409다. 납품과 보관 금액을 확인하고 계약·공고 완료, 모의 정산·알림을 기록한다. 재호출로 정산을 중복 생성하지 않는다. |
+| `POST /contracts/:id/reviews` | 완료 계약 당사자. `{rating,comment,tags?}`, 정수 1~5점, 2~1,000자, 역할별 허용 태그 최대 5개 | 201, 리뷰. 상대방은 서버가 지정한다. 받은 후기와 평균 평점은 상대방의 공개 프로필에 반영된다. 완료 전 또는 같은 작성자의 중복 등록은 409다. |
+
+HTTP 200으로 결제 처리가 끝났다고 판단하면 안 된다. `CONFIRMING` 또는 `UNKNOWN`이면 기존 주문을 조회·대조한다. `FAILED`나 `EXPIRED`이면 새 주문을 요청할 수 있다. `HELD`는 테스트 대금 보관, `RELEASED`는 모의 정산 완료다. 결제창 복귀 여부만으로 승인하지 않는다. 검수 승인 시 신규 계약의 모의 수수료는 총액의 10%에서 원 미만을 버리며 나머지가 순지급액이다. 이전 계약의 0%와 기존 정산 내역은 유지한다.
+
+## 7. 결제 상태 동기화와 전액 테스트 환불
+
+[주문 대조와 환불](../src/modules/payments/refund.service.ts)에서 환불 요청과 검수 승인은 같은 계약 행을 잠가 처리한다. 환불 대기 중에는 진행 기록·납품·수정 요청·검수 정산을 차단한다. 실제 결제 취소나 부분 환불은 지원하지 않는다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `POST /webhooks/toss` | 세션 불필요. `{eventType:"PAYMENT_STATUS_CHANGED",data:{orderId,paymentKey}}` | `{received:true}`. 저장된 토스 주문과 결제 키가 일치할 때만 서버가 토스에 조회한다. 일치하는 주문이 없어도 같은 응답을 보낸다. |
+| `POST /payments/:orderId/refunds` | 주문 의뢰인. `{reason}` 2~200자 | 201, `{status}`. 정산 전 보관 중인 전액을 요청해 주문은 `REFUND_PENDING`, 환불은 `REQUESTED`로 전환한다. 중복 요청에는 기존 처리 상태를 반환한다. |
+| `POST /admin/refunds/:id/process` | `REFUNDS` 권한. 환불 ID. 본인의 결제는 직접 처리할 수 없다. | `{status}`. 담당자와 처리 이력을 남기고 같은 환불 ID를 멱등 키로 전액 취소한다. 처리 가능한 주문과 공급자 설정을 확인한다. |
+| `POST /admin/settlements/:orderId/reconcile` | `SETTLEMENTS` 권한. `{reason}` 2~200자 | 감사 이력 저장 후 토스 주문을 대조한다. 성공 시 `{status:"CHECKED"}`를 반환한다. |
+
+- 서버 조회 결과의 주문번호·결제 키·통화·금액을 확인한다. 본문에 전달된 상태만으로 결제나 환불을 확정하지 않는다. 미확정 승인은 기존 승인 처리와 같은 상태 전환을 적용한다.
+- 전액 취소와 잔액 0원이 확인되면 주문·계약·공고를 `REFUNDED`로 변경하고 양측에 알린다. 이미 정산한 주문에서 외부 취소가 확인되면 불일치를 기록한다. 지연·중복 통지로 확정된 처리를 되돌리지 않는다.
+- 취소 응답이 불분명하면 토스에서 주문을 재조회한다. 확정 거절과 전액 보관을 함께 확인하면 환불은 `FAILED`, 결제는 `HELD`로 돌아간다. 확인할 수 없으면 `PROCESSING`으로 남기고 같은 환불 ID로 다시 확인한다.
+
+### 거래 내역과 집계
+
+세 내역 경로는 `from?,to?`에 한국 날짜, `status?`에 결제 상태, `contractId?`에 계약 번호를 받는다. 기본은 전체 기간이다. [거래 내역 서비스](../src/modules/payments/ledger.service.ts)는 `{summary,items}`를 반환하며 주문의 생성·승인·환불 요청·환불 처리·정산 중 조회 기간에 해당하는 기록이 있으면 목록에 포함한다. 승인일·환불 완료일·정산일은 각각 독립적으로 합계에 적용한다.
+
+| 메서드와 경로 | 권한 | 조회 내용 |
+| --- | --- | --- |
+| `GET /me/payments` | 의뢰인 | 본인 계약의 주문 상태, 승인액·환불액·순지출. 미승인 주문은 지출에 합산하지 않는다. |
+| `GET /me/earnings` | 프리랜서 | 본인 계약의 보관액과 환불, 모의 정산 총액·수수료·순지급액. |
+| `GET /admin/settlements` | `SETTLEMENTS` 또는 `REFUNDS` | 주문별 금액과 상태, 불일치 표시, 재조회·환불 처리 이력. `mismatch=1`로 불일치 건을 필터링한다. `contractAmount`는 계약액, `lastCheck`는 최근 기록된 대조 결과다. `checkReason`과 `retryAt`은 미확정 사유와 권장 재조회 시각이다. 승인 키는 반환하지 않는다. |
+| `GET /admin/metrics` | `METRICS` | `from,to`는 둘 다 지정하거나 둘 다 생략한다. 기본은 한국 시간 이번 달 1일부터 오늘까지다. `scope`는 `TEST` 기본, `SEED` 또는 `ALL`이다. 신규 회원·공고, 계약 상태별 건수, 승인·환불·정산·수수료 합계를 반환한다. 선택한 계약 `status`는 계약·금액 집계에만 반영한다. |
+
+`summary`의 `approvedAmount`는 승인 총액, `refundedAmount`는 환불 완료액, `spentAmount`는 두 금액의 차이다. `heldAmount`는 기간 내 승인되어 아직 보관·환불 처리 중인 금액이다. `grossAmount,feeAmount,netAmount`는 각각 정산 총액·수수료·순지급액이다. 이전 달에 승인한 주문을 이번 달에 환불하면 이번 달 순지출은 음수가 될 수 있다.
+
+## 8. 신고와 회원 관리
+
+[관리 업무](../src/modules/moderation/moderation.service.ts)의 사유는 5~1,000자다. 목록의 `page`는 1부터 시작하며 한 페이지에 최대 20건과 `total`을 돌려준다. 관리자 권한은 역할과 별도로 부여되며 만료·회수된 권한은 인정하지 않는다.
+
+| 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
+| --- | --- | --- |
+| `POST /reports` | 로그인. `{targetId,reason}`, 프로필이 있는 다른 회원 ID | 201, 접수된 신고. 본인 신고는 거절한다. |
+| `GET /me/reports` | 로그인. `page?` | 본인이 접수한 신고의 대상·사유·상태·처리 결과. |
+| `GET /admin/reports` | `REPORTS`. `page?,status?` | 본인이 신고자 또는 대상자인 건을 제외한다. 신고자의 신원은 응답에 포함하지 않는다. |
+| `PATCH /admin/reports/:id` | `REPORTS`. `{status,reason}` | 변경된 신고와 감사 이력. `RECEIVED → REVIEWING → ACTIONED 또는 DISMISSED → CLOSED` 순서로 처리한다. 조치·기각 사유는 신고자가 볼 수 있다. |
+| `GET /admin/reports/:id/history` | `REPORTS`. 담당자 자신과 관련 없는 신고 ID | 최근 처리자 이름·행위·사유·일시 최대 100건. |
+| `GET /admin/members` | `MEMBERS`. `page?,search?`, 이름 또는 ID | 기본 회원 정보, 프로필 역할, 이용 제한 일시와 총건수. |
+| `PATCH /admin/members/:id/restriction` | `MEMBERS`. `{restricted,reason}`, 자기 자신은 제외 | `{restricted}`. 제한 시 대상의 세션을 폐기하고 연결된 소켓을 종료한다. 해제 후에는 다시 로그인해야 한다. 두 동작 모두 감사 기록을 남긴다. |
+| `GET /admin/members/:id/history` | `MEMBERS`. 회원 ID | 최근 제한·해제 처리자 이름·행위·사유·일시 최대 100건. |
+
+신고의 조치 결정과 회원 제한은 별도 권한으로 실행한다. 신고 상태를 변경해도 회원의 이용이 자동으로 제한되지는 않는다.

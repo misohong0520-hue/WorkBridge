@@ -1,0 +1,19 @@
+// prisma/schema는 업무별 모델을 나누어 정의한다. 각 파일의 관계는 하나의 PostgreSQL 스키마로 합쳐진다.
+// 견적 산출 당시의 작업별 구성과 총액을 공고 버전별로 추적한다.
+
+// 견적을 어느 버전에서 만들었고 언제 예산에 적용했는지 구분해 이전 견적의 잘못된 반영을 막는다.
+model Estimate {
+  id             String    @id @default(cuid())
+  projectId      String    @map("project_id")
+  projectVersion Int       @map("project_version")
+  source         String
+  // items에 기능별 수량과 단가를 묶어 저장한다. total에는 그 내역을 합산한 원화 금액만 별도로 보관한다.
+  items          Json
+  total          Int
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  appliedAt      DateTime? @map("applied_at") @db.Timestamptz(3)
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@map("estimates")
+}

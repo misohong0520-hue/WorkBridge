@@ -1,0 +1,23 @@
+// prisma/schema는 업무별 모델을 나누어 정의한다. 각 파일의 관계는 하나의 PostgreSQL 스키마로 합쳐진다.
+// 거래를 완료한 두 당사자의 평가를 받아 프로필별 평점과 후기 목록의 근거로 사용한다.
+
+// 계약별로 한 작성자의 후기를 한 번만 받는다. 상대방의 당시 역할과 별점, 글, 태그를 함께 저장한다.
+model Review {
+  id         String   @id @default(cuid())
+  contractId String   @map("contract_id")
+  authorId   String   @map("author_id")
+  targetId   String   @map("target_id")
+  targetRole Role? @map("target_role")
+  rating     Int
+  comment    String
+  tags       String[] @default([])
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  contract   Contract @relation(fields: [contractId], references: [id])
+  author     User     @relation("ReviewsGiven", fields: [authorId], references: [id])
+  target     User     @relation("ReviewsReceived", fields: [targetId], references: [id])
+
+  // 예를 들어 같은 계약에 두 당사자가 한 건씩 쓸 수 있다. 한쪽이 다시 작성하면 계약 번호와 작성자가 모두 같아 중복이 된다.
+  @@unique([contractId, authorId])
+  @@index([targetId, createdAt])
+  @@map("reviews")
+}

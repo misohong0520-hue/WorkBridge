@@ -1,0 +1,22 @@
+// prisma/schema는 업무별 모델을 나누어 정의한다. 각 파일의 관계는 하나의 PostgreSQL 스키마로 합쳐진다.
+// 수신자에게 보여줄 알림 내용과 관련 화면으로 가는 링크, 확인 시각을 저장한다.
+
+// eventKey로 중복 알림을 구별하고 readAt이 비어 있으면 미확인으로 센다. 소켓 재접속 때도 이 기록을 읽는다.
+model Notification {
+  id          String    @id @default(cuid())
+  recipientId String    @map("recipient_id")
+  eventKey    String    @map("event_key")
+  type        String
+  title       String
+  message     String
+  link        String
+  readAt      DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  recipient   User      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  // 같은 사건을 여러 지원자에게 보낼 수 있다. 한 지원자에게 같은 사건이 다시 전달되는 경우에만 중복으로 막는다.
+  @@unique([recipientId, eventKey])
+  @@index([recipientId, createdAt, id])
+  @@index([recipientId, readAt])
+  @@map("notifications")
+}
