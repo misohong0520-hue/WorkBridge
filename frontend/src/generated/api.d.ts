@@ -5302,7 +5302,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 내 체험 주문 승인 및 금액 검증 */
+        /**
+         * 내 체험 주문 승인 및 금액 검증
+         * @description 같은 주문·금액·결제 키로 승인 요청이 겹치면 현재 거래를 반환합니다. paymentPending이 true이면 새 결제를 시작하지 않고 reconcile로 확인합니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -5331,6 +5334,15 @@ export interface paths {
                         "application/json": components["schemas"]["Practice"];
                     };
                 };
+                /** @description PAYMENT_DECLINED는 실패 확정 후 새 버전으로 재시도할 수 있습니다. STAGE_CHANGED는 주문이 달라져 최신 거래를 확인해야 합니다. 만료 또는 확인할 주문이 없는 경우도 409입니다. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
                 /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
                 default: {
                     headers: {
@@ -5357,7 +5369,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 체험 승인 결과 재조회 */
+        /**
+         * 체험 승인 결과 재조회
+         * @description 저장한 주문을 조회합니다. 결과가 불명확하면 paymentPending을 유지합니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -5376,6 +5391,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Practice"];
+                    };
+                };
+                /** @description PAYMENT_DECLINED는 실패 확정 후 새 버전으로 재시도할 수 있습니다. STAGE_CHANGED는 주문이 달라져 최신 거래를 확인해야 합니다. 만료 또는 확인할 주문이 없는 경우도 409입니다. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */

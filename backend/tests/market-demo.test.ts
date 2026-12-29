@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 임시 DB의 예시 회원과 일반 가입자의 권한, 개인 거래 전후의 원본과 공개 통계를 대조한다.
+ * 임시 DB에서 예시 회원과 일반 가입자의 권한, 개인 거래의 카드 승인과 재시도, 거래 전후의 공개 자료를 확인한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -459,6 +459,70 @@ describe.runIf(process.env.WORKBRIDGE_MARKET_API === '1')('공개 마켓과 개�
       'confirm',
       'lookup',
     ]);
+    expect(gateway.unexpected).toEqual([]);
+  });
+
+  it('승인 요청이 겹쳐도 토스를 한 번만 호출하고 거절된 옛 주문에는 새 결제 결과를 반환하지 않는다', async () => {
+    const member = await signup('CLIENT');
+    const created = await member.post(practice).send(proposal).expect(200);
+    const path = practice + '/' + created.body.id;
+    await member
+      .post(path + '/actions')
+      .send(signature)
+      .expect(200);
+    /** 거절 직후 이전 버전으로는 새 주문을 발급할 수 없도록 요청마다 버전을 명시한다. */
+    const order = (version: number) => member.post(path + '/order').send({ version });
+    const { orderId, amount } = (await order(1).expect(200)).body;
+    const payment = { orderId, amount, paymentKey: 'expired_' + randomUUID() };
+
+    // 첫 승인 응답만 늦추고, 다른 탭의 명시적 조회에는 바로 주문 만료를 알려 준다.
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    /** 원래 주문과 일치하는 만료 응답을 요청마다 새로 만들어 돌려준다. */
+    const expired = () =>
+      Response.json({ ...payment, totalAmount: amount, currency: 'KRW', status: 'EXPIRED' });
+    const delayed = vi
+      .fn<typeof fetch>(async () => expired())
+      .mockImplementationOnce(async () => {
+        await waiting;
+        return expired();
+      });
+    vi.stubGlobal('fetch', delayed);
+    /** 같은 결제창에서 보낸 정보로 첫 승인과 중복 승인을 요청한다. */
+    const confirm = () => member.post(path + '/confirm').send(payment);
+    const first = confirm().then((response) => response);
+    try {
+      await vi.waitFor(() => expect(delayed).toHaveBeenCalledOnce());
+      const duplicate = await confirm().expect(200);
+      expect(duplicate.body).toMatchObject({ paymentPending: true, provider: null, version: 1 });
+      expect(delayed).toHaveBeenCalledOnce();
+      const refused = await member
+        .post(path + '/reconcile')
+        .send({})
+        .expect(409);
+      expect(refused.body.code).toBe('PAYMENT_DECLINED');
+      expect(delayed).toHaveBeenCalledTimes(2);
+
+      // 첫 응답이 도착하기 전에 거절을 확인한 탭에서 새 주문의 승인을 끝낸다.
+      vi.stubGlobal('fetch', gateway.fetch);
+      await order(1).expect(409);
+      const next = (await order(2).expect(200)).body;
+      expect(next.orderId).not.toBe(orderId);
+      const paymentKey = gateway.register(next.orderId, next.amount);
+      await member
+        .post(path + '/confirm')
+        .send({ ...next, paymentKey })
+        .expect(200);
+    } finally {
+      release();
+      vi.stubGlobal('fetch', gateway.fetch);
+      await first;
+    }
+    expect(await first).toMatchObject({ status: 409, body: { code: 'STAGE_CHANGED' } });
+    const current = await member.get(path).expect(200);
+    expect(current.body).toMatchObject({ status: 'ACTIVE', provider: 'TOSS', version: 3 });
     expect(gateway.unexpected).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 /*
  * frontend/e2e는 사용자의 화면 조작과 서버 응답을 Playwright로 함께 검증한다.
- * 의뢰인으로 시작한 회원 한 명이 추천 공고를 저장하고 지원한 뒤 직접 의뢰까지 진행할 수 있는지 확인한다.
+ * 의뢰인으로 시작한 회원의 추천 공고 지원과 직접 의뢰, 카드 결제가 실패했을 때의 안내를 확인한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -14,7 +14,7 @@ test.skip(
 
 const projectPath = '/projects/wb-market-project-02';
 
-/** 두 거래를 같은 로그인 상태에서 진행할 수 있도록 브라우저에 새 회원을 등록한다. */
+/** 개인 거래와 결제 안내를 검사할 때마다 브라우저에 새 회원을 등록한다. */
 async function signup(page: Page) {
   await page.goto('/sign-up');
   await page.getByLabel('이름', { exact: true }).fill('시험회원');
@@ -117,4 +117,52 @@ test('일반 계정 한 개로 지원과 직접 의뢰를 각각 재개하고 �
   await expect(page.getByText('아직 계약이 없습니다')).toHaveCount(0);
   await items.first().click();
   await expect(page.getByRole('heading', { name: '상호 후기' })).toBeVisible();
+});
+
+test('카드 복귀와 승인 재확인에서 실패가 확정되면 이유를 보여 주고 다시 결제할 수 있다', async ({
+  page,
+}) => {
+  await signup(page);
+  const id = 'practice-payment';
+  const api = '**/api/v1/practice/' + id;
+  const path = '/contracts/orders/' + id;
+  const message = '카드 결제가 완료되지 않았습니다. 다시 시도해 주세요.';
+  const declined = { status: 409, json: { code: 'PAYMENT_DECLINED', message } };
+  // 외부 결제창을 열지 않고 복귀 정보에 대한 서버 거절만 재현한다.
+  await page.route(api + '/confirm', (route) => route.fulfill(declined));
+  await page.goto(path + '/success?orderId=first_order&paymentKey=local_test&amount=1000');
+  await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+
+  // 다시 결제를 시도한 뒤 결과 확인 중인 거래를 연다. 재확인에서 실패가 확정되면 새 버전이 조회된다.
+  let pending = true;
+  await page.route(api, (route) =>
+    route.fulfill({
+      json: {
+        id,
+        kind: 'APPLY',
+        title: '수강 신청 화면',
+        counterpart: '김하늘',
+        scope: '신청 화면 제작',
+        amount: 1000,
+        duration: 1,
+        signer: '시험회원',
+        status: 'SIGNED',
+        version: pending ? 1 : 2,
+        paymentPending: pending,
+        provider: null,
+      },
+    }),
+  );
+  await page.route(api + '/reconcile', (route) => {
+    pending = false;
+    return route.fulfill(declined);
+  });
+  await page.goto(path);
+  const pay = page.getByRole('button', { name: '결제 요청', exact: true });
+  const lookup = page.getByRole('button', { name: '승인 결과 다시 확인' });
+  await expect(lookup).toBeEnabled();
+  await expect(pay).toHaveCount(0);
+  await lookup.click();
+  await expect(pay).toBeEnabled();
+  await expect(page.getByText(message, { exact: true })).toBeVisible();
 });

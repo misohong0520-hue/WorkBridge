@@ -371,6 +371,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 결제 요청 | 결제사에 요청을 보내지 않고 개인 거래의 결제 상태를 `MOCK`으로 기록한다. | [`PracticeActions.tsx`](./frontend/src/features/practice/PracticeActions.tsx) → `POST /api/v1/practice/:id/actions` → [`advance`의 `PAY` 처리](./backend/src/modules/practice/practice.service.ts) |
 | 토스 카드 결제 | 토스 테스트 결제가 가능한 경우 제공한다. 주문을 만들고 카드 결제창에서 돌아온 뒤 서버에서 승인 결과를 확인한다. | [`practice.route.ts`](./backend/src/modules/practice/practice.route.ts) → [`practice.payment.ts`](./backend/src/modules/practice/practice.payment.ts) · [복귀 화면](./frontend/src/features/practice/PracticeCallback.tsx) |
 
+- **승인 결과 다시 확인**은 카드 결제 결과를 아직 모를 때 쓴다. 결제창에서 두 번 돌아와도 승인 요청을 반복하지 않는다. 실패가 확인되면 다시 결제할 수 있고, 이전 주문의 늦은 응답은 새 결제에 반영되지 않는다.
 - **공고에 지원한 경우**(`APPLY`) 결제 후 본인이 작업 내용을 납품하면 검수와 모의 정산이 이어진다.
 - **직접 의뢰한 경우**(`DIRECT`) 결제 시 예시 납품 내용이 준비된다. 본인이 이를 확인하고 검수 승인하면 모의 정산된다.
 - **후기 작성** 시 본인 후기와 예시 상대 후기가 개인 거래에 함께 기록된다. 일반 회원이 받는 공개 평점과 구분한다.
@@ -541,7 +542,7 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
 | 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [신고·회원 이력 접근과 동시 처리](./backend/tests/moderation-integration.test.ts), [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
 | 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/admin.ts)을 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
-| 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/practice.spec.ts)를 확인한다. |
+| 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/practice.spec.ts), 카드 실패 후 재시도 안내를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
 
@@ -691,7 +692,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 공고 검색 조건, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 공고 검색 조건, 개인 거래 승인·재조회 오류, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -897,8 +898,8 @@ npm run test:e2e
 | [`PracticeList.tsx`](./frontend/src/features/practice/PracticeList.tsx) | 현재 화면에 맞는 개인 거래만 추린다. 결제 내역은 결제일, 수익 내역은 정산일을 기준으로 기간을 비교한다. |
 | [`PracticeDetails.tsx`](./frontend/src/features/practice/PracticeDetails.tsx) | 내 개인 거래 한 건의 계약 조건, 진행 단계와 다음 작업, 결제 내역을 모아 보여 준다. |
 | [`PracticeActions.tsx`](./frontend/src/features/practice/PracticeActions.tsx) | 거래 단계에 맞춰 서명, 결제, 납품, 검수와 후기 입력을 한 번에 하나씩 제공한다. |
-| [`PracticePayment.tsx`](./frontend/src/features/practice/PracticePayment.tsx) | 개인 거래의 결제 요청과 토스 카드 결제를 구분한다. 승인 대기 중에는 중복 결제를 막고 결과를 다시 조회한다. |
-| [`PracticeCallback.tsx`](./frontend/src/features/practice/PracticeCallback.tsx) | 개인 거래의 카드 결제 복귀 정보를 확인하고 승인 뒤 해당 계약으로 돌려보낸다. |
+| [`PracticePayment.tsx`](./frontend/src/features/practice/PracticePayment.tsx) | 바로 결제와 토스 카드 결제를 구분한다. 승인 대기 중에는 결과만 조회하고 실패가 확인되면 재시도 안내를 표시한다. |
+| [`PracticeCallback.tsx`](./frontend/src/features/practice/PracticeCallback.tsx) | 개인 거래의 카드 결제 복귀 정보를 확인해 계약으로 돌아가거나, 실패가 확정되면 재시도를 안내한다. |
 | [`PracticeReceipt.tsx`](./frontend/src/features/practice/PracticeReceipt.tsx) | 결제 후 확인할 수 있는 금액과 납품 내용, 거래가 끝난 뒤 양측의 후기를 보여 준다. |
 | [`practice.ts`](./frontend/src/features/practice/practice.ts) | 개인 거래 화면과 API의 경로, 캐시 키, 단계별 요청 형식과 표시 문구를 공유한다. |
 
@@ -1160,7 +1161,7 @@ npm run test:e2e
 | [`practice.route.ts`](./backend/src/modules/practice/practice.route.ts) | 로그인한 회원의 개인 거래 조회·시작·단계 변경과 테스트 카드 결제 요청을 검증해 서비스로 보낸다. |
 | [`practice.schema.ts`](./backend/src/modules/practice/practice.schema.ts) | 추천과 개인 지원이 함께 쓰는 마켓 공고 번호와 작성자 기준, 단계별 요청 형식, 화면에 공개할 개인 거래 필드를 정의한다. |
 | [`practice.service.ts`](./backend/src/modules/practice/practice.service.ts) | 기존 개인 거래를 찾거나 새로 만들고 서명·모의 결제·납품·검수·정산·후기를 처리한다. 지원과 직접 의뢰의 다음 단계가 다르다. |
-| [`practice.payment.ts`](./backend/src/modules/practice/practice.payment.ts) | 개인 거래용 토스 테스트 주문을 만들고 승인 결과를 확인한다. 주문과 결제 상태는 해당 회원의 거래 기록에만 반영한다. |
+| [`practice.payment.ts`](./backend/src/modules/practice/practice.payment.ts) | 본인 거래에 테스트 주문을 만든다. 중복 승인은 현재 상태를 반환하고, 재조회 결과는 같은 주문에만 반영한다. |
 
 ### 평가 API
 
@@ -1238,7 +1239,7 @@ npm run test:e2e
 | [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적 미리보기·생성·이력·상세·반영과 거래 API를 정의한다. 계약 상세의 결제 대조 표시, 서명·PDF와 검수 재요청의 처리 조건도 설명한다. |
 | [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 API 경로와 데이터 형식을 정의한다. |
 | [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출·수익·정산 목록의 환불 신청·처리 가능 여부, 전액 취소와 재조회, 결제 통지의 입출력 규격을 정의한다. |
-| [`practice.ts`](./backend/src/openapi/practice.ts) | 한 회원이 진행하는 개인 거래를 일반 계약 API와 구분해 설명한다. |
+| [`practice.ts`](./backend/src/openapi/practice.ts) | 개인 거래의 단계와 카드 승인·재조회, 실패 및 주문 변경 시 응답을 정리한다. |
 | [`metrics.ts`](./backend/src/openapi/metrics.ts) | 운영 통계의 권한과 기본 기간, `compare=previous` 요청 및 응답 형식을 명세에 연결한다. |
 | [`moderation.ts`](./backend/src/openapi/moderation.ts) | 신고 상태와 회원 검색 조건, 처리 단계 확인, 권한별 이력 조회와 충돌 응답을 명세에 연결한다. |
 
@@ -1334,7 +1335,7 @@ npm run test:e2e
 | [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 의뢰 알림의 첫 조회 지연과 화면 이동, 두 탭 읽음 동기화, 로그인 만료를 검사한다. 의뢰 목록 추가 조회와 거절·취소·만료도 확인한다. |
 | [`metrics.spec.ts`](./frontend/e2e/metrics.spec.ts) | 과거 기간의 첫 응답으로 월 변경을 재현한다. 같은 화면에서 다음 조회의 날짜 갱신과 권한 회수 후 결과 숨김, 날짜 오류, 윤년 비교, 조건 복원, 모바일 표시를 검사한다. |
 | [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 두 회원의 화면에서 공고 문의, 지원자 답장, 프로필 문의와 계약 대화를 열고 모바일 메시지함의 읽음 수를 확인한다. |
-| [`practice.spec.ts`](./frontend/e2e/practice.spec.ts) | 의뢰인으로 시작한 회원이 추천에서 공고를 저장하고 관심 목록을 통해 지원한다. 지원 후 두 목록의 차이와 직접 의뢰까지 확인한다. |
+| [`practice.spec.ts`](./frontend/e2e/practice.spec.ts) | 추천에서 공고를 저장하고 지원한 뒤 직접 의뢰까지 진행한다. 카드 결제 복귀와 재조회에서 실패 안내와 재시도 버튼을 확인한다. |
 | [`google.spec.ts`](./frontend/e2e/google.spec.ts) | Google 인증 응답을 모의로 처리해 인증을 중단한 회원이 가입 또는 로그인 화면에서 계속 진행할 수 있는지 확인한다. |
 | [`portfolio.spec.ts`](./frontend/e2e/portfolio.spec.ts) | 브라우저에서 첨부 요청을 가로채 전송한 파일의 내용과 업로드 가능 여부에 따른 화면을 검사한다. |
 | [`toss.spec.ts`](./frontend/e2e/toss.spec.ts) | 회원 조회 재시도, 토스 결제창 취소·실패·승인 대기, 보류 중인 납품·검수와 재개, 승인 재조회 후 정산 완료 표시를 모의 응답으로 확인한다. |
@@ -1376,7 +1377,7 @@ npm run test:e2e
 | [`market-integration.test.ts`](./backend/tests/market-integration.test.ts) | 마켓 API와 DB 권한, 동시 선정과 자동 마감, 소켓 알림을 검사한다. 목록을 연 뒤 저장이 확정된 알림이 일괄 읽음에서 제외되는지 확인한다. |
 | [`market-socket.test.ts`](./backend/tests/market-socket.test.ts) | 실제 소켓 연결에서 비회원과 만료된 세션을 거절하고 해당 회원의 여러 탭에만 이벤트가 가는지 확인한다. |
 | [`invitations-integration.test.ts`](./backend/tests/invitations-integration.test.ts) | 당사자별 권한과 동시 발송·응답, 예약 게시·만료, 지원 거절과 철회, 같은 시각에 보낸 의뢰의 페이지 경계를 검증한다. |
-| [`market-demo.test.ts`](./backend/tests/market-demo.test.ts) | 임시 DB에서 프로필 등록 전후의 북마크 권한, 일반·마켓 공고의 추천 순위와 개인 지원 이력의 분리, 문의 전후의 원본 보존를 확인한다. 한 회원이 결제와 후기를 마쳐도 다른 회원의 원본은 그대로여야 한다. |
+| [`market-demo.test.ts`](./backend/tests/market-demo.test.ts) | 임시 DB에서 북마크 권한, 추천 순위와 개인 지원 이력, 문의와 개인 거래 전후의 공개 자료를 대조한다. 중복 승인과 이전 주문의 늦은 응답도 검증한다. |
 
 ### 견적과 외부 연동 검사
 
@@ -1429,8 +1430,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 공고 검색과 마감 알림, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 공고 검색과 마감 알림, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
+| [`api.md`](./backend/docs/api.md) | 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 공고 검색과 마감 알림, 개인 거래 승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
 | [`erd.md`](./backend/docs/erd.md) | 환불 재시도와 정산 불일치 이력, 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 

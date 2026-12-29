@@ -10733,7 +10733,9 @@
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             },
             "required": true,
             "name": "id",
@@ -10781,7 +10783,9 @@
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             },
             "required": true,
             "name": "id",
@@ -10971,7 +10975,9 @@
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             },
             "required": true,
             "name": "id",
@@ -11040,6 +11046,7 @@
           "개인 거래 체험"
         ],
         "summary": "내 체험 주문 승인 및 금액 검증",
+        "description": "같은 주문·금액·결제 키로 승인 요청이 겹치면 현재 거래를 반환합니다. paymentPending이 true이면 새 결제를 시작하지 않고 reconcile로 확인합니다.",
         "security": [
           {
             "session": []
@@ -11051,7 +11058,9 @@
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             },
             "required": true,
             "name": "id",
@@ -11101,6 +11110,16 @@
               }
             }
           },
+          "409": {
+            "description": "PAYMENT_DECLINED는 실패 확정 후 새 버전으로 재시도할 수 있습니다. STAGE_CHANGED는 주문이 달라져 최신 거래를 확인해야 합니다. 만료 또는 확인할 주문이 없는 경우도 409입니다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "입력, 인증, 권한, 상태 또는 연동 오류",
             "content": {
@@ -11120,6 +11139,7 @@
           "개인 거래 체험"
         ],
         "summary": "체험 승인 결과 재조회",
+        "description": "저장한 주문을 조회합니다. 결과가 불명확하면 paymentPending을 유지합니다.",
         "security": [
           {
             "session": []
@@ -11131,7 +11151,9 @@
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             },
             "required": true,
             "name": "id",
@@ -11145,6 +11167,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Practice"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PAYMENT_DECLINED는 실패 확정 후 새 버전으로 재시도할 수 있습니다. STAGE_CHANGED는 주문이 달라져 최신 거래를 확인해야 합니다. 만료 또는 확인할 주문이 없는 경우도 409입니다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }

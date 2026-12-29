@@ -1,6 +1,6 @@
 /*
  * modules/practice 폴더는 예시 공고나 프리랜서를 선택해 혼자 진행하는 거래를 회원별로 관리한다.
- * 이 파일은 개인 거래용 토스 테스트 주문을 만들고 승인 결과를 확인한다. 주문과 결제 상태는 해당 회원의 거래 기록에만 반영한다.
+ * 이 파일은 개인 거래용 토스 테스트 주문을 만들고 승인과 재조회를 구분한다. 결과는 요청한 회원의 같은 주문에만 반영한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -35,7 +35,7 @@ export function order(userId: string, id: string, version: number) {
   });
 }
 
-/** 승인 요청을 주문 번호·금액·기존 결제 키와 대조한다. 처음 승인 대기로 바꾼 요청에만 토스 승인을 맡긴다. */
+/** 주문 번호·금액·결제 키를 대조하고, 첫 승인은 승인 요청을, 재확인은 조회만 하도록 구분한다. */
 async function reserve(userId: string, id: string, input?: PaymentRequest) {
   return locked(userId, id, async (tx, trade) => {
     if (
@@ -45,8 +45,10 @@ async function reserve(userId: string, id: string, input?: PaymentRequest) {
         (trade.paymentKey && input.paymentKey !== trade.paymentKey))
     )
       throw new AppError(400, '내 주문과 결제 요청이 일치하지 않습니다.');
-    // 재조회에는 본문이 없다. 처리 중이거나 결제된 거래라면 저장된 정보로 계속 진행할 수 있다.
-    if (trade.paymentPending || trade.provider === 'TOSS') return { trade, approve: false };
+    // 결제창 복귀가 겹쳐도 먼저 보낸 승인이 끝나기 전에 토스를 다시 호출하지 않는다.
+    // 본문이 없는 재확인 요청만 처리 중인 주문을 조회한다.
+    if (trade.paymentPending && !input) return { trade, mode: 'lookup' as const };
+    if (trade.paymentPending || trade.provider === 'TOSS') return { trade, mode: null };
     if (!input) throw new AppError(409, '확인할 결제가 없습니다.');
     checkStage(trade, 'SIGNED', trade.version);
     if (expired(trade)) throw new AppError(409, '주문이 만료됐습니다. 결제창을 다시 열어 주세요.');
@@ -54,31 +56,25 @@ async function reserve(userId: string, id: string, input?: PaymentRequest) {
       where: { id, userId },
       data: { paymentPending: true, paymentKey: input.paymentKey },
     });
-    return { trade: updated, approve: true };
+    return { trade: updated, mode: 'confirm' as const };
   });
 }
 
 /** 승인 또는 재조회 결과를 같은 주문에만 반영한다. 결제가 확정되면 다음 단계로 넘기고 거절되면 새 주문을 받을 수 있게 한다. */
 export async function confirm(userId: string, id: string, input?: PaymentRequest) {
   requireTestCard();
-  const { trade, approve } = await reserve(userId, id, input);
-  if (!trade.paymentPending) return present(trade);
+  const { trade, mode } = await reserve(userId, id, input);
+  if (!mode) return present(trade);
   const { orderId, paymentKey, amount } = trade;
   if (!orderId || !paymentKey) throw new AppError(409, '승인 정보를 확인해 주세요.');
   // 외부 응답을 기다리는 동안 DB 잠금을 유지하지 않는다. 결과 불명은 재승인 대신 조회만 허용한다.
-  const status = await resolveTossApproval(
-    { orderId, paymentKey, amount },
-    approve ? 'confirm' : 'lookup',
-  );
+  const status = await resolveTossApproval({ orderId, paymentKey, amount }, mode);
   const result = await locked(userId, id, async (tx, current) => {
-    // 응답을 기다리는 사이 이미 처리됐거나 다른 주문으로 바뀌었다면 현재 값을 유지한다. 결과가 불명확할 때도 승인 대기를 풀지 않는다.
-    if (
-      !current.paymentPending ||
-      current.orderId !== orderId ||
-      current.paymentKey !== paymentKey ||
-      status === 'UNKNOWN'
-    )
-      return current;
+    // 다른 탭에서 거절 확인 후 다시 결제했다면 새 주문의 성공을 옛 주문의 승인으로 알리지 않는다.
+    if (current.orderId !== orderId || current.paymentKey !== paymentKey)
+      throw new AppError(409, '주문이 변경되었습니다. 현재 거래를 확인해 주세요.', 'STAGE_CHANGED');
+    // 같은 주문을 먼저 처리한 결과는 보존한다. 승인 또는 실패가 확실할 때만 대기를 해제한다.
+    if (!current.paymentPending || (status !== 'HELD' && status !== 'FAILED')) return current;
     // 여기 도달한 주문은 보관 또는 실패로 판정됐다. 보관 시 다음 단계로 넘기고 실패 시 이전 주문 정보를 지워 다시 시도할 수 있게 한다.
     const change =
       status === 'HELD'
@@ -89,7 +85,8 @@ export async function confirm(userId: string, id: string, input?: PaymentRequest
       data: { ...change, paymentPending: false, version: { increment: 1 } },
     });
   });
+  // 결제 실패를 알리기 전에 기존 주문 해제를 저장해야 회원이 다음 버전으로 다시 시도할 수 있다.
   if (!result.provider && !result.paymentPending)
-    throw new AppError(409, '카드 승인이 거절되었습니다. 거래를 다시 열어 주세요.');
+    throw new AppError(409, '카드 결제가 완료되지 않았습니다. 다시 시도해 주세요.', 'PAYMENT_DECLINED');
   return present(result);
 }

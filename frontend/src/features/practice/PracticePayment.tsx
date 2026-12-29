@@ -2,14 +2,16 @@
 
 /*
  * features/practice 폴더는 예시 상대와 진행하는 거래를 회원별 개인 기록으로 관리한다.
- * 이 파일은 바로 결제와 토스 카드 결제를 제공하고 승인 여부가 불분명한 주문을 다시 확인한다.
+ * 이 파일은 바로 결제와 토스 카드 결제를 제공한다. 승인 여부가 불분명한 주문을 다시 확인하고 실패하면 재시도를 안내한다.
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { formatMoney } from '@/features/contracts/contract.types';
 import { isTossTestKey, openTossCard } from '@/features/payments/toss';
+import { ApiError } from '@/lib/api';
 import { useHealth } from '@/lib/useHealth';
 
 import { type Practice, practiceApi, practiceKey, practicePath, practicePost } from './practice';
@@ -45,6 +47,10 @@ export function PracticePayment({ trade, userId, busy, pay }: Props) {
     mutationFn: () => practicePost(practiceApi(trade.id) + '/reconcile', {}),
     // 대조 결과를 현재 거래 상세에 먼저 반영하고 아래에서 나머지 화면도 갱신한다.
     onSuccess: (updated) => cache.setQueryData([...key, trade.id], updated),
+    // 거절이 확정되면 거래 버전이 올라가 재확인 버튼과 그 안의 오류 문구가 사라진다. 화면을 갱신해도 안내가 남도록 한다.
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'PAYMENT_DECLINED') toast.error(error.message);
+    },
     onSettled: refresh,
   });
   if (trade.paymentPending)

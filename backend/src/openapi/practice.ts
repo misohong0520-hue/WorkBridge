@@ -1,10 +1,11 @@
 /*
  * openapi는 API 입력과 응답을 문서화한다. 화면에서 쓰는 API 타입도 이 규격에서 만든다.
- * 한 회원이 진행하는 개인 거래를 일반 계약 API와 구분해 설명한다.
+ * 한 회원이 진행하는 개인 거래의 단계와 카드 승인·재조회·실패 시 응답을 설명한다.
  */
 
 import { z } from 'zod';
 
+import { idSchema } from '../modules/contracts/contract.schema.js';
 import { confirmSchema } from '../modules/payments/payment.schema.js';
 import {
   actionSchema,
@@ -12,13 +13,22 @@ import {
   practiceResult,
   startSchema,
 } from '../modules/practice/practice.schema.js';
-import { endpoint } from './registry.js';
+import { endpoint, errorBody } from './registry.js';
+
+// 승인과 재조회 모두 현재 주문에 대한 결과만 돌려준다. 결제 실패와 주문 변경은 화면에서 다르게 안내한다.
+const paymentResponses = {
+  409: {
+    description:
+      'PAYMENT_DECLINED는 실패 확정 후 새 버전으로 재시도할 수 있습니다. STAGE_CHANGED는 주문이 달라져 최신 거래를 확인해야 합니다. 만료 또는 확인할 주문이 없는 경우도 409입니다.',
+    content: { 'application/json': { schema: errorBody } },
+  },
+};
 
 /** 개인 거래 시작과 조회, 단계별 동작, 주문 발급과 승인 및 재확인 규격을 등록한다. */
 export function registerPractice() {
   const tag = '개인 거래 체험';
   const path = '/practice/{id}';
-  const params = z.object({ id: z.string() });
+  const params = z.object({ id: idSchema });
   const trade = { tag, params, result: practiceResult };
   const command = { ...trade, method: 'post' as const };
   endpoint({
@@ -54,7 +64,16 @@ export function registerPractice() {
     ...command,
     path: path + '/confirm',
     summary: '내 체험 주문 승인 및 금액 검증',
+    description:
+      '같은 주문·금액·결제 키로 승인 요청이 겹치면 현재 거래를 반환합니다. paymentPending이 true이면 새 결제를 시작하지 않고 reconcile로 확인합니다.',
     body: confirmSchema,
+    responses: paymentResponses,
   });
-  endpoint({ ...command, path: path + '/reconcile', summary: '체험 승인 결과 재조회' });
+  endpoint({
+    ...command,
+    path: path + '/reconcile',
+    summary: '체험 승인 결과 재조회',
+    description: '저장한 주문을 조회합니다. 결과가 불명확하면 paymentPending을 유지합니다.',
+    responses: paymentResponses,
+  });
 }
