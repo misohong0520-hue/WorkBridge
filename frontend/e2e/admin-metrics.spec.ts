@@ -7,12 +7,9 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, type Page, test } from '@playwright/test';
 
-import { withTestPermissions } from './admin';
-
-test.skip(
-  !process.env.WORKBRIDGE_TRADE_DIR || process.env.WORKBRIDGE_MARKET_UI === '1',
-  '임시 거래 테스트 DB만 사용합니다.',
-);
+import { withTestPermissions } from './helpers/admin';
+import { expectNoHorizontalScroll } from './helpers/browser';
+import { postTrade } from './helpers/trade-setup';
 
 /** 새로고침이나 조회 버튼을 누르기 전에 응답을 기다려 사전 확인 요청을 제외한 실제 통계 결과를 얻는다. */
 async function loadReport(page: Page, trigger: () => Promise<unknown>) {
@@ -95,9 +92,7 @@ async function verifyComparison(page: Page) {
   expect(Object.fromEntries(new URL(restored.url()).searchParams)).toMatchObject(filters);
   await expect(page.getByRole('main')).toContainText(previous);
   await expect(compare).toBeChecked();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
+  await expectNoHorizontalScroll(page);
 
   await page.getByRole('button', { name: '이번 달' }).click();
   await compare.uncheck();
@@ -108,11 +103,7 @@ async function verifyComparison(page: Page) {
 // 새 회원에게 잠시 관리 권한을 부여하고 회수한 뒤 같은 로그인 세션으로 통계가 다시 차단되는지 확인한다.
 test('도전 10 · 운영 통계 권한과 이번 달 자동 조회, 모바일 직전 기간 비교', async ({ page }) => {
   const email = randomUUID() + '@workbridge.test';
-  const signup = await page.request.post('http://localhost:4101/api/auth/sign-up/email', {
-    headers: { Origin: 'http://localhost:3101' },
-    data: { name: '통계 담당자', email, password: randomUUID() },
-  });
-  await expect(signup).toBeOK();
+  await postTrade(page, 'auth/sign-up/email', { name: '통계 담당자', email, password: randomUUID() });
   const denied = page.getByRole('heading', { name: '통계를 조회할 권한이 없습니다' });
   await page.goto('/admin');
   await expect(denied).toBeVisible();

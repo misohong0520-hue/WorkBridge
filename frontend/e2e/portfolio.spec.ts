@@ -6,6 +6,7 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
 
 import type { PortfolioItem } from '../src/features/profile/profile.types';
+import { expectNoHorizontalScroll } from './helpers/browser';
 
 const title = '예약 화면 설계';
 const pdf = {
@@ -121,9 +122,7 @@ test('파일을 비공개로 등록한 뒤 다운로드하고 공개 범위를 �
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
+  await expectNoHorizontalScroll(page);
 });
 
 test('저장소가 꺼져 있어도 HTTPS 링크를 등록할 수 있다', async ({ page }) => {

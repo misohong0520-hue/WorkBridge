@@ -7,23 +7,7 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, type Page, test } from '@playwright/test';
 
-test.skip(
-  !process.env.WORKBRIDGE_TRADE_DIR || process.env.WORKBRIDGE_MARKET_UI === '1',
-  '임시 거래 테스트 DB만 사용합니다.',
-);
-
-/** 선택한 첫 활동으로 새 회원을 만들어 반대쪽 활동을 할 때에도 계정을 유지하는지 확인할 준비를 한다. */
-async function signUp(page: Page, first: '의뢰인' | '프리랜서') {
-  await page.goto('/sign-up');
-  await page.getByLabel('이름', { exact: true }).fill('일반회원');
-  await page.getByLabel('이메일').fill(randomUUID() + '@workbridge.test');
-  await page.getByLabel('비밀번호', { exact: true }).fill('LocalTest!' + randomUUID());
-  await page.getByRole('button', { name: '회원가입', exact: true }).click();
-  await expect(page.getByText(/한 계정으로 프로젝트를 의뢰하고 다른 프로젝트에 지원/)).toBeVisible();
-  await page.getByRole('button', { name: new RegExp('^' + first) }).click();
-  await expect(page).toHaveURL(first === '의뢰인' ? '/me/projects' : '/projects');
-  await expect(page.getByLabel('내 계정 메뉴')).toBeVisible();
-}
+import { expectNoHorizontalScroll, signUp } from './helpers/browser';
 
 /** 공고 게시에 필요한 회사 정보와 업종을 입력한다. */
 async function fillClient(page: Page) {
@@ -168,9 +152,7 @@ async function checkPendingInvitation(
   await expect(row).toContainText('345,000원');
   await expect(row).toContainText('9일');
   // 모바일에서 필터와 공고 조건을 확인할 때 가로 스크롤이 생기지 않아야 한다.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
+  await expectNoHorizontalScroll(page);
 }
 
 test('첫 선택과 관계없이 서로 직접 의뢰하고 수락해 같은 계약에서 협의를 시작한다', async ({
@@ -182,7 +164,7 @@ test('첫 선택과 관계없이 서로 직접 의뢰하고 수락해 같은 계
   const worker = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
   try {
     // 두 사람 모두 가입 때 고른 첫 활동과 반대되는 일을 시킨다. 여기서 client와 worker는 이번 계약에서의 역할이다.
-    await signUp(client, '프리랜서');
+    await signUp(client, '프리랜서', '일반회원');
     await client.goto('/me/profile');
     await client.getByLabel('자기소개').fill('공방의 강의 예약 페이지를 의뢰합니다.');
     await fillClient(client);
@@ -190,7 +172,7 @@ test('첫 선택과 관계없이 서로 직접 의뢰하고 수락해 같은 계
     const title = '공방 강의 예약 ' + randomUUID().slice(0, 8);
     const projectId = await publish(client, title);
 
-    await signUp(worker, '의뢰인');
+    await signUp(worker, '의뢰인', '일반회원');
     await worker.goto('/me/profile');
     await worker.getByLabel('자기소개').fill('교육기관 예약 화면을 만듭니다.');
     await fillFreelancer(worker);
@@ -243,7 +225,7 @@ for (const first of ['의뢰인', '프리랜서'] as const) {
     async ({ page, baseURL }) => {
       expect(baseURL).toBe('http://localhost:3101');
       await page.setViewportSize({ width: 390, height: 844 });
-      await signUp(page, first);
+      await signUp(page, first, '일반회원');
       const client = first === '의뢰인';
       await page.getByLabel('내 계정 메뉴').click();
       for (const name of [
@@ -287,9 +269,7 @@ for (const first of ['의뢰인', '프리랜서'] as const) {
       await expect(page.getByLabel('경력 연수')).toHaveValue('0');
       await expect(page.getByLabel('보유 기술')).toHaveValue('React, Node.js');
       await expect(page.getByLabel('강의 예약 공개 설정')).toHaveAttribute('aria-pressed', 'false');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-        true,
-      );
+      await expectNoHorizontalScroll(page);
       await page.goto('/me/projects');
       await expect(page.getByText('등록한 프로젝트가 없어요')).toBeVisible();
       await page.goto('/me/applications');

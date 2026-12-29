@@ -14,6 +14,9 @@ import { tradeDatabaseUrl } from './backend/tests/trade-database';
 const databaseUrl = tradeDatabaseUrl('app');
 const web = 'http://localhost:3101';
 const api = 'http://localhost:4101';
+// 마켓 시나리오는 실행기가 예시 회원과 공고를 먼저 등록한 경우에만 선택한다.
+const marketUI = process.env.WORKBRIDGE_MARKET_UI === '1';
+const marketSpecs = '**/e2e/market/**/*.spec.ts';
 const built = process.env.E2E_USE_BUILD === '1';
 if (built && process.env.NEXT_PUBLIC_API_URL !== api) {
   throw new Error(
@@ -23,6 +26,8 @@ if (built && process.env.NEXT_PUBLIC_API_URL !== api) {
 
 export default defineConfig({
   testDir: 'frontend/e2e',
+  testMatch: marketUI ? marketSpecs : '**/*.spec.ts',
+  testIgnore: marketUI ? [] : marketSpecs,
   workers: 1,
   timeout: 180000,
   expect: { timeout: 15000 },

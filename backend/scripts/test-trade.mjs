@@ -185,22 +185,13 @@ async function runTests() {
         ...marketEnv,
         NODE_ENV: 'test',
       });
-    cli(
-      '@playwright/test/cli.js',
-      [
-        'test',
-        ...(marketUI ? ['market.spec.ts', 'practice.spec.ts'] : []),
-        '--output',
-        join(run, 'browser-results'),
-      ],
-      root,
-      {
-        ...marketEnv,
-        WORKBRIDGE_E2E: '1',
-        NEXT_PUBLIC_API_URL: 'http://localhost:4101',
-        API_INTERNAL_URL: 'http://127.0.0.1:4101',
-      },
-    );
+    // 검사 파일은 Playwright 설정에서 마켓 준비 여부에 따라 고른다.
+    cli('@playwright/test/cli.js', ['test', '--output', join(run, 'browser-results')], root, {
+      ...marketEnv,
+      WORKBRIDGE_E2E: '1',
+      NEXT_PUBLIC_API_URL: 'http://localhost:4101',
+      API_INTERNAL_URL: 'http://127.0.0.1:4101',
+    });
   } else {
     // 여러 파일이 같은 임시 DB를 공유하므로 한 번에 한 테스트 파일만 실행한다.
     cli(

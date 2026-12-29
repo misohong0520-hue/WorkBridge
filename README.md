@@ -97,7 +97,7 @@ project3/
 | [`frontend/`](./frontend) | Next.js와 React로 페이지를 구성한다. 검색어와 지원서처럼 사용자가 입력한 값을 서버에 보내고 결과를 화면에 표시한다. | 버튼의 위치나 문구가 궁금하면 [화면 주소](#가입과-탐색-주소)에서 해당 페이지를 찾고, 그 페이지가 불러오는 컴포넌트를 연다. |
 | [`backend/`](./backend) | Express가 요청을 받아 권한과 업무 조건을 확인한다. Prisma로 PostgreSQL에 자료를 저장하고 Socket.IO로 새 알림을 보낸다. | 지원이 거절된 이유나 계약 금액의 저장 위치가 궁금하면 [업무별 API](#백엔드-파일-안내)와 [DB 모델](#db-구조와-모델)을 함께 본다. |
 | `.git/` | Git이 이 프로젝트의 변경 이력, 작업 갈래인 브랜치, 다음 커밋에 담을 파일 정보와 저장소 설정을 관리한다. | 변경 사항은 VS Code의 **소스 제어** 화면이나 `git status`로 확인한다. `git log --oneline`으로 저장한 버전을 보고 `git show 커밋번호`로 수정한 내용을 비교한다. 내부 파일을 직접 지우면 로컬 이력을 잃을 수 있다. |
-| [`.github/`](./.github) | GitHub가 [저장소 루트의 워크플로 폴더](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows)에서 자동 검사 절차를 읽는다. [`workflows/verify.yml`](./.github/workflows/verify.yml)은 코드 변경을 제안하는 풀 리퀘스트가 올라오거나 `main` 브랜치에 변경이 반영될 때 검사를 실행하도록 설정한다. | GitHub 검사 실패 시 API 명세 비교, 코드·타입 검사, 테스트, 빌드 중 어느 단계에서 멈췄는지 찾는다. 현재 절차에 AWS 배포는 포함되지 않는다. |
+| [`.github/`](./.github) | GitHub가 [저장소 루트의 워크플로 폴더](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows)에서 자동 검사 절차를 읽는다. [`workflows/verify.yml`](./.github/workflows/verify.yml)은 코드 변경을 제안하는 풀 리퀘스트가 올라오거나 `main` 브랜치에 변경이 반영될 때 검사를 실행하도록 설정한다. 빌드한 앱에서 일반 브라우저 검사와 마켓 전용 검사를 차례로 실행한다. | GitHub 검사 실패 시 API 명세 비교, 코드·타입 검사, 테스트, 빌드 중 어느 단계에서 멈췄는지 찾는다. 현재 절차에 AWS 배포는 포함되지 않는다. |
 | [`.husky/`](./.husky) | Git이 특정 작업 직전에 실행하는 명령을 **훅**이라고 한다. [`pre-commit`](./.husky/pre-commit)은 [`lint-staged` 규칙](./package.json)에 따라 커밋할 파일 중 TypeScript와 `.mjs`에 ESLint 자동 수정과 Prettier를, JSON과 CSS에 Prettier를 적용한다. | `npm ci`는 훅을 자동으로 설정하지 않는다. 기존에 연결한 훅은 유지된다. 현재 저장소의 연결 경로는 `git config --local --get core.hooksPath`로 확인한다. |
 | [`.vscode/`](./.vscode) | [`settings.json`](./.vscode/settings.json)의 `files.exclude`가 세 공통 설정 폴더와 설치·빌드 결과, 자동 생성 파일 등을 VS Code 탐색기에서 숨긴다. | VS Code에서 [폴더별 설정](https://code.visualstudio.com/docs/configure/settings#_workspace-settings)으로 적용된다. `project3` 전체를 열었을 때와 `frontend`만 열었을 때 보이는 항목이 다를 수 있다. |
 | `.local/` | 비공개 설정이나 이전 설치의 계정 안내가 있는 경우에만 보인다. | 로컬 로그인 설정이나 계정 안내의 위치는 [데이터가 저장되는 곳](#데이터가-저장되는-곳)에서 찾는다. 이 폴더의 내용은 공유하지 않는다. PostgreSQL 데이터 파일은 프로젝트 밖에 있다. |
@@ -135,7 +135,7 @@ project3/
 | 파일 | 어떤 검사를 담당하나? | 검사 코드가 있는 곳 |
 | --- | --- | --- |
 | [`vitest.config.ts`](./vitest.config.ts) | `npm test`가 찾을 테스트 파일과 실행 환경을 정한다. 입력값이나 수수료 계산처럼 정해진 조건에서 기대한 결과가 나오는지 코드로 확인한다. | [서버 검사](./backend/tests)의 `*.test.ts`·`*.test.mjs`와 [웹 소스](./frontend/src)의 `*.test.ts` |
-| [`playwright.config.ts`](./playwright.config.ts) | `npm run test:e2e`로 브라우저에서 입력·클릭·화면 이동을 확인한다. [검사 실행기](./backend/scripts/test-trade.mjs)가 임시 DB를 준비하고, Playwright가 검사용 웹(3101번)과 API(4101번)를 실행한다. 실패하면 화면을 저장한다. | [브라우저 검사](./frontend/e2e)의 `*.spec.ts`와 시나리오별 보조 파일 |
+| [`playwright.config.ts`](./playwright.config.ts) | `npm run test:e2e`로 브라우저에서 입력·클릭·화면 이동을 확인한다. [검사 실행기](./backend/scripts/test-trade.mjs)가 임시 DB를 준비하고, Playwright가 검사용 웹(3101번)과 API(4101번)를 실행한다. 마켓 예시 자료를 준비한 경우에만 `market/`의 검사를 선택한다. | [일반·마켓 검사와 공통 절차](#브라우저에서-확인하는-동작) |
 
 **파일이 안 보이거나 검사에서 빠졌을 때** 각각의 설정은 서로 다른 도구에 적용된다. 예를 들어 [웹 API 타입](./frontend/src/generated/api.d.ts)은 VS Code 탐색기에서 숨겨지고 Prettier도 건너뛰지만, Git으로 관리할 수 있다. GitHub 검사에서는 이 파일을 다시 생성해 저장소에 올린 내용과 같은지 비교한다.
 
@@ -164,7 +164,9 @@ project3/
 │  │  ├─ lib/ · stores/          통신·인증 설정과 여러 화면이 공유하는 상태
 │  │  └─ generated/              서버 API 명세에서 만든 타입
 │  ├─ public/                    이미지 등 주소로 불러오는 파일
-│  ├─ e2e/                       브라우저로 사용자 동작을 재현하는 검사
+│  ├─ e2e/                       브라우저로 사용자 동작을 재현하는 일반 검사
+│  │  ├─ helpers/               회원·공고 준비, 화면 조작과 결과 확인에 쓰는 공통 함수
+│  │  └─ market/                예시 회원과 공고가 필요한 마켓 전용 검사
 │  ├─ docs/market-demo/          마켓 시연 안내와 이전 검증 기록
 │  └─ scripts/                   브라우저 도구
 └─ backend/                      요청 접수, 업무 판단, 데이터 저장과 알림
@@ -473,7 +475,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 1. **관계 읽기** — [`project.prisma`](./backend/prisma/schema/project.prisma)의 `Project.id` 한 개에 [`application.prisma`](./backend/prisma/schema/application.prisma)의 `Application.projectId` 여러 개가 연결된다. `Project.applications`의 `[]`는 목록이라는 뜻이다. 한 공고에 지원서는 여러 개여도 선정자는 한 명이라는 제약은 [초기 제약 SQL](./backend/prisma/migrations/202612280002_guards/migration.sql)에서 `one_selected`를 찾으면 된다.
 2. **이름 연결하기** — `@@map("projects")`는 코드의 `Project`를 DB의 `projects` 테이블과 연결한다. `@map("owner_id")`는 코드의 `ownerId`를 DB의 `owner_id` 열과 연결한다.
 3. **권한 확인하기** — [`prisma.ts`](./backend/src/lib/prisma.ts)의 `withActor`가 이번 트랜잭션에서만 `app.user_id`를 설정한다. PostgreSQL의 행 수준 보안(RLS)은 회원에 따라 어떤 행을 읽고 바꿀 수 있는지 제한한다. [권한 정책 SQL](./backend/prisma/migrations/202612280007a_authorization/migration.sql)과 [DB 관계도](./backend/docs/erd.md)를 나란히 읽는다.
-4. **기대 결과 찾기** — [지원 입력 검사](./frontend/src/features/applications/application.schema.test.ts)에서 작은 조건을 먼저 보고 [서버와 DB 통합 검사](./backend/tests/market-integration.test.ts), [브라우저 검사](./frontend/e2e/market.spec.ts)로 범위를 넓힌다. 계정과 경로가 섞이면 [개인 거래 분리 검사](./backend/tests/market-demo.test.ts)를 확인한다. 실제로 실행할 명령은 [검증하기](#검증하기)에 있다.
+4. **기대 결과 찾기** — [지원 입력 검사](./frontend/src/features/applications/application.schema.test.ts)에서 작은 조건을 먼저 보고 [서버와 DB 통합 검사](./backend/tests/market-integration.test.ts), [브라우저 검사](./frontend/e2e/market/member-trades.spec.ts)로 범위를 넓힌다. 계정과 경로가 섞이면 [개인 거래 분리 검사](./backend/tests/market-demo.test.ts)를 확인한다. 검사 범위에 맞는 명령은 [검증하기](#검증하기)에서 찾는다.
 
 ### 실행 명령과 관련 문서
 
@@ -580,8 +582,8 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 | 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. [요청 처리](./backend/tests/app.test.ts)와 [서버 시작·종료](./backend/tests/server.test.ts)는 실제 계정이나 DB 없이 검사한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
 | 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [신고·회원 이력 접근과 동시 처리](./backend/tests/moderation-integration.test.ts), [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
-| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/admin.ts)을 확인한다. 마켓 전용 화면 검사는 `test:market`에서 따로 실행한다. |
-| 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/practice.spec.ts), 카드 실패 후 재시도 안내를 확인한다. |
+| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/direct-invitations.spec.ts)의 알림 이동과 탭 간 읽음 동기화, 로그인 만료, 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/admin-metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/helpers/admin.ts)을 확인한다. 마켓 전용 화면 검사는 `test:market`에서 따로 실행한다. |
+| 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market/member-trades.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/market/practice-trades.spec.ts), 카드 실패 후 재시도 안내를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
 
@@ -602,7 +604,7 @@ npm run test:e2e
 
 - 임시 DB는 프로젝트 밖에서 만든다. [접속 검사](./backend/tests/trade-database.ts)는 PostgreSQL이 `postmaster.pid`에 남긴 프로세스 번호와 시작 시각, `ready` 상태를 확인하고 저장 경로·주소·포트를 대조한다. 서버가 시작 또는 종료 중이거나 파일이 불완전하면 연결을 거부한다. [`cleanRun`](./backend/scripts/test-trade.mjs)은 이번 검사에 사용한 경로와 DB 종료를 확인한 뒤 정리한다. 확인할 수 없을 때는 임시 폴더를 남긴다.
 - Playwright는 설치된 Chromium 또는 Chrome을 사용한다. 둘 다 없으면 `npx playwright install chromium`으로 설치한다. 테스트 전용 서버가 `localhost:3101`과 `localhost:4101`에 뜨며, 별도 테스트 DB에 임의 계정과 거래 기록을 만든다. 외부 AI와 실제 PG 호출은 비활성화한다.
-- [GitHub Actions 설정](./.github/workflows/verify.yml)은 Linux에서 API 명세 비교, 정적 검사, 기본 테스트와 거래 API 검사, 빌드와 일반 브라우저 검사를 실행하도록 되어 있다. 위 목록의 `test:market`과 AWS 자동 배포는 포함되지 않는다.
+- [GitHub Actions 설정](./.github/workflows/verify.yml)은 Linux에서 API 명세 비교, 정적 검사, 기본 테스트와 거래 API 검사를 실행한다. 빌드 후에는 일반 브라우저 검사와 마켓 검사를 순서대로 실행한다. AWS 자동 배포는 포함하지 않는다.
 - 빌드한 앱을 검사할 때는 빌드 전에 `WORKBRIDGE_E2E=1`, `NEXT_PUBLIC_API_URL=http://localhost:4101`, `API_INTERNAL_URL=http://127.0.0.1:4101`을 설정한다. `npm run build` 후 같은 셸에서 `E2E_USE_BUILD=1`로 `npm run test:e2e` 또는 `npm run test:market`을 실행한다. [Next.js 설정](./frontend/next.config.ts)에 따라 이때 쓰는 폴더는 `frontend/.next-e2e`다. 일반 빌드는 `frontend/.next`만 갱신한다.
 
 ## 파일별 역할 색인
@@ -616,9 +618,9 @@ npm run test:e2e
 | [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
 | [백엔드](#백엔드-파일-안내) | 141 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
-| [테스트와 운영 도구](#테스트와-운영-도구) | 69 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
+| [테스트와 운영 도구](#테스트와-운영-도구) | 71 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **456개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 441개(`frontend` 210개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **458개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 443개(`frontend` 212개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -982,7 +984,7 @@ npm run test:e2e
 | --- | --- |
 | [`package.json`](./frontend/package.json) | Next.js 개발·빌드 명령과 React, 폼, 상태 관리, 스타일에 사용하는 패키지를 선언한다. |
 | [`next.config.ts`](./frontend/next.config.ts) | Next.js 실행 방식에 따라 배포용 결과물과 브라우저 검사용 빌드 경로를 선택한다. |
-| [`tsconfig.json`](./frontend/tsconfig.json) | 웹의 타입 검사 대상과 React 문법, `@/`로 시작하는 경로를 `src/`에서 찾는 규칙을 정한다. |
+| [`tsconfig.json`](./frontend/tsconfig.json) | 웹 소스, 브라우저 검사와 루트 Playwright 설정을 타입 검사에 포함한다. React 문법과 `@/`로 시작하는 경로를 `src/`에서 찾는 규칙도 정한다. |
 | [`.env.example`](./frontend/.env.example) | 웹에서 사용할 API 주소 등 설정값의 예시다. `NEXT_PUBLIC_`으로 시작하는 값은 브라우저에 공개될 수 있다. |
 | [`components.json`](./frontend/components.json) | shadcn/ui가 컴포넌트를 추가할 때 사용할 스타일과 파일 위치, 가져오기 경로를 정한다. |
 | [`postcss.config.mjs`](./frontend/postcss.config.mjs) | PostCSS에서 Tailwind CSS를 실행해 화면에 사용한 유틸리티 클래스의 스타일을 생성한다. |
@@ -1358,29 +1360,37 @@ npm run test:e2e
 
 ## 테스트와 운영 도구
 
-웹 관련 파일 16개와 서버 관련 파일 53개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
+웹 관련 파일 18개와 서버 관련 파일 53개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
 
 - [브라우저에서 확인하는 동작](#브라우저에서-확인하는-동작) · [거래 검사에 쓰는 도구](#거래-검사에-쓰는-도구) · [회원과 마켓 검사](#회원과-마켓-검사) · [견적과 외부 연동 검사](#견적과-외부-연동-검사)
 - [거래와 운영 기능 검사](#거래와-운영-기능-검사) · [화면 안내와 브라우저 도구](#화면-안내와-브라우저-도구) · [백엔드 기술 문서](#백엔드-기술-문서) · [설치와 실행 도구](#설치와-실행-도구)
 
 ### 브라우저에서 확인하는 동작
 
-[`frontend/e2e/`](./frontend/e2e) · Playwright가 사용자처럼 버튼을 누르고 화면을 검사한다. `.spec.ts`에서 시나리오를 고르고 자주 반복되는 준비 절차는 같은 폴더에 있는 보조 파일에서 찾는다.
+[`frontend/e2e/`](./frontend/e2e)에서는 Playwright가 사용자처럼 브라우저를 열어 회원가입, 공고 지원, 계약, 결제와 환불을 진행한다. 두 회원이 필요한 거래는 각자 다른 로그인 상태로 진행한다. 사용자가 보는 금액과 상태, 버튼을 누른 뒤 열린 주소를 서버 응답과 대조한다.
+
+- **일반 검사**는 `npm run test:e2e`로 실행한다. 빈 임시 DB에서 시작해 필요한 회원과 공고를 직접 만들거나 외부 서비스 응답을 대신 준비한다.
+- **마켓 검사**는 `npm run test:market`으로 실행한다. 마켓 API 검사 후 별도 임시 DB에 [예시 회원과 공고](./backend/tests/market-fixture.ts)를 등록하고 [`market/`](./frontend/e2e/market) 안의 시나리오만 실행한다.
+- **공통 함수**는 [`helpers/`](./frontend/e2e/helpers)에 있다. 예를 들어 [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts)에서 `selectApplicant`를 읽은 뒤 `acceptApplicant`로 계약 번호를 확인한다. 정상 정산은 `verifyCommerce`로, 환불은 `payContract`를 거쳐 `verifyAdmin`으로 이어진다.
+
+새 시나리오는 `*.spec.ts`로 저장한다. [검사 실행기](./backend/scripts/test-trade.mjs)가 임시 DB를 준비하고 [Playwright 설정](./playwright.config.ts)이 폴더에 따라 실행할 파일을 고른다. 파일명을 별도로 등록할 필요가 없다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저에서 모집부터 후기, 환불과 회원 관리, 권한 회수 후 검색란과 이력 숨김을 검사한다. 모의 견적의 재시도, 소계와 차액, 모바일 비교, 임시 DB 예산 반영을 확인한다. |
-| [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공백과 0원 예산, 분야별 검색을 구분하고 프리랜서와 포트폴리오를 찾은 뒤 두 계정의 거래를 검증한다. 후기 알림을 처음 열 때와 다시 열 때 최신 주소로 이동하는지 확인한다. |
-| [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 선택과 다른 활동으로 공고를 수정하고 모바일에서 의뢰문 유지, 새 조건 확인, 실시간 수락과 계약 연결을 검사한다. |
-| [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 의뢰 알림의 첫 조회 지연과 화면 이동, 두 탭 읽음 동기화, 로그인 만료를 검사한다. 의뢰 목록 추가 조회와 거절·취소·만료도 확인한다. |
-| [`metrics.spec.ts`](./frontend/e2e/metrics.spec.ts) | 과거 기간의 첫 응답으로 월 변경을 재현한다. 같은 화면에서 다음 조회의 날짜 갱신과 권한 회수 후 결과 숨김, 날짜 오류, 윤년 비교, 조건 복원, 모바일 표시를 검사한다. |
-| [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 두 회원의 화면에서 공고 문의, 지원자 답장, 프로필 문의와 계약 대화를 열고 모바일 메시지함의 읽음 수를 확인한다. |
-| [`practice.spec.ts`](./frontend/e2e/practice.spec.ts) | 추천에서 공고를 저장하고 지원한 뒤 직접 의뢰까지 진행한다. 카드 결제 복귀와 재조회에서 실패 안내와 재시도 버튼을 확인한다. |
+| [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 두 회원의 공고 등록과 견적 재시도, 예산 반영, 지원과 선정을 검사한다. 정상 정산과 환불을 별도 거래로 진행하고, 모바일 프로필 공개 설정과 재로그인도 확인한다. |
+| [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 첫 활동과 반대되는 역할도 같은 계정에서 맡을 수 있는지 확인한다. 모바일에서 의뢰문 유지, 조건 변경, 실시간 수락과 두 회원의 계약 연결을 검사한다. |
+| [`direct-invitations.spec.ts`](./frontend/e2e/direct-invitations.spec.ts) | 첫 알림 조회가 끝나기 전에 받은 의뢰를 열고 공고 주소와 다른 탭의 읽음 상태를 대조한다. 로그인 만료 시 개별·일괄 읽음 거절, 추가 조회와 거절·취소·만료도 검사한다. |
+| [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 공고와 지원자 목록에서 같은 문의를 다시 열고, 지원자 프로필의 별도 문의와 선정 후 계약 대화를 구분한다. 모바일 메시지함에서 대화별 읽음 처리를 확인한다. |
+| [`admin-metrics.spec.ts`](./frontend/e2e/admin-metrics.spec.ts) | 임시 관리자 권한을 부여하고 회수하면서 통계 조회와 차단을 확인한다. 월 변경, 날짜 오류, 윤년 비교, 조회 조건 복원과 모바일 표시를 검사한다. |
 | [`google.spec.ts`](./frontend/e2e/google.spec.ts) | Google 인증 응답을 모의로 처리해 인증을 중단한 회원이 가입 또는 로그인 화면에서 계속 진행할 수 있는지 확인한다. |
-| [`portfolio.spec.ts`](./frontend/e2e/portfolio.spec.ts) | 브라우저에서 첨부 요청을 가로채 전송한 파일의 내용과 업로드 가능 여부에 따른 화면을 검사한다. |
-| [`toss.spec.ts`](./frontend/e2e/toss.spec.ts) | 회원 조회 재시도, 토스 결제창 취소·실패·승인 대기, 보류 중인 납품·검수와 재개, 승인 재조회 후 정산 완료 표시를 모의 응답으로 확인한다. |
-| [`commerce.ts`](./frontend/e2e/commerce.ts) | 두 브라우저로 조건을 조율하고 자필과 이름 서명을 나눠 입력한다. PDF에 그림이 포함됐는지부터 대금 보관, 검수와 후기까지 확인한다. |
-| [`admin.ts`](./frontend/e2e/admin.ts) | 의뢰인의 결제 화면에서 환불 대기와 완료를 확인한다. 임시 권한으로 신고·회원 처리와 권한 회수, 이용 제한 시 연결 종료도 검사한다. |
+| [`portfolio.spec.ts`](./frontend/e2e/portfolio.spec.ts) | 첨부 요청에서 파일 내용과 공개 설정을 확인한다. 다운로드와 공개 범위 변경, 저장소 비활성화와 전송 실패를 검사한다. |
+| [`toss.spec.ts`](./frontend/e2e/toss.spec.ts) | 모의 결제창 호출과 주문·승인·재조회 요청의 순서와 내용을 대조한다. 회원 조회 재시도, 결제 취소·실패, 승인 대기 중 작업 제한과 정산 완료 표시를 확인한다. |
+| [`market/member-trades.spec.ts`](./frontend/e2e/market/member-trades.spec.ts) | 모바일 검색에서 공백과 0원 예산, 분야를 구분하고 프리랜서와 포트폴리오를 찾는다. 두 회원이 거래한 뒤 처음 연 후기 알림과 다시 연 알림의 이동 주소를 확인한다. |
+| [`market/practice-trades.spec.ts`](./frontend/e2e/market/practice-trades.spec.ts) | 한 회원의 지원과 직접 의뢰가 서로 다른 계약으로 연결되는지 각 목록에서 확인한다. 정산 금액과 카드 승인 실패 후 재조회·재시도 요청도 대조한다. |
+| [`helpers/browser.ts`](./frontend/e2e/helpers/browser.ts) | 가입 화면에서 첫 활동을 선택하고, 지원 수락 응답의 계약 번호와 열린 주소를 비교한다. 좁은 화면에서는 문서가 가로로 넘친 너비를 확인한다. |
+| [`helpers/trade-setup.ts`](./frontend/e2e/helpers/trade-setup.ts) | 임시 DB를 확인한 뒤 검사 창의 로그인 상태로 API를 호출한다. 관리자 통계에 쓸 계정과 문의·직접 의뢰에 필요한 두 회원의 프로필과 공고를 준비한다. |
+| [`helpers/commerce.ts`](./frontend/e2e/helpers/commerce.ts) | 두 회원의 협상과 서명, 계약서 PDF, 모의 결제, 납품·수정·검수와 후기를 검사한다. 계약별 주문을 찾고 기간별 합계의 각 금액을 정확히 비교한다. |
+| [`helpers/admin.ts`](./frontend/e2e/helpers/admin.ts) | 임시 권한으로 전액 환불 전후의 지출과 수익, 신고 처리 이력, 이용 제한 시 연결 종료와 권한 회수를 검사한다. |
 
 ### 거래 검사에 쓰는 도구
 
@@ -1485,7 +1495,7 @@ npm run test:e2e
 | --- | --- |
 | [`setup.mjs`](./backend/scripts/setup.mjs) | 최초 설치에서 없는 환경 파일을 만들고 로컬 DB를 준비한다. Prisma Client 생성과 미적용 마이그레이션만 실행하며 예시 계정이나 공고는 넣지 않는다. |
 | [`postgres.mjs`](./backend/scripts/postgres.mjs) | 주소 오류에 접속 정보를 표시하지 않고 앱·소유자 계정을 검사한다. 프로젝트 밖의 개발용 PostgreSQL을 시작하고 종료할 때도 대상 서버를 확인한다. |
-| [`test-trade.mjs`](./backend/scripts/test-trade.mjs) | 문의·거래·마켓 등 선택한 검사마다 임시 PostgreSQL에 마이그레이션을 적용하고 회원·공고·계약 등이 비어 있는지 확인한다. 종료 시 DB가 멈췄는지와 경로를 확인한 뒤 해당 임시 폴더만 정리한다. |
+| [`test-trade.mjs`](./backend/scripts/test-trade.mjs) | 문의·거래·마켓 등 선택한 검사마다 임시 PostgreSQL에 마이그레이션을 적용하고 회원·공고·계약 등이 비어 있는지 확인한다. 마켓 화면 검사에만 예시 자료를 준비하고 Playwright에 실행 모드를 전달한다. 종료 시 DB가 멈췄는지와 경로를 확인한 뒤 해당 임시 폴더만 정리한다. |
 | [`export-openapi.ts`](./backend/scripts/export-openapi.ts) | 서버에 등록한 API 명세를 JSON으로 내보낸다. 웹의 타입 생성 단계에서 이 JSON을 읽는다. |
 
 [이 장의 목차](#테스트와-운영-도구) · [읽는 순서](#코드를-읽는-순서) · [파일 색인 처음으로](#파일별-역할-색인)

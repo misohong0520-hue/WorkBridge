@@ -1,6 +1,6 @@
 /*
- * frontend/e2e는 사용자의 화면 조작과 서버 응답을 Playwright로 함께 검증한다.
- * 서로 다른 두 브라우저로 조건을 조율하고 서명, 대금 보관, 검수와 후기까지 확인하는 공통 절차다.
+ * frontend/e2e/helpers는 여러 브라우저 검사에 필요한 공통 절차를 모은다.
+ * 두 회원이 조건 조율부터 서명, 대금 보관, 검수와 후기까지 진행한다. 정산과 환불 검사에서 거래 내역을 함께 대조한다.
  */
 
 import { expect, type Page } from '@playwright/test';
@@ -10,6 +10,23 @@ const sync = { timeout: 25_000 };
 /** 이름이 비슷한 버튼을 잘못 선택하지 않도록 접근 가능한 이름이 정확히 일치하는 버튼을 찾는다. */
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true });
+}
+
+/** 같은 제목의 공고가 있어도 이번 거래만 확인하도록 계약 번호가 정확히 일치하는 주문을 찾는다. */
+export function ledgerEntry(page: Page, contractId: string) {
+  return page.getByRole('article').filter({
+    has: page.getByText('계약 ' + contractId, { exact: true }),
+  });
+}
+
+/** 기간별 합계에서 항목별 금액 전체를 비교한다. 일부만 비교하면 350,000원도 0원 검사를 통과한다. */
+export async function verifyLedgerTotals(page: Page, amounts: Record<string, string>) {
+  const totals = page.getByRole('region', { name: '기간별 합계', exact: true });
+  for (const [label, amount] of Object.entries(amounts)) {
+    const value = totals.getByText(label, { exact: true }).locator('..').locator('dd');
+    await expect(value).toBeVisible();
+    await expect(value).toHaveText(amount);
+  }
 }
 
 /** 입력받은 금액과 기간으로 조건을 제안해 상대방이 확인할 협상안을 만든다. */
@@ -45,14 +62,15 @@ async function sign(page: Page, name: string, handwritten = false) {
   await expect(page.getByText(name + ' 서명 완료', { exact: false })).toBeVisible(sync);
 }
 
-/** 후기를 제출하고 저장 응답까지 확인해 화면 전환만으로 등록 성공을 판단하지 않는다. */
-async function review(page: Page, comment: string) {
+/** 해당 계약에 후기를 제출하고 같은 계약의 저장 응답과 화면에 표시된 내용을 확인한다. */
+async function review(page: Page, contractId: string, comment: string) {
   await expect(page.getByRole('heading', { name: '거래 후기' })).toBeVisible(sync);
   await page.getByRole('radio', { name: '5점', exact: true }).check();
   await page.getByLabel('후기 내용').fill(comment);
   // 저장 버튼을 누르기 전에 대기를 시작해야 응답이 빨라도 놓치지 않는다.
+  const path = '/api/v1/contracts/' + encodeURIComponent(contractId) + '/reviews';
   const response = page.waitForResponse(
-    (res) => res.url().endsWith('/reviews') && res.request().method() === 'POST',
+    (reply) => new URL(reply.url()).pathname === path && reply.request().method() === 'POST',
   );
   await button(page, '리뷰 등록').click();
   const saved = await response;
@@ -141,9 +159,12 @@ export async function payContract(client: Page, freelancer: Page, contractId: st
       .match(/\/Subtype\s*\/Image\b/g),
   ).toHaveLength(1);
   await checkout.click();
+  await expect(client).toHaveURL(path + '/payment');
   await button(client, '결제 요청').click();
+  await expect(client.getByText('결제 승인', { exact: true })).toBeVisible(sync);
   await expect(client.getByText('350,000원 · 바로 결제', { exact: true })).toBeVisible(sync);
   await client.getByRole('link', { name: '계약 확인하기' }).click();
+  await expect(client).toHaveURL(path);
 }
 
 /** 대금 보관 후 진행률 기록, 납품과 수정, 검수와 정산, 상호 평가를 한 계약에서 이어서 검사한다. */
@@ -164,24 +185,30 @@ export async function verifyCommerce(client: Page, freelancer: Page, contractId:
   await button(client, '검수 완료').click();
   await expect(client.getByRole('dialog')).toContainText('2차 제출본을 승인하면');
   await button(client, '승인 및 정산').click();
-  await expect(client.getByText(/순지급액 315,000원/)).toBeVisible(sync);
-  await expect(freelancer.getByText(/순지급액 315,000원/)).toBeVisible(sync);
-  await expect(client.getByText('총액 350,000원 · 수수료 10% (35,000원)')).toBeVisible();
+  for (const page of [client, freelancer]) {
+    await expect(page.getByText('순지급액 315,000원', { exact: true })).toBeVisible(sync);
+    await expect(
+      page.getByText('총액 350,000원 · 수수료 10% (35,000원)', { exact: true }),
+    ).toBeVisible();
+  }
   const first = '합의한 일정에 맞춰 작업해 주셨어요.';
   const second = '검수 내용이 명확해 협업하기 좋았습니다.';
-  await review(client, first);
+  await review(client, contractId, first);
   await freelancer.getByRole('checkbox', { name: '신속한 피드백' }).check();
-  await review(freelancer, second);
+  await review(freelancer, contractId, second);
   await expect(client.getByText('신속한 피드백', { exact: true })).toBeVisible(sync);
   await expect(freelancer.getByText(first, { exact: true })).toBeVisible(sync);
   await expect(client.getByText(second, { exact: true })).toBeVisible(sync);
   // 의뢰인은 합의한 35만 원 전액을 지출하고 프리랜서는 수수료 3만 5천 원을 뺀 금액만 수입으로 본다.
   await client.goto('/me/payments');
   await freelancer.goto('/me/earnings');
-  await expect(
-    client.getByRole('region', { name: '기간별 합계' }).getByText('순지출').locator('..'),
-  ).toContainText('350,000원');
-  const earnings = freelancer.getByRole('region', { name: '기간별 합계' });
-  await expect(earnings.getByText('순지급액').locator('..')).toContainText('315,000원');
-  await expect(earnings.getByText('수수료').locator('..')).toContainText('35,000원');
+  for (const page of [client, freelancer]) {
+    await expect(ledgerEntry(page, contractId).getByText('정산 완료', { exact: true })).toBeVisible();
+  }
+  await verifyLedgerTotals(client, { 순지출: '350,000원' });
+  await verifyLedgerTotals(freelancer, {
+    '정산 총액': '350,000원',
+    수수료: '35,000원',
+    순지급액: '315,000원',
+  });
 }

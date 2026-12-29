@@ -1,70 +1,36 @@
 /*
  * frontend/e2e는 실제 브라우저에서 회원별 화면과 서버 응답을 함께 검증한다.
- * 이 파일은 임시 서버에 직접 의뢰를 보내고 알림 수신과 이동, 다음 페이지와 거절·철회·만료 결과를 확인한다.
+ * 이 파일은 공통 도구로 준비한 두 회원 사이에 직접 의뢰를 보내고 알림과 읽음, 의뢰 목록과 처리 결과를 확인한다.
  */
 
-import { randomUUID } from 'node:crypto';
-
 import { expect, type Page, test } from '@playwright/test';
+import { z } from 'zod';
 
-test.skip(
-  !process.env.WORKBRIDGE_TRADE_DIR || process.env.WORKBRIDGE_MARKET_UI === '1',
-  '임시 거래 테스트 DB만 사용합니다.',
-);
+import { postTrade, publishTradeProject, registerTradeMembers, tradeWeb } from './helpers/trade-setup';
 
-const web = 'http://localhost:3101';
+const members = { clientName: '공방 대표', workerName: '예약 개발자', bio: '공방 예약 서비스' };
 
-/** 해당 브라우저의 로그인 세션으로 임시 서버에만 요청한다. 준비가 실패하면 화면 검사 전에 멈춘다. */
-async function post(page: Page, path: string, data?: object) {
-  const response = await page.request.post('http://localhost:4101/api/' + path, {
-    headers: { Origin: web },
-    data,
-  });
-  await expect(response).toBeOK();
-  return response.json();
-}
-
-/** 두 계정의 의뢰 내역을 다른 검사와 분리하고 발송 대상이 될 회원 번호를 반환한다. */
-async function register(page: Page, role: 'CLIENT' | 'FREELANCER') {
-  const { user } = await post(page, 'auth/sign-up/email', {
-    name: role === 'CLIENT' ? '공방 대표' : '예약 개발자',
-    email: randomUUID() + '@workbridge.test',
-    password: randomUUID(),
-  });
-  const fields =
-    role === 'CLIENT'
-      ? { companyName: '공방', industry: '교육' }
-      : { category: '개발', skills: ['React'], yearsExperience: 2, hourlyRate: 50000 };
-  await post(page, 'v1/me/profile', { role, bio: '공방 예약 서비스', ...fields });
-  return user.id as string;
-}
-
-/** 한 공고에 대기 의뢰는 하나만 가능하다. 매번 새 공고를 게시해 한 건을 보내고 마감할 때 쓸 경로를 돌려준다. */
+/** 같은 공고에 중복 의뢰할 수 없어 매번 새 공고를 게시하고, 상세 링크 확인과 마감에 쓸 공고 번호를 돌려준다. */
 async function sendInvitation(page: Page, freelancerId: string, index: number) {
-  const draft = await post(page, 'v1/projects', {
-    title: '강의실 예약 ' + index + '호',
-    description: '예약 화면을 만들어 주세요.',
-    category: '개발',
-    budget: 300000,
-    duration: 7,
-    deadline: new Date(Date.now() + 7 * 86400000).toISOString(),
-  });
-  const path = 'v1/projects/' + draft.id;
-  const { version } = await post(page, path + '/publish');
-  await post(page, 'v1/invitations', {
-    projectId: draft.id,
+  const { id, version } = await publishTradeProject(
+    page,
+    '강의실 예약 ' + index + '호',
+    '예약 화면을 만들어 주세요.',
+  );
+  await postTrade(page, 'v1/invitations', {
+    projectId: id,
     projectVersion: version,
     freelancerId,
     message: index + '호 예약 요청',
   });
-  return path;
+  return id;
 }
 
 /** 서로 다른 공고에 11건을 보내고 별도 공고 하나는 바로 마감한다. */
 async function sendHistory(page: Page, freelancerId: string) {
   for (let index = 1; index <= 12; index++) {
-    const path = await sendInvitation(page, freelancerId, index);
-    if (index === 12) await post(page, path + '/close');
+    const id = await sendInvitation(page, freelancerId, index);
+    if (index === 12) await postTrade(page, 'v1/projects/' + id + '/close');
   }
 }
 
@@ -80,52 +46,80 @@ async function loadOlder(page: Page) {
   await expect(more).toHaveCount(0);
 }
 
+/** 탭에서 알림함을 열고, 개발 서버의 화면 갱신용 연결과 구별해 Socket.IO 연결을 기다린다. */
+async function openInbox(page: Page) {
+  await Promise.all([
+    page.waitForEvent('websocket', (socket) => new URL(socket.url()).pathname === '/socket.io/'),
+    page.goto('/notifications'),
+  ]);
+}
+
+/** 첫 조회 도중 의뢰를 보내고 빈 응답을 풀기 전에 새 알림을 확인한다. 실패해도 보류한 요청은 정리한다. */
+async function inviteDuringFirstLoad(client: Page, worker: Page, workerId: string) {
+  const endpoint = '**/api/v1/notifications';
+  const emptyInbox = z.object({ items: z.tuple([]), unreadCount: z.literal(0) });
+  const pending = Promise.withResolvers<void>();
+  let delayed = false;
+  // 소켓 연결 직후 첫 요청이 취소되고 재조회될 수 있다. 새 의뢰가 없는 응답은 모두 잡아 둔다.
+  await worker.route(endpoint, async (route) => {
+    const response = await route.fetch();
+    if (response.ok() && emptyInbox.safeParse(await response.json()).success) {
+      delayed = true;
+      await pending.promise;
+    }
+    await route.fulfill({ response });
+  });
+  try {
+    await openInbox(worker);
+    await expect.poll(() => delayed).toBe(true);
+    const projectId = await sendInvitation(client, workerId, 1);
+    await expect(worker.getByText('새 알림이 도착했습니다.')).toBeVisible();
+    await expect(worker.getByRole('button', { name: /새로운 직접 의뢰가 도착했습니다/ })).toBeVisible();
+    return projectId;
+  } finally {
+    // 이 탭에서는 알림 요청만 가로챈다. 보류한 응답을 모두 보낸 다음 가로채기를 해제한다.
+    pending.resolve();
+    await worker.unrouteAll({ behavior: 'wait' });
+  }
+}
+
+/** 로그인 만료 뒤 각 탭이 실제 읽음 요청을 보내고 서버에서 거절당한 후 개인 알림을 숨기는지 확인한다. */
+async function expectExpiredRead(tab: Page, button: RegExp, path: RegExp) {
+  const [response] = await Promise.all([
+    tab.waitForResponse(
+      (reply) => reply.request().method() === 'PATCH' && path.test(new URL(reply.url()).pathname),
+    ),
+    tab.getByRole('button', { name: button }).click(),
+  ]);
+  expect(response.status()).toBe(401);
+  await expect(tab.getByRole('heading', { name: '로그인이 필요합니다' })).toBeVisible();
+  await expect(tab.getByText('새로운 직접 의뢰가 도착했습니다.')).toHaveCount(0);
+  await expect(tab).toHaveURL(tradeWeb + '/notifications');
+}
+
 // 최초 목록이 늦게 도착해도 실시간 알림을 놓치지 않고, 다른 탭의 읽음과 실제 의뢰 화면까지 이어져야 한다.
 test('첫 조회 중 받은 직접 의뢰 알림을 열면 의뢰 목록으로 이동하고 다른 탭도 읽음으로 바뀐다', async ({
   page: client,
   browser,
   baseURL,
 }) => {
-  expect(baseURL).toBe(web);
+  expect(baseURL).toBe(tradeWeb);
   // 프리랜서 탭 두 개만 같은 로그인 쿠키를 쓰도록 의뢰인과 분리한 브라우저 환경을 만든다.
   const workerSession = await browser.newContext({ baseURL });
   const worker = await workerSession.newPage();
-  // 첫 요청이 빈 알림함을 읽은 뒤 실제 의뢰가 도착할 때까지 응답 전송만 보류한다.
-  const pending = Promise.withResolvers<void>();
-  const snapshot = Promise.withResolvers<void>();
   try {
-    await register(client, 'CLIENT');
-    const workerId = await register(worker, 'FREELANCER');
-    await worker.route(
-      '**/api/v1/notifications',
-      async (route) => {
-        const response = await route.fetch();
-        snapshot.resolve();
-        await pending.promise;
-        await route.fulfill({ response });
-      },
-      { times: 1 },
-    );
-    await Promise.all([
-      worker.goto('/notifications'),
-      snapshot.promise,
-      // 개발 서버의 화면 갱신용 연결은 알림을 받을 수 없으므로 Socket.IO만 기다린다.
-      worker.waitForEvent('websocket', (socket) => new URL(socket.url()).pathname === '/socket.io/'),
-    ]);
-    await sendInvitation(client, workerId, 1);
-    await expect(worker.getByText('새 알림이 도착했습니다.')).toBeVisible();
-    pending.resolve();
-    const notice = worker.getByRole('button', { name: /새로운 직접 의뢰가 도착했습니다/ });
-    await expect(notice).toBeVisible({ timeout: 5000 });
+    const workerId = await registerTradeMembers(client, worker, members);
+    const projectId = await inviteDuringFirstLoad(client, worker, workerId);
     const other = await workerSession.newPage();
-    await Promise.all([
-      other.waitForEvent('websocket', (socket) => new URL(socket.url()).pathname === '/socket.io/'),
-      other.goto('/notifications'),
-    ]);
+    await openInbox(other);
     await expect(other.getByText('읽지 않은 알림 1개')).toBeVisible();
-    await notice.click();
-    await expect(worker).toHaveURL(web + '/invitations');
+    await worker.getByRole('button', { name: /강의실 예약 1호/ }).click();
+    await expect(worker).toHaveURL(tradeWeb + '/invitations');
     await expect(worker.getByText('1호 예약 요청', { exact: true })).toBeVisible();
+    await expect(worker.getByRole('link', { name: '강의실 예약 1호', exact: true })).toHaveAttribute(
+      'href',
+      '/projects/' + projectId,
+    );
     await expect(other.getByText('읽지 않은 알림 0개')).toBeVisible();
     await expect(other.getByRole('link', { name: '알림, 읽지 않음 0개' })).toBeVisible();
     // 소켓이 열린 동안 쿠키가 사라지면 개별 읽음과 일괄 읽음 모두 거절되고 알림 내용도 사라져야 한다.
@@ -135,30 +129,24 @@ test('첫 조회 중 받은 직접 의뢰 알림을 열면 의뢰 목록으로 �
     await expect(other.getByText('읽지 않은 알림 1개')).toBeVisible();
     await workerSession.clearCookies();
     await Promise.all([
-      worker.getByRole('button', { name: /강의실 예약 2호/ }).click(),
-      other.getByRole('button', { name: '모두 읽음' }).click(),
+      expectExpiredRead(worker, /강의실 예약 2호/, /^\/api\/v1\/notifications\/[^/]+\/read$/),
+      expectExpiredRead(other, /^모두 읽음$/, /^\/api\/v1\/notifications\/read-all$/),
     ]);
-    for (const tab of [worker, other]) {
-      await expect(tab.getByRole('heading', { name: '로그인이 필요합니다' })).toBeVisible();
-      await expect(tab.getByText('새로운 직접 의뢰가 도착했습니다.')).toHaveCount(0);
-      await expect(tab).toHaveURL(web + '/notifications');
-    }
   } finally {
-    pending.resolve();
     await workerSession.close();
   }
 });
 
+// 양쪽 모두 추가 조회로 1호를 찾고 거절·취소·만료를 서로 다른 의뢰에서 확인한다.
 test('의뢰 목록을 이어 읽고 두 회원이 거절·취소·만료 결과를 확인한다', async ({
   page: client,
   browser,
   baseURL,
 }) => {
-  expect(baseURL).toBe(web);
+  expect(baseURL).toBe(tradeWeb);
   const worker = await browser.newPage({ baseURL, viewport: { width: 360, height: 800 } });
   try {
-    await register(client, 'CLIENT');
-    const workerId = await register(worker, 'FREELANCER');
+    const workerId = await registerTradeMembers(client, worker, members);
     await sendHistory(client, workerId);
     await client.goto('/invitations?direction=sent&status=PENDING');
     await worker.goto('/invitations?direction=received&status=PENDING');
@@ -176,7 +164,9 @@ test('의뢰 목록을 이어 읽고 두 회원이 거절·취소·만료 결과
 
     // 보낸 사람이 두 번째 의뢰를 취소하면 수신자는 새로고침 없이 같은 결과를 확인할 수 있다.
     await client.getByLabel('의뢰 상태').selectOption('PENDING');
-    const second = client.getByRole('listitem').filter({ hasText: '2호 예약 요청' });
+    const second = client.getByRole('listitem').filter({
+      has: client.getByText('2호 예약 요청', { exact: true }),
+    });
     await second.getByRole('button', { name: '의뢰 취소' }).click();
     await client.getByRole('button', { name: '보낸 의뢰 취소하기' }).click();
     await expect(worker.getByText('2호 예약 요청', { exact: true })).toHaveCount(0);
@@ -190,6 +180,7 @@ test('의뢰 목록을 이어 읽고 두 회원이 거절·취소·만료 결과
       'true',
     );
     await expect(worker.getByText('공고 모집이 끝나 이 의뢰가 만료되었습니다.')).toBeVisible();
+    await expect(worker.getByText('12호 예약 요청', { exact: true })).toBeVisible();
     await expect(worker.getByRole('button', { name: '의뢰 수락' })).toHaveCount(0);
     await expect(worker.getByText(/예산 300,000원/)).toHaveCount(0);
   } finally {

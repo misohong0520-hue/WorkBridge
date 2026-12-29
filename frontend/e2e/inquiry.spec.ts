@@ -7,54 +7,8 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, type Page, test } from '@playwright/test';
 
-test.skip(
-  !process.env.WORKBRIDGE_TRADE_DIR || process.env.WORKBRIDGE_MARKET_UI === '1',
-  '임시 거래 테스트 DB만 사용합니다.',
-);
-
-const web = 'http://localhost:3101';
-
-/** 해당 브라우저의 로그인 쿠키를 공유하는 요청으로 임시 회원과 공고를 준비한다. */
-async function post(page: Page, path: string, data?: object) {
-  const response = await page.request.post('http://localhost:4101/api/' + path, {
-    headers: { Origin: web },
-    data,
-  });
-  await expect(response).toBeOK();
-  return response;
-}
-
-/** 브라우저별로 이메일 가입과 기본 프로필 등록을 마친다. 지원자는 작업물도 필요하다. */
-async function register(page: Page, role: 'CLIENT' | 'FREELANCER') {
-  const owner = role === 'CLIENT';
-  await post(page, 'auth/sign-up/email', {
-    name: owner ? '문의의뢰인' : '문의지원자',
-    email: randomUUID() + '@workbridge.test',
-    password: randomUUID(),
-  });
-  const profile = owner
-    ? { companyName: '공방', industry: '교육' }
-    : { category: '개발', skills: ['React'], yearsExperience: 2, hourlyRate: 50000 };
-  await post(page, 'v1/me/profile', { role, bio: '예약 서비스 제작', ...profile });
-  if (!owner) {
-    await post(page, 'v1/me/portfolio', { title: '강의 목록', url: 'https://example.org/classes' });
-  }
-}
-
-/** 이번 검사에서만 쓰는 모집 공고를 게시하고 두 사람이 함께 열 상세 주소를 반환한다. */
-async function publish(client: Page) {
-  const draft = await post(client, 'v1/projects', {
-    title: '강의실 예약 문의 ' + randomUUID().slice(0, 8),
-    description: '날짜별 예약 목록을 개발해 주세요.',
-    category: '개발',
-    budget: 300000,
-    duration: 7,
-    deadline: new Date(Date.now() + 7 * 86400000).toISOString(),
-  });
-  const project = '/projects/' + (await draft.json()).id;
-  await post(client, 'v1' + project + '/publish');
-  return project;
-}
+import { acceptApplicant } from './helpers/browser';
+import { postTrade, publishTradeProject, registerTradeMembers, tradeWeb } from './helpers/trade-setup';
 
 /** 알림함 숫자와 섞이지 않도록 상단 메시지함 링크의 읽지 않은 건수만 확인한다. */
 async function inbox(page: Page, unread: number) {
@@ -104,12 +58,25 @@ test('공고 문의와 지원자 대화를 이어가고 프로필 문의와 계�
   browser,
   baseURL,
 }) => {
-  expect(baseURL).toBe(web);
+  expect(baseURL).toBe(tradeWeb);
   const worker = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
   try {
-    await register(client, 'CLIENT');
-    await register(worker, 'FREELANCER');
-    const project = await publish(client);
+    const workerId = await registerTradeMembers(client, worker, {
+      clientName: '문의의뢰인',
+      workerName: '문의지원자',
+      bio: '예약 서비스 제작',
+    });
+    // 문의 후 실제 지원까지 이어지는 이 검사에서는 지원자의 작업물도 등록한다.
+    await postTrade(worker, 'v1/me/portfolio', {
+      title: '강의 목록',
+      url: 'https://example.org/classes',
+    });
+    const { id } = await publishTradeProject(
+      client,
+      '강의실 예약 문의 ' + randomUUID().slice(0, 8),
+      '날짜별 예약 목록을 개발해 주세요.',
+    );
+    const project = '/projects/' + id;
     await client.goto(project);
     await expect(client.getByRole('link', { name: /지원자 관리/ })).toBeVisible();
     await expect(client.getByRole('button', { name: '채팅하기' })).toHaveCount(0);
@@ -130,8 +97,9 @@ test('공고 문의와 지원자 대화를 이어가고 프로필 문의와 계�
 
     // 지원자 목록에서는 새 대화를 만들지 않고 이전 문의와 같은 주소에서 답한다.
     await client.getByRole('link', { name: /지원자 관리/ }).click();
-    const profile = await client.getByRole('link', { name: /문의지원자/ }).getAttribute('href');
-    expect(profile).toMatch(/^\/freelancers\//);
+    await expect(client).toHaveURL(project + '/applicants');
+    const profile = '/freelancers/' + workerId;
+    await expect(client.getByRole('link', { name: /문의지원자/ })).toHaveAttribute('href', profile);
     expect(await startInquiry(client)).toBe(projectRoom);
     await read(client, question, 0);
     const reply = '네, 날짜 필터가 필요합니다.';
@@ -139,7 +107,7 @@ test('공고 문의와 지원자 대화를 이어가고 프로필 문의와 계�
     await inbox(worker, 1);
 
     // 같은 두 사람이더라도 프로필 문의는 특정 공고에 속하지 않는 별도 대화다.
-    await client.goto(profile!);
+    await client.goto(profile);
     const profileRoom = await startInquiry(client);
     expect(profileRoom).not.toBe(projectRoom);
     const direct = '다른 작업도 맡으실 수 있을까요?';
@@ -155,10 +123,8 @@ test('공고 문의와 지원자 대화를 이어가고 프로필 문의와 계�
 
     // 선정 후에는 계약 대화도 같은 메시지함에 표시되고 기존 두 문의와 구별된다.
     await client.goto(project + '/applicants');
-    await client.getByRole('button', { name: '수락', exact: true }).click();
-    await client.getByRole('button', { name: '수락하고 계약하기' }).click();
-    await expect(client).toHaveURL(/\/contracts\/[^/]+$/);
-    const contract = new URL(client.url()).pathname;
+    const contractId = await acceptApplicant(client);
+    const contract = '/contracts/' + contractId;
     const terms = '계약 조건을 함께 확인해 주세요.';
     await send(client, terms);
     await openInbox(worker, 1);

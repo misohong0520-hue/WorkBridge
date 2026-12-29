@@ -1,17 +1,20 @@
 /*
- * frontend/e2e는 사용자의 화면 조작과 서버 응답을 Playwright로 함께 검증한다.
+ * frontend/e2e/helpers는 여러 브라우저 검사에 필요한 공통 절차를 모은다.
  * 임시 담당자 권한으로 환불과 추가 08의 신고·회원 관리를 검증하고 당사자 화면에 반영되는 결과를 대조한다.
  */
 
 import { expect, type Locator, type Page } from '@playwright/test';
 import pg from 'pg';
 
+import { expectNoHorizontalScroll } from './browser';
+import { ledgerEntry, verifyLedgerTotals } from './commerce';
+import { getTradeDatabaseUrl } from './trade-setup';
+
 /** 방금 가입한 브라우저 검사 계정에만 유효 기간이 짧은 권한을 부여한다. 검증이 끝나면 부여한 권한을 정리한다. */
 export async function withTestPermissions(email: string, verify: () => Promise<void>) {
   if (!/^[-\da-f]{36}@workbridge\.test$/.test(email))
     throw Error('로컬 테스트 계정만 사용할 수 있습니다.');
-  const { tradeDatabaseUrl } = await import('../../backend/tests/trade-database.js');
-  const client = new pg.Client({ connectionString: tradeDatabaseUrl('owner') });
+  const client = new pg.Client({ connectionString: await getTradeDatabaseUrl('owner') });
   await client.connect();
   try {
     // 가입한 지 90초 이내인 계정에 권한 종류별로 한 행씩 만든다. 각 권한은 4분 뒤 만료된다.
@@ -36,13 +39,27 @@ export async function withTestPermissions(email: string, verify: () => Promise<v
 
 type Roles = { operator: Page; client: Page; freelancer: Page; title: string; id: string };
 
-/** 의뢰인의 환불 요청 전후로 결제 화면을 확인하고 담당자가 처리한 결과를 양측 거래 내역과 통계에서 대조한다. */
+/** 같은 계약에 전액 환불이 기록되고, 두 회원 모두 보관액이나 실제 지출·수익이 남지 않았는지 확인한다. */
+async function verifyRefundTotals(client: Page, freelancer: Page, id: string) {
+  await freelancer.goto('/me/earnings');
+  await client.goto('/me/payments');
+  for (const page of [client, freelancer]) {
+    await expect(ledgerEntry(page, id).getByText('환불 완료', { exact: true })).toBeVisible();
+    await verifyLedgerTotals(page, { '정산 대기': '0원', 환불액: '350,000원' });
+  }
+  await verifyLedgerTotals(freelancer, { 수수료: '0원', 순지급액: '0원' });
+  await verifyLedgerTotals(client, { 승인액: '350,000원', 순지출: '0원' });
+}
+
+/** 의뢰인의 환불 요청 전후로 결제 화면을 확인하고 담당자가 처리한 결과를 양측 거래 내역에서 대조한다. */
 async function verifyRefund({ operator, client, freelancer, title, id }: Roles) {
   await client.goto('/me/payments');
-  await client.getByText('전액 환불 요청', { exact: true }).click();
-  await client.getByLabel('사유').fill('환불 거래 테스트');
-  await client.getByRole('button', { name: '전액 환불 요청 확인' }).click();
-  await expect(client.getByRole('article').getByText('환불 처리 중')).toBeVisible();
+  const order = ledgerEntry(client, id);
+  await order.getByText('전액 환불 요청', { exact: true }).click();
+  await order.getByLabel('사유').fill('환불 거래 테스트');
+  await order.getByRole('button', { name: '전액 환불 요청 확인' }).click();
+  await expect(order.getByText('환불 처리 중', { exact: true })).toBeVisible();
+  await verifyLedgerTotals(client, { '정산 대기': '350,000원', 환불액: '0원', 순지출: '350,000원' });
   // 이전 결제 주소로 돌아와도 다시 결제할 수 없고, 담당자가 처리하면 열린 화면에 결과가 반영된다.
   await client.goto('/contracts/' + id + '/payment');
   await expect(client.getByText('환불 처리 중', { exact: true })).toBeVisible();
@@ -50,27 +67,17 @@ async function verifyRefund({ operator, client, freelancer, title, id }: Roles) 
   await operator.goto('/admin/settlements');
   await operator.getByLabel('계약 번호').fill(id);
   await operator.getByRole('button', { name: '조회', exact: true }).click();
-  const payment = operator.getByRole('article').filter({ hasText: title });
+  const payment = ledgerEntry(operator, id);
+  await expect(payment.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await payment.getByText('전액 환불 처리', { exact: true }).click();
   await payment.getByRole('button', { name: '전액 환불 처리 확인' }).click();
   await expect(payment.getByText('환불 완료', { exact: true })).toBeVisible();
   await expect(payment.getByText('처리 이력 1건')).toBeVisible();
   await expect(client.getByText('환불 완료', { exact: true })).toBeVisible({ timeout: 30000 });
   await expect(client.getByRole('button', { name: '결제 요청' })).toHaveCount(0);
-  await freelancer.goto('/me/earnings');
-  await expect(freelancer.getByRole('article').getByText('환불 완료', { exact: true })).toBeVisible();
-  await expect(freelancer.getByText('순지급액', { exact: true }).locator('..')).toContainText('0원');
-  await client.goto('/me/payments');
-  await expect(client.getByText('순지출', { exact: true }).locator('..')).toContainText('0원');
+  await verifyRefundTotals(client, freelancer, id);
   await operator.goto('/admin');
   await expect(operator.getByRole('heading', { name: '결제와 정산' })).toBeVisible();
-}
-
-/** 모바일에서 긴 신고 사유와 회원 번호, 처리 이력을 펼쳤을 때 화면이 옆으로 밀리지 않아야 한다. */
-async function verifyMobileWidth(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
 }
 
 const reviewNote = '담당자 내부 검토 기록';
@@ -111,7 +118,7 @@ async function verifyReportQueue(operator: Page, client: Page, issue: string) {
   const history = report.getByRole('list', { name: '최근 처리 이력' });
   await expect(history.getByRole('listitem')).toHaveCount(3);
   for (const reason of [reviewNote, decision, closingNote]) await expect(history).toContainText(reason);
-  await verifyMobileWidth(operator);
+  await expectNoHorizontalScroll(operator);
 }
 
 /** 필터에 맞는 목록을 받을 때까지 기다려 로딩 중 일시적으로 비어 있는 화면을 검색 결과로 오인하지 않게 한다. */
@@ -218,7 +225,7 @@ async function verifyMember(operator: Page, freelancer: Page, freelancerId: stri
   await expect(member.getByRole('listitem')).toHaveCount(2);
   await expect(member).toContainText('테스트 계정 이용 제한');
   await expect(member).toContainText('테스트 계정 제한 해제');
-  await verifyMobileWidth(operator);
+  await expectNoHorizontalScroll(operator);
 }
 
 /** 같은 거래의 의뢰인과 프리랜서를 이용해 환불부터 신고 접수, 담당자 처리와 회원 관리까지 이어서 확인한다. */

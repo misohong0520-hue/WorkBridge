@@ -39,6 +39,10 @@ jobs:
       - run: npm run test:e2e
         env:
           E2E_USE_BUILD: '1'
+      # 예시 회원과 공고를 준비한 별도 DB에서 마켓 API와 브라우저 검사도 실행한다.
+      - run: npm run test:market
+        env:
+          E2E_USE_BUILD: '1'
       # 앞 단계가 실패하더라도 이 작업에서 시작한 로컬 DB를 정리한다.
       - if: always()
         run: npm run db:stop
