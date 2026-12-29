@@ -3,7 +3,7 @@
   "info": {
     "title": "WorkBridge API",
     "version": "1.0.0",
-    "description": "Better Auth 세션 쿠키를 사용합니다. 결제와 정산은 테스트 전용입니다. 실시간 알림은 backend/docs/api.md의 Socket.IO 명세를 참조하세요."
+    "description": "Better Auth 세션 쿠키를 사용합니다. 결제와 정산은 테스트 전용입니다. 실시간 알림은 backend/docs/api.md의 Socket.IO 명세를 참조하세요.\n\n/api/v1 변경 요청은 본문을 읽기 전에 출처를 확인합니다. 허용되지 않은 출처는 403 ORIGIN으로 거절합니다.\n\n업무 API의 JSON 본문 오류는 BAD_BODY로 응답합니다. 잘못된 형식은 400, 1 MiB 초과는 413, 지원하지 않는 문자 인코딩이나 압축 방식은 415입니다."
   },
   "servers": [
     {
@@ -3761,6 +3761,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DB 확인에 실패했습니다. 잠시 후 상태를 다시 조회하세요. (DATABASE_UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }

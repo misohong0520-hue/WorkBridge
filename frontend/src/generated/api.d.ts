@@ -30,6 +30,15 @@ export interface paths {
                         "application/json": components["schemas"]["Health"];
                     };
                 };
+                /** @description DB 확인에 실패했습니다. 잠시 후 상태를 다시 조회하세요. (DATABASE_UNAVAILABLE) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
                 /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
                 default: {
                     headers: {

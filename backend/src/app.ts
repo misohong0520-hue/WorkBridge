@@ -1,6 +1,6 @@
 /*
  * backend/src는 HTTP 요청, 실시간 통신과 별도 실행기를 각각의 서비스에 연결한다.
- * Express 앱을 조립한다. 위에서 아래로 공통 보안 설정, 인증과 기능별 경로, 오류 처리를 거친다.
+ * Express 앱에서 인증 요청을 먼저 분리하고 업무 요청의 출처와 본문, DB 상태, 기능별 경로와 오류 처리를 연결한다.
  */
 
 import { toNodeHandler } from 'better-auth/node';
@@ -60,8 +60,8 @@ if (env.NODE_ENV === 'development') {
 }
 // 인증 요청의 본문은 Better Auth가 직접 읽도록 일반 API의 JSON 처리보다 먼저 연결한다.
 app.all('/api/auth/*splat', toNodeHandler(auth));
-// 데이터를 바꾸는 요청은 허용한 화면에서 시작했는지 추가로 확인한다.
-app.use('/api/v1', express.json({ limit: '1mb' }), (req, _res, next) => {
+// 허용되지 않은 변경 요청은 본문 형식과 관계없이 거절하도록 JSON을 읽기 전에 출처를 확인한다.
+app.use('/api/v1', (req, _res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     const origin = req.get('origin');
     // 브라우저는 로그인 쿠키를 자동으로 보낼 수 있다. 쿠키가 붙은 변경 요청은 어느 화면에서 왔는지 알 수 없어도 거부한다.
@@ -75,9 +75,19 @@ app.use('/api/v1', express.json({ limit: '1mb' }), (req, _res, next) => {
   }
   next();
 });
+app.use('/api/v1', express.json({ limit: '1mb' }));
 // DB가 실제 쿼리에 응답해야 서비스 상태와 로그인, 견적, 결제 등의 사용 가능 여부를 반환한다.
 app.get('/api/v1/health', async (_req, res) => {
-  await prisma.$queryRaw`SELECT 1`;
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch {
+    // 접속 정보가 포함될 수 있는 오류 원문은 보내지 않고, DB 점검 실패만 일시적인 서비스 중단으로 구분한다.
+    throw new AppError(
+      503,
+      '데이터베이스 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      'DATABASE_UNAVAILABLE',
+    );
+  }
   res.json({ status: 'ok', googleEnabled, ...getFeatures(env) });
 });
 // 파일 전송 경로는 라우터에 도착하기 전에 분당 요청 횟수를 확인한다. 포트폴리오와 프로필 사진은 따로 센다.

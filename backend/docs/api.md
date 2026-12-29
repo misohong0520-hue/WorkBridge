@@ -36,17 +36,19 @@
 ## 요청과 응답 규칙
 
 - JSON 본문은 `Content-Type: application/json`으로 전송한다. 업무 API의 JSON 제한은 1 MiB다. 파일은 `multipart/form-data`로 보낸다. 경로의 `:id`는 실제 식별자로 교체한다. 표에서 `?`를 붙인 입력 필드는 선택 사항이다.
-- 브라우저는 세션 쿠키를 포함해 요청한다. 로컬에서는 `credentials: "include"`를 설정한다. 쿠키가 있는 변경 요청에는 설정한 프론트 주소와 같은 `Origin`이 필요하다. 서버가 세션, 기본 프로필과 대상 소유권을 확인한다.
+- 브라우저는 세션 쿠키를 포함해 요청한다. 로컬에서는 `credentials: "include"`를 설정한다. 서버가 세션, 기본 프로필과 대상 소유권을 확인한다.
+- `/api/v1`의 변경 요청은 JSON을 읽기 전에 출처를 확인한다. `Origin`이 설정된 프론트 주소와 다르거나, 쿠키가 있는데 `Origin`이 없거나, `Sec-Fetch-Site`가 `cross-site`이면 403 `ORIGIN`으로 거절한다. `/api/auth`의 본문과 출처는 Better Auth가 직접 처리한다.
 - 성공은 별도 표시가 없으면 HTTP 200이다. 객체나 배열을 직접 반환한다. 금액은 원화 정수, 기간은 일 단위 정수, 시각은 ISO 8601 문자열이다.
 - 업무 오류는 보통 `{code,message,fields?}`다. 예를 들어 이미 지원한 공고에 다시 지원하면 HTTP 409와 `{"code":"ALREADY_APPLIED","message":"이미 지원한 공고입니다."}`를 받는다. 인증 모듈과 업로드 요청 제한은 자체 오류 형식을 쓸 수 있다.
 
 | 상태 | 의미와 호출자 처리 |
 | --- | --- |
-| 400, 413, 422 | 잘못된 입력, 요청 크기 초과, 처리할 수 없는 견적을 구분한다. `INVALID_INPUT`의 `fields`에 오류가 난 필드 경로가 담긴다. |
+| 400, 413, 415 | 업무 API의 JSON 형식 오류는 400, 1 MiB 초과는 413, 지원하지 않는 문자 인코딩이나 압축 방식은 415다. 세 경우 모두 `BAD_BODY`로 응답한다. 400 `INVALID_INPUT`은 입력값 검사 오류로, `fields`에 해당 필드 경로가 담긴다. |
 | 401, 403, 404 | 로그인 필요, 역할·소유권·출처 불일치, 리소스 없음 또는 비공개 대상이다. |
 | 409 | 중복·상태·버전 충돌이다. 상세를 재조회한 뒤 현재 가능한 동작을 안내한다. |
+| 422 | 견적 등 요청 내용을 처리할 수 없는 경우다. 오류 코드에 맞춰 분석 범위나 견적 항목을 확인한다. |
 | 429 | 요청 제한이다. 개인 거래 시작·주문·승인·재조회는 회원별 합산 분당 20회, 견적 생성은 사용자별로 분당 5회, 채팅 첨부는 사용자별로 분당 15회다. 포트폴리오 등록·공개 범위 변경은 IP별로 분당 15회, 프로필 사진은 10회, 토스 Webhook은 90회다. |
-| 500, 502, 503, 504 | 내부 오류, 외부 서비스 응답 문제, 설정·사용 한도 문제, 응답 시간 초과다. 결제 승인 결과가 불분명하면 기존 주문부터 조회한다. |
+| 500, 502, 503, 504 | 내부 오류, 외부 서비스 응답 문제, 서비스 이용 불가, 응답 시간 초과다. 결제 승인 결과가 불분명하면 기존 주문부터 조회한다. |
 
 ## 1. 로그인과 온보딩
 
@@ -69,7 +71,7 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 
 | 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
 | --- | --- | --- |
-| `GET /health` | 공개 | DB 확인 후 `status`, `aiProvider`, 설정 여부 `googleEnabled`, `aiEnabled`, `s3Enabled`, `tossEnabled`, 동작 가능 여부 `estimateEnabled`, `uploadEnabled`, `mockPaymentsEnabled`를 반환한다. 토스 설정 시 공개 테스트 키 `tossClientKey`를 포함한다. CLI나 외부 API를 호출하지 않는다. |
+| `GET /health` | 공개 | DB 확인에 실패하면 503 `DATABASE_UNAVAILABLE`을 반환한다. 성공하면 `status: "ok"`, `aiProvider`, 설정 여부 `googleEnabled`, `aiEnabled`, `s3Enabled`, `tossEnabled`, 동작 가능 여부 `estimateEnabled`, `uploadEnabled`, `mockPaymentsEnabled`를 반환한다. 토스 설정 시 공개 테스트 키 `tossClientKey`를 포함한다. CLI나 외부 API를 호출하지 않는다. |
 | `GET /me` | 로그인 | `{id,name,image,email,profile,missingFields,permissions}`. 프로필에는 본인의 비공개 항목도 포함한다. 온보딩 전에는 `profile: null`이다. |
 | `POST /me/profile` | 로그인. `role`과 선택 프로필 필드 | 201, 새 프로필. 역할은 `CLIENT` 또는 `FREELANCER`다. 중복 생성은 409다. |
 | `PATCH /me/profile` | 본인. 아래 역할별 필드 중 하나 이상 | 수정된 프로필. 역할은 변경할 수 없다. |

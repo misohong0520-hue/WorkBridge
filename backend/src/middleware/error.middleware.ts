@@ -1,6 +1,6 @@
 /*
  * middleware는 개별 기능에 들어가기 전의 검사와 요청 처리 후의 오류 응답을 공통으로 맡는다.
- * 기능별 오류와 입력, 파일, DB 오류를 브라우저가 처리할 수 있는 일관된 HTTP 응답으로 변환한다.
+ * 업무·DB 오류와 요청 본문의 형식, 크기, 인코딩 및 첨부 오류를 브라우저가 처리할 수 있는 일관된 HTTP 응답으로 변환한다.
  */
 
 import type { ErrorRequestHandler } from 'express';
@@ -53,10 +53,14 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, nex
       return;
     }
   }
-  if (error instanceof Error && 'status' in error && [400, 413].includes(Number(error.status))) {
-    res
-      .status(Number(error.status))
-      .json({ code: 'BAD_BODY', message: '요청 형식 또는 크기를 확인해 주세요.' });
+  // Express가 거절한 요청 본문은 상태 코드를 유지하되 입력 내용이나 파서의 오류 원문은 돌려주지 않는다.
+  if (error instanceof Error && 'status' in error && [400, 413, 415].includes(Number(error.status))) {
+    const status = Number(error.status);
+    const message =
+      status === 415
+        ? '지원하지 않는 문자 인코딩 또는 압축 방식입니다.'
+        : '요청 형식 또는 크기를 확인해 주세요.';
+    res.status(status).json({ code: 'BAD_BODY', message });
     return;
   }
   console.error(

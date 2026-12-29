@@ -277,7 +277,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 ### 로그인한 회원을 확인하는 과정
 
 1. [가입 페이지](./frontend/src/app/sign-up/page.tsx)와 [로그인 페이지](./frontend/src/app/sign-in/page.tsx)에서 [`AuthForm.tsx`](./frontend/src/features/auth/AuthForm.tsx) 파일을 찾는다. 이메일과 Google 버튼이 [Better Auth 클라이언트](./frontend/src/lib/auth-client.ts)로 어떤 요청을 보내는지 확인한다.
-2. [`app.ts`](./backend/src/app.ts)에서 `/api/auth/*`를 찾는다. Better Auth가 인증 요청 본문을 직접 읽도록 일반 업무 요청의 JSON 처리보다 먼저 연결한다. [`auth.ts`](./backend/src/lib/auth.ts)에서 세션과 로그인 방식을, [`auth.prisma`](./backend/prisma/schema/auth.prisma)에서 회원과 세션의 연결을 본다.
+2. [`app.ts`](./backend/src/app.ts)에서 `/api/auth/*`를 찾는다. Better Auth가 인증 요청 본문을 직접 읽도록 일반 업무 요청의 JSON 처리보다 먼저 연결한다. `/api/v1`에서 데이터를 바꾸는 요청은 [출처 검사](./backend/docs/api.md#요청과-응답-규칙)를 먼저 통과해야 본문을 읽는다. [`auth.ts`](./backend/src/lib/auth.ts)에서 세션과 로그인 방식을, [`auth.prisma`](./backend/prisma/schema/auth.prisma)에서 회원과 세션의 연결을 본다.
 3. 로그인 후 [`useMe.ts`](./frontend/src/features/auth/useMe.ts)에서 `GET /api/v1/me`로 현재 회원을 조회한다. [`auth.middleware.ts`](./backend/src/middleware/auth.middleware.ts)에서 세션으로 확인한 회원을 `req.user`에 담는다. [`profile.route.ts`](./backend/src/modules/profile/profile.route.ts)에서 내 프로필과 공개 프로필의 경로를 비교한다.
 4. [`Onboarding.tsx`](./frontend/src/features/auth/Onboarding.tsx)는 이미 프로필이 있는 회원의 첫 활동 선택을 건너뛴다. [`redirect.ts`](./frontend/src/features/auth/redirect.ts)는 로그인 전 보던 안전한 내부 주소(`next`)가 있으면 그곳으로 돌아갈 수 있게 한다. 돌아갈 주소가 없으면 의뢰인으로 시작한 회원은 `/me/projects`, 프리랜서로 시작한 회원은 `/projects`로 이동한다.
 
@@ -507,7 +507,7 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 
 [외부 서비스 발급·연결 가이드](./backend/docs/external-services.md)에서 Google 로그인, 견적, 토스페이먼츠와 파일 저장 설정을 확인한다. 아래 세 가지 확인 방법의 범위가 다르다.
 
-- [API 상태](http://localhost:4000/api/v1/health)는 [서버](./backend/src/app.ts)가 DB에서 `SELECT 1`을 실행한 뒤 [설정에 따른 기능 상태](./backend/src/config/features.ts)를 돌려준다. 예를 들어 `tossEnabled`가 참이어도 카드 승인까지 성공했는지는 별도로 확인해야 한다.
+- [API 상태](http://localhost:4000/api/v1/health)는 [서버](./backend/src/app.ts)가 DB에서 `SELECT 1`을 실행한 뒤 [설정에 따른 기능 상태](./backend/src/config/features.ts)를 돌려준다. DB 점검에 실패하면 접속 정보 없이 503과 `DATABASE_UNAVAILABLE`을 반환한다. 예를 들어 `tossEnabled`가 참이어도 카드 승인까지 성공했는지는 별도로 확인해야 한다.
 - 개발 환경의 [API 문서 화면](http://localhost:4000/api/docs)과 [명세 JSON](http://localhost:4000/api/openapi.json)에서 요청 주소와 입력 형식을 볼 수 있다. 문서 화면에서 직접 요청을 보내는 기능은 꺼져 있다.
 - Google 로그인은 [서버 환경 설정](./backend/src/config/env.ts)에서 개발용 파일의 우선순위를 확인하고, 가입 화면에서 Google 인증 후 원래 사이트로 돌아와 세션이 생성되는지 검사한다. [AWS 운영 설정](./backend/docs/external-services.md#비밀값을-출력하지-않고-적용하기)은 로컬과 별도로 관리한다.
 
@@ -583,9 +583,9 @@ npm run test:e2e
 | [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
 | [백엔드](#백엔드-파일-안내) | 140 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
-| [테스트와 운영 도구](#테스트와-운영-도구) | 67 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
+| [테스트와 운영 도구](#테스트와-운영-도구) | 68 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **453개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 438개(`frontend` 211개, `backend` 227개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **454개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 439개(`frontend` 211개, `backend` 228개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -698,7 +698,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 작업물 등록 방식, 후기의 `targetRole`과 태그, 공고 검색 조건, 개인 거래 승인·재조회 오류, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 상태 확인의 503 응답, 작업물 등록 방식, 후기의 `targetRole`과 태그, 공고 검색 조건, 개인 거래 승인·재조회 오류, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -975,7 +975,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`server.ts`](./backend/src/server.ts) | API 서버의 시작점이다. DB 연결을 확인하고 Express와 Socket.IO를 같은 포트에서 열며 마감 작업을 시작한다. |
-| [`app.ts`](./backend/src/app.ts) | 인증과 업무 경로, 공통 보안·오류 처리와 상태 조회를 연결한다. 견적과 계약 라우터를 `/api/v1`에 각각 등록한다. |
+| [`app.ts`](./backend/src/app.ts) | 인증 요청을 먼저 분리한다. 업무 API에서는 변경 요청의 출처를 확인한 뒤 JSON을 읽고 상태 조회와 기능별 경로, 공통 오류 처리를 연결한다. |
 | [`config/env.ts`](./backend/src/config/env.ts) | 서버 환경 변수를 검사한다. 개발 중 지정된 Google 설정 파일이 있으면 그 파일에서 로그인 설정 두 항목을 우선 읽는다. |
 | [`config/features.ts`](./backend/src/config/features.ts) | 현재 환경의 설정값을 기준으로 견적·업로드·회원 간 결제의 사용 가능 여부를 정한다. 외부 서버와의 연결 성공은 별도로 확인한다. |
 | [`lib/auth.ts`](./backend/src/lib/auth.ts) | Better Auth를 Prisma에 연결하고 이메일과 Google 로그인, 세션 쿠키와 로그아웃 후 처리를 설정한다. |
@@ -992,7 +992,7 @@ npm run test:e2e
 | [`auth.middleware.ts`](./backend/src/middleware/auth.middleware.ts) | 브라우저가 보낸 세션에서 로그인 사용자를 찾고 기능별 요청 처리기가 사용할 req.user를 구성한다. |
 | [`admin.middleware.ts`](./backend/src/middleware/admin.middleware.ts) | 관리자 권한과 회원 이용 제한을 확인한다. 로그인 여부는 auth.middleware에서 먼저 검사한다. |
 | [`validate.middleware.ts`](./backend/src/middleware/validate.middleware.ts) | 기능마다 다른 요청 본문 규칙을 Express 경로에서 동일한 방식으로 적용한다. |
-| [`error.middleware.ts`](./backend/src/middleware/error.middleware.ts) | 기능별 오류와 입력, 파일, DB 오류를 브라우저가 처리할 수 있는 일관된 HTTP 응답으로 변환한다. |
+| [`error.middleware.ts`](./backend/src/middleware/error.middleware.ts) | 업무·첨부·DB 오류를 HTTP 응답으로 바꾼다. 잘못된 JSON은 400, 1 MiB 초과는 413, 지원하지 않는 인코딩은 415로 구분한다. |
 
 ### 회원과 프로필 API
 
@@ -1237,7 +1237,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`index.ts`](./backend/src/openapi/index.ts) | 서비스 상태와 각 기능의 경로를 등록한 뒤 서버 문서 화면과 JSON 내보내기가 공유할 명세를 만든다. |
+| [`index.ts`](./backend/src/openapi/index.ts) | DB 상태 확인의 정상 응답과 장애 시 503 응답, 공통 요청 규칙과 각 기능의 경로를 문서 화면과 JSON 명세에 담는다. |
 | [`registry.ts`](./backend/src/openapi/registry.ts) | 각 경로의 요약과 선택 상세 설명, Zod 스키마를 공통 규칙에 따라 OpenAPI 문서 항목으로 변환한다. |
 | [`account.ts`](./backend/src/openapi/account.ts) | 인증과 본인 전용 정보, 역할별 프로필 공개 조건, 사진·포트폴리오 등록 방법과 파일 검사 오류를 정의한다. |
 | [`market.ts`](./backend/src/openapi/market.ts) | 공고 검색어와 필터의 일치 기준, 북마크와 추천의 프로필 조건, 추천 건수, 지원 결정과 마감 알림, 후기 알림 이동 주소를 명세에 담는다. |
@@ -1324,7 +1324,7 @@ npm run test:e2e
 
 ## 테스트와 운영 도구
 
-웹 관련 파일 17개와 서버 관련 파일 50개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
+웹 관련 파일 17개와 서버 관련 파일 51개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
 
 - [브라우저에서 확인하는 동작](#브라우저에서-확인하는-동작) · [거래 검사에 쓰는 도구](#거래-검사에-쓰는-도구) · [회원과 마켓 검사](#회원과-마켓-검사) · [견적과 외부 연동 검사](#견적과-외부-연동-검사)
 - [거래와 운영 기능 검사](#거래와-운영-기능-검사) · [화면 안내와 브라우저 도구](#화면-안내와-브라우저-도구) · [백엔드 기술 문서](#백엔드-기술-문서) · [설치와 실행 도구](#설치와-실행-도구)
@@ -1369,6 +1369,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
+| [`app.test.ts`](./backend/tests/app.test.ts) | 인증과 DB를 대체하고 상태 점검 실패와 복구, 출처 확인 순서, 인코딩, 1 MiB 경계와 없는 경로의 오류를 HTTP 응답과 대조한다. |
 | [`profile.test.ts`](./backend/tests/profile.test.ts) | 프리랜서 찾기의 조건과 기본값, 프로필 부분 수정, 포트폴리오 링크 및 공개 범위의 입력 규칙을 검사한다. |
 | [`profile-requirements.test.ts`](./backend/tests/profile-requirements.test.ts) | 활동별로 필요한 필드와 기술명 표준화, 평가 대상에 맞는 후기 태그 및 기존 입력 형식의 호환성을 확인한다. |
 | [`profile-completion.test.ts`](./backend/tests/profile-completion.test.ts) | 공고 게시와 지원 전에 빠진 프로필 항목을 정확히 알려주는지 검사한다. 신입 경력 0년도 입력값으로 본다. |
@@ -1436,8 +1437,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 실시간 연결의 세션 폐기, 이미지 검사, 후기 공개 범위와 이동 주소, 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 작업물 등록, 후기 응답과 알림 주소, 공고 검색과 마감 알림, 개인 거래 승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
+| [`api.md`](./backend/docs/api.md) | 상태 조회와 요청 오류, 실시간 연결의 세션 폐기, 이미지 검사, 후기 공개 범위와 이동 주소, 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | DB 상태 확인과 실패 응답, 작업물 등록, 후기 응답과 알림 주소, 공고 검색과 마감 알림, 개인 거래 승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
 | [`erd.md`](./backend/docs/erd.md) | 환불 재시도와 정산 불일치 이력, 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 워커의 소켓 인계·종료, 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 
