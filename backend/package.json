@@ -43,6 +43,7 @@
     "@types/supertest": "^6",
     "@types/swagger-ui-express": "^4",
     "prisma": "7.10.1",
+    "socket.io-client": "^4.8",
     "supertest": "^7",
     "tsx": "^4"
   }

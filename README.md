@@ -118,7 +118,7 @@ project3/
 | 파일 | 역할과 읽는 방법 |
 | --- | --- |
 | [`package.json`](./package.json) | `workspaces`는 npm이 함께 관리할 두 앱을, `scripts`는 명령 이름과 실제 실행할 작업을 담는다. `engines`에서 필요한 Node.js 버전을, `devDependencies`에서 공통 개발 도구를 찾는다. 앱별 라이브러리는 [웹](./frontend/package.json)과 [서버](./backend/package.json)에도 따로 적혀 있다. |
-| [`package-lock.json`](./package-lock.json) | npm이 두 앱의 패키지와 그 패키지가 다시 사용하는 라이브러리의 정확한 버전을 기록한다. 다른 PC에서 `npm ci`를 실행하면 이 구성을 기준으로 설치한다. 버전 범위는 `package.json`에서 확인하고, 잠금 파일은 npm이 갱신하도록 둔다. |
+| [`package-lock.json`](./package-lock.json) | npm이 두 앱의 패키지와 그 패키지가 다시 사용하는 라이브러리의 정확한 버전을 기록한다. 서버의 실시간 통신 테스트와 웹에서 함께 쓰는 `socket.io-client`도 여기서 버전을 확인한다. 다른 PC에서 `npm ci`를 실행하면 이 구성을 기준으로 설치한다. 버전 범위는 `package.json`에서 확인하고, 잠금 파일은 npm이 갱신하도록 둔다. |
 
 **Git과 코드 작성 규칙을 정하는 파일 4개**
 
@@ -450,6 +450,8 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 ### 실행 명령과 관련 문서
 
 [개발 서버 시작 순서](#최상위에서-두-앱으로-이어지는-순서)와 [검증 명령](#검증하기)을 참고한다. TypeScript 검사 범위는 [웹 설정](./frontend/tsconfig.json)과 [서버 설정](./backend/tsconfig.json), 서버 배포용 컴파일 범위는 [빌드 설정](./backend/tsconfig.build.json)에서 확인한다. [DB 함수와 변경 이력](./backend/docs/erd.md#postgresql-함수와-변경-이력)에는 SQL 원본과 호출 위치를 연결했다.
+
+서버에서 `npm run build -w backend`가 타입 오류로 실패하면 기존 `backend/dist/`에 마지막으로 성공한 빌드가 남을 수 있다. 오류를 고치고 빌드 성공을 확인한 뒤 `npm run start -w backend`를 실행한다.
 
 [구현계획서](./구현계획서.md) · [개발 지침](./AGENTS.md) · [라이브러리](./라이브러리-추천.md) · [서버 인터페이스](./backend/docs/api.md) · [ERD와 RLS](./backend/docs/erd.md) · [OpenAPI](./backend/docs/openapi.json) · [AWS 업데이트](#aws-업데이트-전-확인-사항)
 
@@ -1256,8 +1258,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`package.json`](./backend/package.json) | Express 서버의 개발·빌드·시작과 Prisma 관련 명령, 자필 서명 처리용 `sharp` 등 사용 패키지를 선언한다. 테스트 명령은 루트의 `package.json`에 있다. |
-| [`tsconfig.json`](./backend/tsconfig.json) | 서버, Prisma, 테스트와 스크립트의 타입 검사 기준과 Node.js 모듈 해석 방식을 정한다. |
+| [`package.json`](./backend/package.json) | Express 서버의 개발·빌드·시작과 Prisma 관련 명령, 자필 서명 처리용 `sharp` 등 사용 패키지를 선언한다. 실시간 연결 테스트에서 직접 사용하는 `socket.io-client`는 개발 의존성에 포함한다. 테스트 명령은 루트의 `package.json`에 있다. |
+| [`tsconfig.json`](./backend/tsconfig.json) | 서버·Prisma 설정·테스트·스크립트의 TypeScript 파일을 검사한다. 기본 검사는 파일을 생성하지 않고, 이 설정을 상속한 서버 빌드는 타입 오류가 있으면 `dist/`에 쓰지 않는다. |
 | [`tsconfig.build.json`](./backend/tsconfig.build.json) | 서버 배포용으로 `src/`의 TypeScript만 컴파일해 `dist/`에 자바스크립트를 만든다. |
 | [`.env.example`](./backend/.env.example) | 서버가 읽는 환경 변수의 예시다. 앱이 쓰는 DB 연결과 스키마 변경용 연결을 구분해 둔다. |
 | [`prisma.config.ts`](./backend/prisma.config.ts) | Prisma CLI가 읽는 스키마와 변경 이력의 위치, DB 접속 주소의 우선순위를 정한다. |

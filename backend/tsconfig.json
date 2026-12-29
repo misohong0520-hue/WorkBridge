@@ -6,6 +6,7 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "noEmit": true,
+    "noEmitOnError": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "types": ["node"]
