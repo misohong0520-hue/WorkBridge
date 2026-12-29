@@ -9,6 +9,7 @@ import { InquiryButton } from '@/features/chat/InquiryButton';
 import { DirectInviteButton } from '@/features/direct-invitations/DirectInviteButton';
 import { ReportButton } from '@/features/moderation/ReportButton';
 import { PracticeStart } from '@/features/practice-trades/PracticeStart';
+import { formatCurrency } from '@/utils/currency';
 import { isDemoRecord } from '@/utils/demo';
 
 import type { Freelancer, FreelancerReview } from '../profile.types';
@@ -36,7 +37,7 @@ export function FreelancerProfile({ person }: { person: Freelancer }) {
           {[
             profile.category,
             profile.yearsExperience != null && '경력 ' + profile.yearsExperience + '년',
-            profile.hourlyRate && '시간당 ' + profile.hourlyRate.toLocaleString('ko-KR') + '원',
+            profile.hourlyRate && '시간당 ' + formatCurrency(profile.hourlyRate),
           ]
             .filter(Boolean)
             .join(' · ')}

@@ -1,6 +1,6 @@
 /*
  * features/contracts 폴더는 조건 협상부터 서명, 납품과 검수까지 계약 진행에 필요한 기능을 모은다.
- * 이 파일은 계약과 주문의 API 타입을 가져와 화면에서 쓸 상태 이름과 금액·날짜 변환을 제공한다.
+ * 이 파일은 계약과 주문의 API 타입을 가져와 화면에서 쓸 상태 이름과 날짜 변환을 제공한다.
  */
 
 import type { components } from '@/generated/api';
@@ -23,11 +23,6 @@ export const statusName: Record<ContractStatus, string> = {
   ENDED: '협상 종료',
   CANCELLED: '프로젝트 취소',
 };
-
-/** 원 단위 숫자에 한국식 자릿수 구분과 통화 단위를 붙인다. */
-export function formatMoney(amount: number) {
-  return amount.toLocaleString('ko-KR') + '원';
-}
 
 /** 서버가 보낸 시각을 한국 시간대로 변환해 날짜와 시각을 함께 표시한다. */
 export function formatDate(time: string) {

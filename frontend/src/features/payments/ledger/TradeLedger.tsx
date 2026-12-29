@@ -14,10 +14,10 @@ import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
 import type { Me } from '@/features/auth/useMe';
-import { formatMoney } from '@/features/contracts/contract.types';
 import { PracticeList } from '@/features/practice-trades/PracticeList';
 import type { components } from '@/generated/api';
 import { api } from '@/lib/api';
+import { formatCurrency } from '@/utils/currency';
 
 import { labels } from '../components/PaymentStatusBadge';
 import { LedgerEntry } from './LedgerEntry';
@@ -154,7 +154,7 @@ function Totals({ view, summary: s }: { view: View; summary: Ledger['summary'] }
         {Object.entries(values).map(([label, value]) => (
           <div key={label} className="rounded-xl bg-slate-50 p-4">
             <dt className="text-sm text-slate-600">{label}</dt>
-            <dd className="mt-1 text-lg font-bold tabular-nums">{formatMoney(value)}</dd>
+            <dd className="mt-1 text-lg font-bold tabular-nums">{formatCurrency(value)}</dd>
           </div>
         ))}
       </dl>

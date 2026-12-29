@@ -13,8 +13,9 @@ import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
 import { PracticeList } from '@/features/practice-trades/PracticeList';
+import { formatCurrency } from '@/utils/currency';
 
-import { formatMoney, statusName } from '../contract.types';
+import { statusName } from '../contract.types';
 import { useContracts } from '../hooks/useContracts';
 
 /** 세션과 계약 조회 오류를 나누어 재시도를 제공한다. 개인 거래 기록과 실제 계약이 모두 비었을 때 쓸 안내도 준비한다. */
@@ -67,7 +68,7 @@ export function ContractList() {
                   <span className="text-xs font-bold text-blue-700">{statusName[contract.status]}</span>
                   <h2 className="my-1 truncate text-lg font-bold">{contract.project.title}</h2>
                   <p className="text-sm text-slate-600">
-                    {other.name} · {contract.amount ? formatMoney(contract.amount) : '금액 협의 중'}
+                    {other.name} · {contract.amount ? formatCurrency(contract.amount) : '금액 협의 중'}
                   </p>
                 </div>
                 <ArrowUpRight aria-hidden size={20} className="text-slate-400" />

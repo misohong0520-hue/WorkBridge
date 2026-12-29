@@ -1,6 +1,6 @@
 /*
  * features/projects/manage 폴더는 공고의 작성과 수정부터 게시, 지원 현황 확인과 모집 마감까지 담당한다.
- * 이 파일은 공고의 날짜와 원화 표시를 통일하고 화면에서 모집 진행 여부를 판단한다.
+ * 이 파일은 공고 날짜를 한국 시각으로 표시하고 화면에서 모집 진행 여부를 판단한다.
  */
 
 import { isAfter } from 'date-fns';
@@ -25,11 +25,6 @@ export function formatProjectDate(iso: string) {
 /** 한국 시각 기준의 날짜를 날짜 입력란이 받는 YYYY-MM-DD 형태로 반환한다. */
 export function formatDeadlineInput(date: Date) {
   return numericDate.format(date);
-}
-
-/** 원 단위 숫자에 천 단위 구분 기호와 원 표시를 붙인다. */
-export function formatCurrency(won: number) {
-  return `${won.toLocaleString('ko-KR')}원`;
 }
 
 /** 서버의 모집 판정과 같이 마감 시각 직전까지만 허용한다. 마감일을 읽을 수 없어도 지원을 열지 않는다. */

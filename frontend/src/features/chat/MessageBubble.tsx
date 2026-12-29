@@ -6,9 +6,10 @@
  */
 
 import { Button } from '@/components/ui/button';
-import { type Contract, formatDate, formatMoney } from '@/features/contracts/contract.types';
+import { type Contract, formatDate } from '@/features/contracts/contract.types';
 import { useContractAction } from '@/features/contracts/hooks/useContracts';
 import { API_ORIGIN } from '@/lib/api';
+import { formatCurrency } from '@/utils/currency';
 
 import type { Message } from './chat.api';
 
@@ -43,7 +44,7 @@ function Proposal({ contract, message, mine, onOffer }: Required<Omit<Props, 're
         제{offer.version}안 · {status}
       </p>
       <p className="font-bold">
-        {formatMoney(offer.amount)} / {offer.duration}일
+        {formatCurrency(offer.amount)} / {offer.duration}일
       </p>
       <p className="break-words whitespace-pre-wrap">{offer.scope}</p>
       {active && !mine && (

@@ -11,8 +11,8 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import type { Me } from '@/features/auth/useMe';
-import { formatMoney } from '@/features/contracts/contract.types';
 import { api } from '@/lib/api';
+import { formatCurrency } from '@/utils/currency';
 
 import type { Entry, View } from './TradeLedger';
 
@@ -40,7 +40,7 @@ function actions(view: View, item: Entry, me: Me) {
       path: '/admin/refunds/' + item.refund.id + '/process',
       needsReason: false,
       explanation:
-        formatMoney(item.amount) + ' 전액을 환불합니다. 처리된 거래는 다시 정산할 수 없습니다.',
+        formatCurrency(item.amount) + ' 전액을 환불합니다. 처리된 거래는 다시 정산할 수 없습니다.',
     });
   if (
     item.provider === 'TOSS' &&

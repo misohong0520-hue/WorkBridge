@@ -16,9 +16,10 @@ import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
 import { ProjectStatusBadge } from '@/features/projects/components/ProjectStatusBadge';
 import type { Project } from '@/features/projects/project.types';
+import { formatCurrency } from '@/utils/currency';
 
 import { getMyProjects } from './project.api';
-import { formatCurrency, formatProjectDate } from './project.format';
+import { formatProjectDate } from './project.format';
 
 /** 접근 확인을 마친 회원에게 공고 등록 링크와 본인이 작성한 프로젝트 목록을 제공한다. */
 export function MyProjects() {

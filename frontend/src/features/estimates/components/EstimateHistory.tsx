@@ -8,9 +8,10 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@/utils/currency';
 
 import { getEstimate, getEstimateHistory, type SavedEstimate } from '../estimate.api';
-import { difference, EstimateReport, won } from './EstimateReport';
+import { difference, EstimateReport } from './EstimateReport';
 
 type Props = {
   projectId: string;
@@ -90,7 +91,7 @@ export function EstimateHistory({ projectId, version, budget, current, busy, onA
                     {entry.id === current?.id && ' · 이번 분석'}
                     {!current && entry.id === baseline && ' · 비교 기준'}
                   </span>
-                  <strong>{won(entry.total)}</strong>
+                  <strong>{formatCurrency(entry.total)}</strong>
                 </button>
               ))}
               {list.hasNextPage && (

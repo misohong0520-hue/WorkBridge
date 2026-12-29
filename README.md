@@ -141,7 +141,7 @@ project3/
 
 ### 두 앱의 내부 구조
 
-**화면에서 보이는 것**은 [frontend](./frontend), **누가 무엇을 할 수 있는지 판단하고 저장하는 곳**은 [backend](./backend)다. 예를 들어 공고에 표시된 금액에 쉼표를 붙이는 코드는 웹에서, 그 금액을 바꿀 권한이 있는지 확인하는 코드는 서버에서 찾는다.
+**화면에서 보이는 것**은 [frontend](./frontend), **누가 무엇을 할 수 있는지 판단하고 저장하는 곳**은 [backend](./backend)다. 예를 들어 공고에 표시된 금액에 쉼표를 붙이는 [공통 원화 표시 함수](./frontend/src/utils/currency.ts)는 웹에서, 그 금액을 바꿀 권한이 있는지 확인하는 코드는 서버에서 찾는다.
 
 ```text
 project3/
@@ -614,12 +614,12 @@ npm run test:e2e
 | --- | ---: | --- |
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
-| [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
+| [프런트엔드](#프런트엔드-파일-안내) | 195 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
 | [백엔드](#백엔드-파일-안내) | 141 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
 | [테스트와 운영 도구](#테스트와-운영-도구) | 69 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **456개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 441개(`frontend` 210개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **457개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 442개(`frontend` 211개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -738,6 +738,7 @@ npm run test:e2e
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
 | [`stores/navigation.ts`](./frontend/src/stores/navigation.ts) | 상단 메뉴를 여는 버튼과 메뉴 안의 이동 링크가 모바일 메뉴 상태를 공유한다. |
 | [`constants/projects.ts`](./frontend/src/constants/projects.ts) | 공고 작성과 탐색에서 같은 항목을 같은 순서로 표시하도록 프로젝트 분야 일곱 가지를 정의한다. |
+| [`utils/currency.ts`](./frontend/src/utils/currency.ts) | `formatCurrency`가 프로필 시급, 공고 예산, 견적, 제안, 결제·정산과 통계 금액에 천 단위 구분 기호와 원을 붙인다. 금액 계산은 각 기능에서 맡는다. |
 | [`utils/demo.ts`](./frontend/src/utils/demo.ts) | 기존 마켓 자료를 구별하고 공고 설명의 일부 표현만 화면 표시용으로 다듬는다. |
 
 ### 로그인과 첫 활동
@@ -762,7 +763,7 @@ npm run test:e2e
 | [`components/FreelancerSearch.tsx`](./frontend/src/features/profile/components/FreelancerSearch.tsx) | 검색어와 보유 기술 조건을 받아 프리랜서 카드와 페이지 이동 버튼을 배치한다. |
 | [`hooks/useFreelancers.ts`](./frontend/src/features/profile/hooks/useFreelancers.ts) | 검색어, 기술 필터, 페이지 번호를 URL과 동기화하고 조건에 맞는 프리랜서 목록을 요청한다. |
 | [`components/FreelancerCard.tsx`](./frontend/src/features/profile/components/FreelancerCard.tsx) | 검색 결과 한 건을 공개 프로필로 연결되는 카드로 만든다. |
-| [`components/FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx) | 프리랜서의 경력·작업물·평판을 보여 주며, 채팅하기와 직접 의뢰를 따로 제공한다. |
+| [`components/FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx) | 프리랜서의 경력·시간당 단가·작업물·평판을 보여 주며, 채팅하기와 직접 의뢰를 따로 제공한다. |
 | [`components/ProfileDetails.tsx`](./frontend/src/features/profile/components/ProfileDetails.tsx) | 검색 카드와 프로필 상세에서 별점과 보유 기술을 일관된 형식으로 표시한다. |
 | [`components/ProfileInitial.tsx`](./frontend/src/features/profile/components/ProfileInitial.tsx) | 검색 카드와 프로필 제목 옆에 표시할 사진이나 이름 첫 글자를 결정한다. |
 | [`components/PortfolioLink.tsx`](./frontend/src/features/profile/components/PortfolioLink.tsx) | 공개 프로필과 내 작업 목록에서 같은 방식으로 포트폴리오를 열 수 있게 한다. |
@@ -824,7 +825,7 @@ npm run test:e2e
 | [`useProjectForm.ts`](./frontend/src/features/projects/manage/useProjectForm.ts) | 작성 단계 이동과 오류 위치 안내, 초안 저장과 게시, 견적 반영 뒤의 버전 관리를 담당한다. |
 | [`project.schema.ts`](./frontend/src/features/projects/manage/project.schema.ts) | 단계별 입력을 검사하고 한국 날짜와 기술 목록을 API 형식으로 변환한 뒤 게시 요건을 확인한다. |
 | [`project.api.ts`](./frontend/src/features/projects/manage/project.api.ts) | 공고 상세와 내 공고 목록을 조회하고 초안 생성부터 게시·마감·삭제까지의 변경 요청을 보낸다. |
-| [`project.format.ts`](./frontend/src/features/projects/manage/project.format.ts) | 공고의 날짜와 원화를 표시한다. 모집 중인 공고도 마감 시각 직전까지만 지원할 수 있다. 잘못된 날짜는 확인이 필요하다고 표시한다. |
+| [`project.format.ts`](./frontend/src/features/projects/manage/project.format.ts) | 공고의 날짜를 한국 시각으로 표시한다. 모집 중인 공고도 마감 시각 직전까지만 지원할 수 있다. 잘못된 날짜는 확인이 필요하다고 표시한다. |
 | [`project.schema.test.ts`](./frontend/src/features/projects/manage/project.schema.test.ts) | 초안과 게시 조건, 기술명 중복 제거, 한국 날짜 변환, 마감 전후와 마감 정각, 잘못된 날짜와 조기 마감을 검사한다. |
 
 ### 견적 화면
@@ -835,8 +836,8 @@ npm run test:e2e
 | --- | --- |
 | [`components/EstimatePanel.tsx`](./frontend/src/features/estimates/components/EstimatePanel.tsx) | 작업별 수량과 단위를 검토하고 분석을 요청한다. 실패 시 재시도, 초안 변경 시 새로 읽기, 비활성화 시 직접 입력을 안내한다. |
 | [`components/EstimateHistory.tsx`](./frontend/src/features/estimates/components/EstimateHistory.tsx) | 견적을 10건씩 불러온다. 선택한 견적을 이번 분석 또는 다른 이력과 비교하고 같은 버전의 미반영 견적만 적용한다. |
-| [`components/EstimateReport.tsx`](./frontend/src/features/estimates/components/EstimateReport.tsx) | 항목별 설명·근거·수량·단가·소계, 합계와 현재 예산 차이를 표시한다. 옛 기록에 없는 단위나 설명은 지어내지 않는다. |
-| [`estimate.api.ts`](./frontend/src/features/estimates/estimate.api.ts) | 작업 미리보기·분석·이력 목록·상세와 예산 반영 요청을 구분한다. 다음 이력은 이전 응답의 `nextCursor`로 읽는다. |
+| [`components/EstimateReport.tsx`](./frontend/src/features/estimates/components/EstimateReport.tsx) | 항목별 설명·근거·수량과 금액, 합계와 현재 예산 차이를 보여 준다. 단가와 소계에는 이력과 같은 원화 표시 함수를 쓴다. 옛 기록에 없는 단위나 설명은 지어내지 않는다. |
+| [`estimate.api.ts`](./frontend/src/features/estimates/estimate.api.ts) | 작업 미리보기 응답에서 화면에 필요한 작업 항목 타입을 제공하고 분석·이력 목록·상세와 예산 반영을 요청한다. 다음 이력은 이전 응답의 `nextCursor`로 읽는다. |
 
 ### 지원서와 선정 화면
 
@@ -896,7 +897,7 @@ npm run test:e2e
 | [`hooks/useContracts.ts`](./frontend/src/features/contracts/hooks/useContracts.ts) | 목록·상세 조회에 필요한 세션 확인과 변경 후 관련 화면 갱신을 공유한다. |
 | [`contract.api.ts`](./frontend/src/features/contracts/contract.api.ts) | 계약 조회와 제안·서명 등 계약 상태를 바꾸는 요청을 공통 API로 보낸다. |
 | [`contract.schema.ts`](./frontend/src/features/contracts/contract.schema.ts) | 협상 조건과 서명 동의, 결과물 제출 폼의 입력 규칙과 검증 후 타입을 정의한다. |
-| [`contract.types.ts`](./frontend/src/features/contracts/contract.types.ts) | 계약과 주문의 API 타입을 가져와 화면에서 쓸 상태 이름과 금액·날짜 변환을 제공한다. |
+| [`contract.types.ts`](./frontend/src/features/contracts/contract.types.ts) | 계약과 주문의 API 타입을 가져와 화면에서 쓸 상태 이름과 한국 날짜·시각 변환을 제공한다. |
 
 ### 메시지함과 대화 화면
 
@@ -972,7 +973,7 @@ npm run test:e2e
 | [`ModerationList.tsx`](./frontend/src/features/moderation/ModerationList.tsx) | 본인 신고·신고 관리·회원 관리 권한에 맞는 검색란과 목록, 페이지 이동을 표시한다. |
 | [`useModeration.ts`](./frontend/src/features/moderation/useModeration.ts) | 주소에서 검색 조건과 페이지를 복원한다. 회원과 경로에 따라 목록을 다시 읽고 마지막 페이지가 사라지면 앞쪽으로 이동한다. |
 | [`ModerationCard.tsx`](./frontend/src/features/moderation/ModerationCard.tsx) | 신고 사유와 공개 결과, 회원 이용 상태와 처리 시각을 표시한다. 권한에 따라 회원 관리로 연결한다. |
-| [`ModerationAction.tsx`](./frontend/src/features/moderation/ModerationAction.tsx) | 현재 신고 단계와 함께 처리 사유를 보낸다. 제한·해제 전에는 대상과 사유를 확인하고 다른 담당자가 먼저 처리하면 목록을 갱신한다. |
+| [`ModerationAction.tsx`](./frontend/src/features/moderation/ModerationAction.tsx) | 처리 버튼과 이력에 같은 단계 이름을 표시하고 현재 신고 단계와 함께 처리 사유를 보낸다. 제한·해제 전에는 대상과 사유를 확인하고 다른 담당자가 먼저 처리하면 목록을 갱신한다. |
 | [`ModerationHistory.tsx`](./frontend/src/features/moderation/ModerationHistory.tsx) | 이력을 펼친 항목만 조회해 처리자·사유·시각을 표시한다. 갱신에 실패하면 이전 기록을 숨긴다. |
 
 ### 웹 설정과 이미지

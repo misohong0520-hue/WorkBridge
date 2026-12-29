@@ -15,8 +15,9 @@ import { ContractChat } from '@/features/chat/ContractChat';
 import { ReviewPanel } from '@/features/contract-reviews/components/ReviewPanel';
 import { PaymentStatusBadge } from '@/features/payments/components/PaymentStatusBadge';
 import { useHealth } from '@/lib/useHealth';
+import { formatCurrency } from '@/utils/currency';
 
-import { type Contract, type ContractStatus, formatMoney, statusName } from '../contract.types';
+import { type Contract, type ContractStatus, statusName } from '../contract.types';
 import { useContract } from '../hooks/useContracts';
 import { ContractDocument } from './ContractDocument';
 import { Delivery } from './Delivery';
@@ -45,7 +46,7 @@ function ContractSummary({ contract, isClient }: { contract: Contract; isClient:
       <div>
         <p className="text-sm text-slate-600">{contract.amount ? '계약 금액' : '지원 금액'}</p>
         <p className="mt-1 text-2xl font-bold">
-          {formatMoney(contract.amount ?? contract.application.amount)}
+          {formatCurrency(contract.amount ?? contract.application.amount)}
         </p>
         <p className="mt-1 text-sm text-slate-600">
           작업 기간 {contract.duration ?? contract.application.duration}일

@@ -10,7 +10,8 @@ import { CircleCheck } from 'lucide-react';
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
-import { formatMoney, type Order } from '@/features/contracts/contract.types';
+import { type Order } from '@/features/contracts/contract.types';
+import { formatCurrency } from '@/utils/currency';
 
 import { reconcileOrder } from '../payment.api';
 import { PaymentStatusBadge } from './PaymentStatusBadge';
@@ -36,7 +37,7 @@ export function PaymentResult({ order, needsCheck }: { order: Order; needsCheck?
       {completed && <CircleCheck size={36} className="text-emerald-600" aria-hidden />}
       <PaymentStatusBadge status={current.status} />
       <p>
-        {formatMoney(current.amount)} · {current.provider === 'MOCK' ? '바로 결제' : '토스 카드 결제'}
+        {formatCurrency(current.amount)} · {current.provider === 'MOCK' ? '바로 결제' : '토스 카드 결제'}
       </p>
       {paused && (
         <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">

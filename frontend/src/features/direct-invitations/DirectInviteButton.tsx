@@ -18,9 +18,10 @@ import { Button } from '@/components/ui/button';
 import { useMe } from '@/features/auth/useMe';
 import { ProfileReminder } from '@/features/profile/components/ProfileReminder';
 import { getMyProjects } from '@/features/projects/manage/project.api';
-import { formatCurrency, isRecruiting } from '@/features/projects/manage/project.format';
+import { isRecruiting } from '@/features/projects/manage/project.format';
 import type { Project } from '@/features/projects/project.types';
 import { api, ApiError } from '@/lib/api';
+import { formatCurrency } from '@/utils/currency';
 import { isDemoRecord } from '@/utils/demo';
 
 import { InvitationTerms } from './InvitationTerms';

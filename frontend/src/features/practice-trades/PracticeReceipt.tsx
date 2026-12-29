@@ -7,7 +7,7 @@ import { BadgeCheck, Star } from 'lucide-react';
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
-import { formatMoney } from '@/features/contracts/contract.types';
+import { formatCurrency } from '@/utils/currency';
 
 import type { Practice } from './practice';
 
@@ -30,17 +30,17 @@ export function PracticeReceipt({ trade }: { trade: Practice }) {
         <dl className="space-y-2 text-sm">
           <div className="flex justify-between">
             <dt>결제 금액</dt>
-            <dd>{formatMoney(trade.amount)}</dd>
+            <dd>{formatCurrency(trade.amount)}</dd>
           </div>
           {trade.net !== null && trade.fee !== null && (
             <>
               <div className="flex justify-between">
                 <dt>수수료 (10%)</dt>
-                <dd>−{formatMoney(trade.fee)}</dd>
+                <dd>−{formatCurrency(trade.fee)}</dd>
               </div>
               <div className="flex justify-between border-t pt-3 text-base font-bold text-blue-800">
                 <dt>프리랜서 정산액</dt>
-                <dd>{formatMoney(trade.net)}</dd>
+                <dd>{formatCurrency(trade.net)}</dd>
               </div>
             </>
           )}

@@ -12,9 +12,9 @@ import Link from 'next/link';
 import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
-import { formatMoney } from '@/features/contracts/contract.types';
 import { useContract } from '@/features/contracts/hooks/useContracts';
 import { useHealth } from '@/lib/useHealth';
+import { formatCurrency } from '@/utils/currency';
 
 import { createOrder, requestPayment } from '../payment.api';
 import { PaymentResult } from './PaymentResult';
@@ -59,7 +59,7 @@ export function PaymentPage({ id }: { id: string }) {
         <PaymentResult key={order.orderId} order={order} needsCheck={recent?.needsCheck} />
       ) : (
         <div className="space-y-5">
-          <p className="text-3xl font-bold">{formatMoney(current.amount ?? 0)}</p>
+          <p className="text-3xl font-bold">{formatCurrency(current.amount ?? 0)}</p>
           {health.paymentEnabled && (
             <p className="text-sm font-semibold text-blue-700">
               {health.clientKey ? '토스페이먼츠 · 카드' : '바로 결제'}

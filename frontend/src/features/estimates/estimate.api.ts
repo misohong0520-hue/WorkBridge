@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 
 type Estimate = components['schemas']['Estimate'];
 export type SavedEstimate = components['schemas']['SavedEstimate'];
-export type EstimateScope = components['schemas']['EstimateScope'];
+type EstimateScope = components['schemas']['EstimateScope'];
 
 export type WorkItem = EstimateScope['work'][number];
 

@@ -25,7 +25,7 @@ const transitions: Record<Status, Status[]> = {
   DISMISSED: ['CLOSED'],
   CLOSED: [],
 };
-export const labels = {
+const labels = {
   RECEIVED: '접수',
   REVIEWING: '검토 시작',
   ACTIONED: '조치 완료',

@@ -19,10 +19,11 @@ import { BookmarkButton } from '@/features/projects/components/BookmarkButton';
 import { ProjectStatusBadge } from '@/features/projects/components/ProjectStatusBadge';
 import { RelatedProjects } from '@/features/projects/components/RelatedProjects';
 import type { Project } from '@/features/projects/project.types';
+import { formatCurrency } from '@/utils/currency';
 import { isDemoRecord, projectDescription } from '@/utils/demo';
 
 import { OwnerActions } from './OwnerActions';
-import { formatCurrency, formatProjectDate, isRecruiting } from './project.format';
+import { formatProjectDate, isRecruiting } from './project.format';
 import { useProject } from './useProject';
 
 /** 세션 확인을 마친 뒤 회원 정보를 공고 조회에 넘긴다. 두 계정으로 진행하는 시연은 예시 계정에만 허용한다. */

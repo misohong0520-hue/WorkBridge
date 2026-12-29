@@ -7,8 +7,9 @@ import { Clock3, UsersRound } from 'lucide-react';
 import Link from 'next/link';
 
 import { cn } from '@/lib/utils';
+import { formatCurrency } from '@/utils/currency';
 
-import { formatCurrency, formatDeadlineInput, isRecruiting } from '../manage/project.format';
+import { formatDeadlineInput, isRecruiting } from '../manage/project.format';
 import type { Project } from '../project.types';
 import { BookmarkButton } from './BookmarkButton';
 import { projectStatusLabel } from './ProjectStatusBadge';

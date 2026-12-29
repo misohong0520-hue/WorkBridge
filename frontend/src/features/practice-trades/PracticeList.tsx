@@ -12,7 +12,8 @@ import type { ReactNode } from 'react';
 
 import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
-import { formatDate, formatMoney } from '@/features/contracts/contract.types';
+import { formatDate } from '@/features/contracts/contract.types';
+import { formatCurrency } from '@/utils/currency';
 
 import { type Practice, practiceList, practicePath, practiceStatus } from './practice';
 
@@ -77,12 +78,12 @@ export function PracticeList({ userId, view, query = '', empty }: Props) {
                 <h3 className="mt-2 font-bold">{trade.title}</h3>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
                   <span>
-                    {formatMoney(trade.amount)} · {trade.duration}일
+                    {formatCurrency(trade.amount)} · {trade.duration}일
                   </span>
                   <time dateTime={date}>{formatDate(date)}</time>
                   {view === 'FREELANCER' && (
                     <span>
-                      수수료 {formatMoney(trade.fee ?? 0)} · 순지급액 {formatMoney(trade.net ?? 0)}
+                      수수료 {formatCurrency(trade.fee ?? 0)} · 순지급액 {formatCurrency(trade.net ?? 0)}
                     </span>
                   )}
                   {ledger && <span className="break-all">계약 번호 {trade.id}</span>}

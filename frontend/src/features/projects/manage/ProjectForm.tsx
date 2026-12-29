@@ -13,8 +13,9 @@ import { EstimatePanel } from '@/features/estimates/components/EstimatePanel';
 import { ProfileReminder } from '@/features/profile/components/ProfileReminder';
 import type { Project } from '@/features/projects/project.types';
 import { useHealth } from '@/lib/useHealth';
+import { formatCurrency } from '@/utils/currency';
 
-import { formatCurrency, formatDeadlineInput } from './project.format';
+import { formatDeadlineInput } from './project.format';
 import { ProjectInputs } from './ProjectInputs';
 import { projectSteps, useProjectForm } from './useProjectForm';
 

@@ -12,9 +12,9 @@ import Link from 'next/link';
 import { AccessGate } from '@/components/common/AccessGate';
 import { ErrorMessage } from '@/components/common/ErrorMessage';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
-import { formatMoney } from '@/features/contracts/contract.types';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { formatCurrency } from '@/utils/currency';
 
 import { type Practice, practiceApi, practiceKey, practiceStatus } from './practice';
 import { PracticeActions } from './PracticeActions';
@@ -67,7 +67,7 @@ function Trade({ userId, id }: { userId: string; id: string }) {
           </span>
         </div>
         <p className="text-xl font-bold">
-          {formatMoney(trade.amount)} · {trade.duration}일
+          {formatCurrency(trade.amount)} · {trade.duration}일
         </p>
         <p className="leading-7 whitespace-pre-wrap text-slate-700">{trade.scope}</p>
         <div className="grid gap-2 border-t pt-4 text-sm sm:grid-cols-2">

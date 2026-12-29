@@ -2,8 +2,8 @@
  * features/direct-invitations는 회원 간 직접 의뢰와 답변을 보여 준다.
  * 발송 전 공고를 고를 때와 받은 의뢰에 답할 때 같은 단위와 한국 시각으로 조건을 표시한다.
  */
-import { formatCurrency } from '@/features/projects/manage/project.format';
 import type { components } from '@/generated/api';
+import { formatCurrency } from '@/utils/currency';
 
 type Terms = NonNullable<components['schemas']['Invitation']['terms']>;
 const deadlineFormat = new Intl.DateTimeFormat('ko-KR', {

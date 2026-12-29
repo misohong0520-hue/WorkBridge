@@ -6,7 +6,8 @@
 import Link from 'next/link';
 
 import type { Me } from '@/features/auth/useMe';
-import { formatDate, formatMoney } from '@/features/contracts/contract.types';
+import { formatDate } from '@/features/contracts/contract.types';
+import { formatCurrency } from '@/utils/currency';
 
 import { PaymentStatusBadge } from '../components/PaymentStatusBadge';
 import { LedgerActions } from './LedgerActions';
@@ -45,24 +46,24 @@ export function LedgerEntry({ item, view, me }: Props) {
       </div>
       <div className="space-y-1 text-sm text-slate-700">
         <p>
-          주문 {formatMoney(item.amount)} · {formatDate(item.createdAt)}
+          주문 {formatCurrency(item.amount)} · {formatDate(item.createdAt)}
         </p>
         {item.heldAt && (
           <p>
-            승인 {formatMoney(item.amount)} · {formatDate(item.heldAt)}
+            승인 {formatCurrency(item.amount)} · {formatDate(item.heldAt)}
           </p>
         )}
         {item.refund && (
           <p>
-            환불 {formatMoney(item.refund.amount)} · {refundLabel[item.refund.status]} ·{' '}
+            환불 {formatCurrency(item.refund.amount)} · {refundLabel[item.refund.status]} ·{' '}
             {formatDate(item.refund.processedAt ?? item.refund.createdAt)}
           </p>
         )}
         {item.settlement && (
           <p>
-            정산 {formatMoney(item.settlement.amount)} · 수수료 {item.settlement.feeRate}%{' '}
-            {formatMoney(item.settlement.feeAmount)} · 순지급액 {formatMoney(item.settlement.netAmount)}{' '}
-            · {formatDate(item.settlement.createdAt)}
+            정산 {formatCurrency(item.settlement.amount)} · 수수료 {item.settlement.feeRate}%{' '}
+            {formatCurrency(item.settlement.feeAmount)} · 순지급액{' '}
+            {formatCurrency(item.settlement.netAmount)} · {formatDate(item.settlement.createdAt)}
           </p>
         )}
         {item.retryAt && (
@@ -72,7 +73,7 @@ export function LedgerEntry({ item, view, me }: Props) {
         )}
         {view === 'ADMIN' && item.contractAmount != null && (
           <p>
-            계약 금액 {formatMoney(item.contractAmount)} · 적용 수수료율 {item.feeRate}%
+            계약 금액 {formatCurrency(item.contractAmount)} · 적용 수수료율 {item.feeRate}%
           </p>
         )}
         {view === 'ADMIN' && item.lastCheck && (

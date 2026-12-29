@@ -3,8 +3,9 @@
  * 이 파일은 조회한 기간과 선택한 직전 기간의 활동, 거래 상태, 결제·정산 내역을 나란히 표시한다.
  */
 
-import { formatMoney, statusName } from '@/features/contracts/contract.types';
+import { statusName } from '@/features/contracts/contract.types';
 import type { components } from '@/generated/api';
+import { formatCurrency } from '@/utils/currency';
 
 type Metrics = components['schemas']['AdminMetrics'];
 type Period = components['schemas']['MetricsPeriod'];
@@ -120,7 +121,7 @@ function ContractCounts({ metrics }: { metrics: Metrics }) {
 function AmountCell({ amount, count }: { amount: number; count?: number }) {
   return (
     <td className="py-3 pl-2 font-semibold">
-      {formatMoney(amount)}
+      {formatCurrency(amount)}
       {count !== undefined && (
         <span className="block font-normal text-slate-600">{count.toLocaleString('ko-KR')}건</span>
       )}

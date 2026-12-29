@@ -10,10 +10,11 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@/utils/currency';
 import { projectDescription } from '@/utils/demo';
 
 import { minContractAmount, type OfferFields, offerSchema } from '../contract.schema';
-import { type Contract, formatDate, formatMoney } from '../contract.types';
+import { type Contract, formatDate } from '../contract.types';
 import { useContractAction } from '../hooks/useContracts';
 import { EndNegotiation } from './EndNegotiation';
 
@@ -125,7 +126,7 @@ export function Offers({ contract, userId }: Props) {
               {isOwn ? '내가 보낸 제안' : '상대방의 제안'} · {formatDate(latest.createdAt)}
             </p>
             <p className="my-2 text-lg font-bold">
-              {formatMoney(latest.amount)} · {latest.duration}일
+              {formatCurrency(latest.amount)} · {latest.duration}일
             </p>
             <p className="break-words whitespace-pre-wrap text-slate-700">{latest.scope}</p>
           </div>
@@ -173,7 +174,7 @@ export function Offers({ contract, userId }: Props) {
           {contract.offers.slice(1).map((offer) => (
             <div key={offer.id} className="mt-3 border-t border-slate-200 pt-3">
               <p>
-                {offer.authorId === userId ? '나' : '상대방'} · {formatMoney(offer.amount)} ·{' '}
+                {offer.authorId === userId ? '나' : '상대방'} · {formatCurrency(offer.amount)} ·{' '}
                 {offer.duration}일
               </p>
               <p className="mt-1 break-words text-slate-600">{offer.scope}</p>

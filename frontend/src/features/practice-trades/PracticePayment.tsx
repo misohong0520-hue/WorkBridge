@@ -9,10 +9,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { formatMoney } from '@/features/contracts/contract.types';
 import { isTossTestKey, openTossCard } from '@/features/payments/toss';
 import { ApiError } from '@/lib/api';
 import { useHealth } from '@/lib/useHealth';
+import { formatCurrency } from '@/utils/currency';
 
 import { type Practice, practiceApi, practiceKey, practicePath, practicePost } from './practice';
 
@@ -73,7 +73,7 @@ export function PracticePayment({ trade, userId, busy, pay }: Props) {
   const blocked = busy || card.isPending;
   return (
     <>
-      <h2 className="text-lg font-bold">결제 · {formatMoney(trade.amount)}</h2>
+      <h2 className="text-lg font-bold">결제 · {formatCurrency(trade.amount)}</h2>
       <p className="text-sm leading-6 text-slate-700">검수를 승인하면 정산 금액이 확정됩니다.</p>
       <div className="flex flex-wrap gap-2">
         <Button disabled={blocked} onClick={pay}>

@@ -15,8 +15,9 @@ import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
 import { PracticeList } from '@/features/practice-trades/PracticeList';
 import { ProjectStatusBadge } from '@/features/projects/components/ProjectStatusBadge';
-import { formatCurrency, formatProjectDate } from '@/features/projects/manage/project.format';
+import { formatProjectDate } from '@/features/projects/manage/project.format';
 import type { Application } from '@/features/projects/project.types';
+import { formatCurrency } from '@/utils/currency';
 
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
 import { useMyApplications } from './useApplications';

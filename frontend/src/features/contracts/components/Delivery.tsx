@@ -9,9 +9,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@/utils/currency';
 
 import { type DeliveryFields, deliverySchema } from '../contract.schema';
-import { type Contract, formatDate, formatMoney } from '../contract.types';
+import { type Contract, formatDate } from '../contract.types';
 import { useContractAction } from '../hooks/useContracts';
 import { DeliveryReview } from './DeliveryReview';
 import { WorkProgress } from './WorkProgress';
@@ -116,10 +117,10 @@ function Settlement({ settlement }: { settlement: NonNullable<Contract['settleme
       <h3 className="font-bold">정산 완료</h3>
       <p>{formatDate(settlement.createdAt)}</p>
       <p>
-        총액 {formatMoney(settlement.amount)} · 수수료 {settlement.feeRate}% (
-        {formatMoney(settlement.feeAmount)})
+        총액 {formatCurrency(settlement.amount)} · 수수료 {settlement.feeRate}% (
+        {formatCurrency(settlement.feeAmount)})
       </p>
-      <p className="text-lg font-bold">순지급액 {formatMoney(settlement.netAmount)}</p>
+      <p className="text-lg font-bold">순지급액 {formatCurrency(settlement.netAmount)}</p>
       {settlement.feeRate === 0 && <p>기존 전액 정산 조건이 적용됐습니다.</p>}
     </div>
   );

@@ -15,8 +15,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { formatCurrency, formatProjectDate } from '@/features/projects/manage/project.format';
+import { formatProjectDate } from '@/features/projects/manage/project.format';
 import type { Application } from '@/features/projects/project.types';
+import { formatCurrency } from '@/utils/currency';
 
 import { ApplicantDecision } from './ApplicantDecision';
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
