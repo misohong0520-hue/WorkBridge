@@ -4563,7 +4563,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 환불 담당자가 테스트 주문 전액 취소 및 재확인 */
+        /** 다른 담당자가 테스트 주문 전액 취소, 재시도 전 토스 상태 확인 */
         post: {
             parameters: {
                 query?: never;
@@ -5936,6 +5936,7 @@ export interface components {
                 status: "READY" | "CONFIRMING" | "HELD" | "RELEASED" | "FAILED" | "UNKNOWN" | "EXPIRED" | "REFUND_PENDING" | "REFUNDED";
                 /** @enum {string} */
                 provider: "MOCK" | "TOSS";
+                needsCheck: boolean;
             }[];
             settlement: {
                 amount: number;
@@ -6082,6 +6083,8 @@ export interface components {
                     createdAt: string;
                 } | null;
                 mismatch: boolean;
+                canRequestRefund: boolean;
+                canProcessRefund: boolean;
                 /** Format: date-time */
                 retryAt: string | null;
                 checkReason: string | null;

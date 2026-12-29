@@ -2,7 +2,7 @@
 
 /*
  * features/contracts/components 폴더는 계약 단계와 참여자에 맞는 협상·서명·납품 화면을 구성한다.
- * 이 파일은 결과물의 제출·재제출 이력을 보존해 보여 주고 최신본 검수와 정산 내역을 연결한다.
+ * 이 파일은 결제 상태에 맞춰 납품과 검수를 열고, 제출 이력과 정산 내역을 보여 준다.
  */
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -129,8 +129,8 @@ function Settlement({ settlement }: { settlement: NonNullable<Contract['settleme
 export function Delivery({ contract, isClient }: { contract: Contract; isClient: boolean }) {
   const [latest, ...previous] = contract.deliveries;
   const payment = contract.payments[0];
-  // 최신 주문이 계약 금액 전액을 보관 중일 때만 새 작업을 연다. 환불 처리 중에도 이미 올린 기록은 남겨 둔다.
-  const held = payment?.status === 'HELD' && payment.amount === contract.amount;
+  // 서버가 대금 확인을 보류하는 동안은 새 작업을 막고 이전 진행 기록과 제출본은 계속 보여 준다.
+  const held = payment?.status === 'HELD' && !payment.needsCheck && payment.amount === contract.amount;
   const working = contract.status === 'ACTIVE' || contract.status === 'REVISION_REQUESTED';
   const canSubmit = working && !isClient && held;
   const canReview = contract.status === 'DELIVERED' && isClient && held && !latest?.revision;
@@ -139,6 +139,11 @@ export function Delivery({ contract, isClient }: { contract: Contract; isClient:
       <WorkProgress contract={contract} canRecord={canSubmit} />
       <section className="panel space-y-4 p-6 text-sm print:hidden">
         <h2 className="text-lg font-bold">결과물 및 검수</h2>
+        {payment?.status === 'HELD' && payment.needsCheck && (
+          <p role="status" className="rounded-xl bg-amber-50 p-4 text-amber-950">
+            결제사 확인이 끝날 때까지 진행 기록, 결과물 제출 및 검수가 중단됩니다.
+          </p>
+        )}
         {payment?.status === 'REFUND_PENDING' && (
           <p role="status" className="rounded-xl bg-amber-50 p-4 text-amber-950">
             환불 처리 중에는 진행 기록, 결과물 제출 및 검수를 할 수 없습니다.

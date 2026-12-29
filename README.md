@@ -110,7 +110,7 @@ project3/
 | --- | --- | --- |
 | [`README.md`](./README.md) | 지금 읽고 있는 문서다. 설치·실행 절차와 현재 폴더 구조를 설명하고 실제 코드로 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
 | [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. 폴더별 책임, 한글 주석, README 갱신, 로컬 Git 커밋, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
-| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [알림과 읽음](./구현계획서.md#6-socketio-실시간-알림), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
+| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [알림과 읽음](./구현계획서.md#6-socketio-실시간-알림), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [결제와 환불](./구현계획서.md#결제-webhook과-토스-샌드박스-환불), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
 | [`라이브러리-추천.md`](./라이브러리-추천.md) | 화면, 인증, 데이터 저장과 테스트 등에 어떤 도구를 선택했는지와 그 이유를 설명한다. | “로그인에 Better Auth를 쓰고 실시간 알림에 Socket.IO를 쓰는 이유는 무엇일까?” |
 
 **설치와 실행을 관리하는 파일 2개**
@@ -389,7 +389,16 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 모의 정산 | [`TradeLedger.tsx`](./frontend/src/features/payments/ledger/TradeLedger.tsx)에서 수익과 지출 확인 | [`settlement.ts`](./backend/src/modules/contracts/settlement.ts)의 `settlementAmounts`가 계약의 수수료율로 계산한다. 1,000원에 10%라면 수수료 100원, 순지급액 900원이다. [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts)에서 결제 `RELEASED`와 계약 `COMPLETED`를 기록한다. |
 | 상호 후기 | [`ReviewPanel.tsx`](./frontend/src/features/reviews/components/ReviewPanel.tsx) → [`ReviewForm.tsx`](./frontend/src/features/reviews/components/ReviewForm.tsx) | [`review.service.ts`](./backend/src/modules/reviews/review.service.ts)의 `createReview`에서 계약 완료 여부, 당사자와 중복 작성 여부를 검사한다. |
 
-**환불을 보려면** 정산 전 보관 상태에서 갈라지는 경로를 읽는다. [`LedgerActions.tsx`](./frontend/src/features/payments/ledger/LedgerActions.tsx) → [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts) → [`refund.service.ts`](./backend/src/modules/payments/refund.service.ts) 순이다. 의뢰인이 `requestRefund`로 요청하고 다른 환불 담당자가 `processRefund`로 처리한다. 정상 정산과 환불의 결과는 [`trade-flow.test.ts`](./backend/tests/trade-flow.test.ts)에서 별도 거래로 비교할 수 있다.
+**결제 상태를 확인하는 동안**
+
+토스 주문은 승인 상태와 잔액이 모두 맞아야 대금을 보관한다. 잔액을 받지 못했거나 일부만 남았다면 새 결제를 시도하지 않고 같은 주문을 조회한다. 승인 뒤 잔액이 달라진 경우에도 [계약 상세](./backend/src/modules/contracts/contract.service.ts)의 최신 주문에 `needsCheck`가 표시된다. 이때는 기존 제출본을 볼 수 있지만, [진행률 기록·납품·검수](./frontend/src/features/contracts/components/Delivery.tsx)는 정상 대조가 끝나야 다시 할 수 있다.
+
+**전액 환불 처리 순서**
+
+1. 주문할 때와 같은 결제 방식을 사용할 수 있어야 한다. 의뢰인이 [결제 내역](./frontend/src/features/payments/ledger/LedgerActions.tsx)에서 사유를 입력하면 [환불 서비스](./backend/src/modules/payments/refund.service.ts)가 정산 전 보관금에 환불을 접수한다. 처리 중에는 납품과 검수 승인을 중단한다.
+2. [관리 권한 검사](./backend/src/modules/payments/payment.access.ts)를 통과한 다른 담당자가 [환불 처리](./backend/src/modules/payments/refund.process.ts)를 시작한다. 토스 취소 응답을 기다리는 동안 같은 주문에 취소 요청을 다시 보내지 않는다. 서버가 중단되면 1분 뒤부터 재확인할 수 있다.
+3. 재시도할 때는 먼저 토스에 주문을 조회한다. 이미 전액 취소됐으면 결과만 복구한다. 전액이 그대로 남아 있으면 담당자 권한을 다시 확인한 뒤 같은 환불 번호로 취소를 요청한다. 잔액이 맞지 않으면 정산 재조회나 결제사 통지로 확인할 때까지 보류한다.
+4. [결제 화면](./frontend/src/features/payments/components/PaymentPage.tsx)을 다시 열어도 환불 중과 완료를 구분해 보여 준다. [거래 검사](./backend/tests/trade-flow.test.ts)에서 정상 정산과 환불을, [결제 통합 검사](./backend/tests/commerce-integration.test.ts)에서 승인과 취소가 겹치는 상황을 비교할 수 있다.
 
 ### 내 거래 내역과 관리자 통계
 
@@ -563,11 +572,11 @@ npm run test:e2e
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
 | [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
-| [백엔드](#백엔드-파일-안내) | 138 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
+| [백엔드](#백엔드-파일-안내) | 140 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
 | [테스트와 운영 도구](#테스트와-운영-도구) | 67 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **451개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 436개(`frontend` 211개, `backend` 225개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **453개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 438개(`frontend` 211개, `backend` 227개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -680,7 +689,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 생성한 경로와 자료형이다. 견적, 직접 의뢰, 운영 통계 비교, 신고 상태와 회원 검색 조건 등을 화면 코드에서 검사한다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계, 신고, 회원 검색 조건 등을 화면 코드에서 검사한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -839,7 +848,7 @@ npm run test:e2e
 | [`components/EndNegotiation.tsx`](./frontend/src/features/contracts/components/EndNegotiation.tsx) | 현재 선정만 끝내는 협상 종료와 공고 전체를 취소하는 작업을 분리한다. |
 | [`components/ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx) | 현재 문안과 서명자 이름·시각을 표시한다. 서명할 때 자필 그림을 선택해 보낼 수 있다. 화면 인쇄와 양측 서명 후 PDF 다운로드를 제공한다. |
 | [`components/WorkProgress.tsx`](./frontend/src/features/contracts/components/WorkProgress.tsx) | 작업 완료율과 메모를 납품·검수 절차와 별도로 기록하고 보여 준다. |
-| [`components/Delivery.tsx`](./frontend/src/features/contracts/components/Delivery.tsx) | 결과물의 제출·재제출 이력을 보존해 보여 주고 최신본 검수와 정산 내역을 연결한다. |
+| [`components/Delivery.tsx`](./frontend/src/features/contracts/components/Delivery.tsx) | 제출 이력과 정산 내역을 보여 준다. 환불 중이거나 보관액 확인이 필요하면 작업 입력과 최신본 검수를 중단한다. |
 | [`components/DeliveryReview.tsx`](./frontend/src/features/contracts/components/DeliveryReview.tsx) | 의뢰인이 납품본을 확인하고 수정을 요청하거나 정산을 승인하도록 돕는다. |
 | [`hooks/useContracts.ts`](./frontend/src/features/contracts/hooks/useContracts.ts) | 목록·상세 조회에 필요한 세션 확인과 변경 후 관련 화면 갱신을 공유한다. |
 | [`contract.api.ts`](./frontend/src/features/contracts/contract.api.ts) | 계약 조회와 제안·서명 등 계약 상태를 바꾸는 요청을 공통 API로 보낸다. |
@@ -866,15 +875,15 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`components/PaymentPage.tsx`](./frontend/src/features/payments/components/PaymentPage.tsx) | 계약 당사자와 최근 주문을 확인해 결제 요청 또는 기존 주문 확인 화면을 연다. |
+| [`components/PaymentPage.tsx`](./frontend/src/features/payments/components/PaymentPage.tsx) | 의뢰인의 최신 주문에서 결제·정산·환불 상태를 표시한다. 회원이나 계약 조회에 실패하면 해당 단계부터 다시 시도한다. |
 | [`payment.api.ts`](./frontend/src/features/payments/payment.api.ts) | 서버의 주문 생성·승인·재조회 요청과 결제 수단별 실행 절차를 연결한다. |
 | [`toss.ts`](./frontend/src/features/payments/toss.ts) | 계약 거래와 개인 거래가 공유하는 토스 테스트 카드 창과 취소 안내를 제공한다. |
 | [`components/PaymentCallback.tsx`](./frontend/src/features/payments/components/PaymentCallback.tsx) | 토스에서 돌아온 주소를 읽고 서버가 확인한 주문 결과를 표시한다. |
-| [`components/PaymentResult.tsx`](./frontend/src/features/payments/components/PaymentResult.tsx) | 주문의 현재 승인 상태를 보여 주고 결과가 불분명할 때 같은 주문을 다시 조회한다. |
+| [`components/PaymentResult.tsx`](./frontend/src/features/payments/components/PaymentResult.tsx) | 승인 여부가 불명확하면 같은 주문을 재조회한다. 보관액 확인 중에는 작업 보류를 안내하고 계약에서 확인한 정산·환불 결과를 우선 표시한다. |
 | [`components/PaymentStatusBadge.tsx`](./frontend/src/features/payments/components/PaymentStatusBadge.tsx) | 계약과 거래 내역에서 함께 쓸 주문 상태별 한글 문구를 정의한다. |
 | [`ledger/TradeLedger.tsx`](./frontend/src/features/payments/ledger/TradeLedger.tsx) | 내 결제·수익과 관리자 정산 화면의 조회 조건과 합계를 관리한다. 회원 본인의 개인 거래는 합계와 분리해 보여 준다. |
 | [`ledger/LedgerEntry.tsx`](./frontend/src/features/payments/ledger/LedgerEntry.tsx) | 한 주문의 금액 변화와 환불·정산 상태, 담당자 처리 이력을 시간과 함께 표시한다. |
-| [`ledger/LedgerActions.tsx`](./frontend/src/features/payments/ledger/LedgerActions.tsx) | 주문마다 가능한 환불과 결제 대조 작업을 고르고 요청 결과를 관련 화면에 반영한다. |
+| [`ledger/LedgerActions.tsx`](./frontend/src/features/payments/ledger/LedgerActions.tsx) | 서버가 확인한 접수·처리 가능 여부에 따라 의뢰인과 환불 담당자에게 각자 할 수 있는 작업을 보여 준다. |
 
 ### 개인 거래 화면
 
@@ -1092,7 +1101,7 @@ npm run test:e2e
 | [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts) | 로그인과 본문 검사 후 계약 관련 14개 API를 컨트롤러에 연결한다. 채팅·결제·후기는 각 라우터에 연결한다. |
 | [`contract.schema.ts`](./backend/src/modules/contracts/contract.schema.ts) | 계약 버전과 제안 금액, 서명 동의, 진행률, 납품과 수정 요청에 필요한 값의 형식과 범위를 검증한다. |
 | [`contract.controller.ts`](./backend/src/modules/contracts/contract.controller.ts) | 로그인 회원과 URL의 번호를 확인해 서비스에 전달하고, 처리 결과를 JSON이나 다운로드용 PDF로 보낸다. |
-| [`contract.service.ts`](./backend/src/modules/contracts/contract.service.ts) | 내 계약 목록과 상세 이력을 조회한다. 상세에는 현재 버전의 서명자와 시각만 표시하고 서명 그림 원본은 보내지 않는다. |
+| [`contract.service.ts`](./backend/src/modules/contracts/contract.service.ts) | 내 계약 목록과 상세 이력을 조회한다. 상세에는 최신 결제의 대조 필요 여부와 현재 버전의 서명자·시각을 담고 서명 그림 원본은 보내지 않는다. |
 | [`offer.service.ts`](./backend/src/modules/contracts/offer.service.ts) | 계약 금액·기간·작업 범위를 제안하고 같은 제안을 채팅에 연결한다. 상대방만 최신 제안을 수락하거나 거절할 수 있다. |
 | [`contract.terms.ts`](./backend/src/modules/contracts/contract.terms.ts) | 결제 가능한 금액인지 확인하고 수락 당시의 프로젝트명, 양측 이름, 작업 조건과 수수료를 하나의 계약 문안으로 만든다. |
 | [`signature.service.ts`](./backend/src/modules/contracts/signature.service.ts) | 계약 버전과 중복 서명을 확인하고 양쪽이 같은 조건에 서명하면 결제할 수 있는 상태로 전환한다. |
@@ -1128,15 +1137,17 @@ npm run test:e2e
 | [`payment.route.ts`](./backend/src/modules/payments/payment.route.ts) | 주문 생성·조회와 승인·재조회 경로에 인증을 연결한다. 내역·환불·웹훅은 별도 라우터에 맡긴다. |
 | [`payment.schema.ts`](./backend/src/modules/payments/payment.schema.ts) | 주문 번호에 허용하는 문자와 길이를 정하고, 승인 요청에 주문 번호·금액·결제 키 세 필드만 허용한다. |
 | [`payment.controller.ts`](./backend/src/modules/payments/payment.controller.ts) | 세션에서 의뢰인 ID를 읽고 주문 생성·조회, 결제 승인과 재조회 결과를 JSON으로 보낸다. |
-| [`order.service.ts`](./backend/src/modules/payments/order.service.ts) | 계약별 결제 주문을 만들거나 기존 주문을 돌려준다. 토스 조회 결과가 맞지 않으면 재확인할 사유와 시각을 남긴다. |
-| [`payment.service.ts`](./backend/src/modules/payments/payment.service.ts) | 승인 요청이 겹쳐도 한 번만 결제사를 호출하도록 주문 상태를 바꾸고, 승인 결과에 맞춰 거래 진행 여부를 정한다. |
-| [`payment.rules.ts`](./backend/src/modules/payments/payment.rules.ts) | 주문 자격과 만료 시점, 승인 요청의 금액·결제 키, 토스 응답을 검사해 서버가 저장할 결제 상태를 결정한다. |
+| [`order.service.ts`](./backend/src/modules/payments/order.service.ts) | 유효한 주문은 재사용한다. 만료된 토스 주문은 미승인이 확인된 경우에만 교체하고 대조 오류와 재시도 시각을 관리한다. |
+| [`payment.service.ts`](./backend/src/modules/payments/payment.service.ts) | 한 주문의 중복 승인을 막고, 늦은 승인 응답이 웹훅으로 확인한 잔액 불일치를 지우지 않도록 한다. |
+| [`payment.rules.ts`](./backend/src/modules/payments/payment.rules.ts) | 주문 자격·만료와 승인 요청을 검사한다. 토스 승인 시 계약 전액, 취소 시 0원이 잔액에 명시돼야 각각 보관과 전액 취소를 확정한다. |
+| [`payment.access.ts`](./backend/src/modules/payments/payment.access.ts) | 의뢰인의 환불 조건과 결제 방식, 담당자의 정산·환불 권한과 이용 제한을 확인한다. 본인 결제와 처리 중이거나 대조가 필요한 주문을 환불 대상에서 제외한다. |
 | [`toss-approval.ts`](./backend/src/modules/payments/toss-approval.ts) | 토스 승인과 주문 조회를 한곳에서 처리하고, 승인 거절·응답 유실·조회 실패를 구분해 결제 상태를 돌려준다. |
-| [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts) | 거래 내역 조회, 환불 신청·처리, 관리자 재조회와 토스 웹훅에 각 경로별 인증과 입력 검사를 연결한다. |
+| [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts) | 거래 내역, 의뢰인의 환불 신청, 별도 담당자의 환불 처리, 정산 재조회와 토스 웹훅을 각 서비스에 연결한다. |
 | [`ledger.schema.ts`](./backend/src/modules/payments/ledger.schema.ts) | 내역 조회에 쓸 계약·상태·기간 조건과 처리 사유를 검사하고, 토스 결제 상태 변경 알림에서 조회에 필요한 값만 읽는다. |
-| [`ledger.service.ts`](./backend/src/modules/payments/ledger.service.ts) | 역할에 따라 조회할 거래를 정하고, 기간별 합계와 금액·상태 불일치 여부를 계산한다. 관리자 재조회 사유도 기록한다. |
-| [`payment-sync.service.ts`](./backend/src/modules/payments/payment-sync.service.ts) | 웹훅이나 관리자 요청으로 토스에서 확인한 상태를 보관·승인·환불 기록과 대조하고 처리 이력을 저장한다. |
-| [`refund.service.ts`](./backend/src/modules/payments/refund.service.ts) | 정산 전 전액 환불을 접수하고 별도 담당자의 권한을 확인한다. 결제사 결과에 맞춰 대금·계약·공고 상태를 함께 변경한다. |
+| [`ledger.service.ts`](./backend/src/modules/payments/ledger.service.ts) | 권한별 목록과 기간 합계, 불일치와 환불 요청·처리 가능 여부를 구한다. 정산 재조회 직전에 권한을 재확인하고 이유를 기록한다. |
+| [`payment-sync.service.ts`](./backend/src/modules/payments/payment-sync.service.ts) | 토스 재조회 중 확정된 승인도 반영해 전액 취소를 처리한다. 정상 대조 때 일시적인 경고만 해제하고 정산 후 취소 이력은 보존한다. |
+| [`refund.service.ts`](./backend/src/modules/payments/refund.service.ts) | 의뢰인의 전액 환불 요청을 접수한다. 확인된 결과를 결제·계약·공고와 환불 이력에 반영하고 양측에 알린다. |
+| [`refund.process.ts`](./backend/src/modules/payments/refund.process.ts) | 담당자의 처리 요청을 기록하고 중복 취소를 막는다. 재시도 전 기존 취소 결과를 확인하고 전액 보관이 확인된 경우에만 같은 환불 번호를 다시 사용한다. |
 
 ### 개인 거래 API
 
@@ -1222,9 +1233,9 @@ npm run test:e2e
 | [`account.ts`](./backend/src/openapi/account.ts) | 인증 엔드포인트와 본인 전용 정보, 다른 회원에게 공개되는 프로필의 응답 범위를 구분한다. |
 | [`market.ts`](./backend/src/openapi/market.ts) | 공고 탐색부터 지원 결정과 알림까지 마켓 API 규격을 정의한다. 북마크와 추천의 프로필 조건, 추천 건수 제한도 여기서 정한다. |
 | [`invitations.ts`](./backend/src/openapi/invitations.ts) | 직접 의뢰 발송·응답과 목록, 방향·상태별 이력 조회, 공고 조건·만료 사유의 통신 규격을 정의한다. |
-| [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적 미리보기·생성·이력·상세·반영과 거래 API를 정의한다. 계약 서명·PDF와 검수 재요청의 처리 조건도 설명한다. |null
+| [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적 미리보기·생성·이력·상세·반영과 거래 API를 정의한다. 계약 상세의 결제 대조 표시, 서명·PDF와 검수 재요청의 처리 조건도 설명한다. |
 | [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 API 경로와 데이터 형식을 정의한다. |
-| [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출과 수익, 관리자 정산 대조 및 토스 결제 이벤트를 다루는 API 규격을 정의한다. |
+| [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출·수익·정산 목록의 환불 신청·처리 가능 여부, 전액 취소와 재조회, 결제 통지의 입출력 규격을 정의한다. |
 | [`practice.ts`](./backend/src/openapi/practice.ts) | 한 회원이 진행하는 개인 거래를 일반 계약 API와 구분해 설명한다. |
 | [`metrics.ts`](./backend/src/openapi/metrics.ts) | 운영 통계의 권한과 기본 기간, `compare=previous` 요청 및 응답 형식을 명세에 연결한다. |
 | [`moderation.ts`](./backend/src/openapi/moderation.ts) | 신고 상태와 회원 검색 조건, 처리 단계 확인, 권한별 이력 조회와 충돌 응답을 명세에 연결한다. |
@@ -1324,9 +1335,9 @@ npm run test:e2e
 | [`practice.spec.ts`](./frontend/e2e/practice.spec.ts) | 의뢰인으로 시작한 회원이 추천에서 공고를 저장하고 관심 목록을 통해 지원한다. 지원 후 두 목록의 차이와 직접 의뢰까지 확인한다. |
 | [`google.spec.ts`](./frontend/e2e/google.spec.ts) | Google 인증 응답을 모의로 처리해 인증을 중단한 회원이 가입 또는 로그인 화면에서 계속 진행할 수 있는지 확인한다. |
 | [`portfolio.spec.ts`](./frontend/e2e/portfolio.spec.ts) | 브라우저에서 첨부 요청을 가로채 전송한 파일의 내용과 업로드 가능 여부에 따른 화면을 검사한다. |
-| [`toss.spec.ts`](./frontend/e2e/toss.spec.ts) | 결제사 응답을 모의로 처리해 토스 결제창 복귀 후 취소·실패·승인 대기와 결과 재조회가 화면에 어떻게 나타나는지 검사한다. |
+| [`toss.spec.ts`](./frontend/e2e/toss.spec.ts) | 회원 조회 재시도, 토스 결제창 취소·실패·승인 대기, 보류 중인 납품·검수와 재개, 승인 재조회 후 정산 완료 표시를 모의 응답으로 확인한다. |
 | [`commerce.ts`](./frontend/e2e/commerce.ts) | 두 브라우저로 조건을 조율하고 자필과 이름 서명을 나눠 입력한다. PDF에 그림이 포함됐는지부터 대금 보관, 검수와 후기까지 확인한다. |
-| [`admin.ts`](./frontend/e2e/admin.ts) | 임시 권한으로 환불부터 중복 신고, 상태별 처리와 이력, 제한·해제 확인 창, 대상 회원의 실시간 연결 종료와 로그인 해제를 검사한다. |
+| [`admin.ts`](./frontend/e2e/admin.ts) | 의뢰인의 결제 화면에서 환불 대기와 완료를 확인한다. 임시 권한으로 신고·회원 처리와 권한 회수, 이용 제한 시 연결 종료도 검사한다. |
 
 ### 거래 검사에 쓰는 도구
 
@@ -1377,7 +1388,7 @@ npm run test:e2e
 | [`codex-private.test.ts`](./backend/tests/codex-private.test.ts) | 로컬 소켓에서 작업 목록을 생략한 요청과 직접 지정한 요청의 재사용 조건을 대조하고, 잘못된 응답이 남지 않는지 확인한다. |
 | [`codex-live.test.ts`](./backend/tests/codex-live.test.ts) | 별도로 실행하는 Codex 연동 검사다. 실제로 산출한 단가와 초안에 적용된 예산을 대조한다. |
 | [`features.test.ts`](./backend/tests/features.test.ts) | 견적·파일 저장·결제의 활성화 조건을 검사한다. 서버가 잘못된 결제 키와 S3 설정을 거부하고 오류에 항목 이름만 표시하는지도 확인한다. |
-| [`provider-requests.test.ts`](./backend/tests/provider-requests.test.ts) | 토스페이먼츠 요청을 가로채 인증 방식과 결제 금액, 응답 처리를 검사한다. |
+| [`provider-requests.test.ts`](./backend/tests/provider-requests.test.ts) | 토스페이먼츠 요청을 가로채 인증 방식과 결제 금액, 승인·조회 응답의 잔액 누락을 검사한다. |
 
 ### 거래와 운영 기능 검사
 
@@ -1385,9 +1396,9 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`commerce.test.ts`](./backend/tests/commerce.test.ts) | 거래 단계별 입력과 권한, 견적의 수량×단가 합계와 금액 상한, 계약 버전을 검사한다. |
+| [`commerce.test.ts`](./backend/tests/commerce.test.ts) | 거래 단계별 입력과 권한, 승인 잔액, 견적의 수량×단가 합계와 금액 상한, 계약 버전을 검사한다. |
 | [`contract-pdf.test.ts`](./backend/tests/contract-pdf.test.ts) | 가상 그림으로 양쪽 서명과 이름 서명, 긴 문안, 손상된 그림, 이미지 크기 제한과 원본 대조 값을 검사한다. |
-| [`commerce-integration.test.ts`](./backend/tests/commerce-integration.test.ts) | 모의 분석과 실제 임시 DB로 견적 권한, 이력 페이지, 동시 생성·반영, 초안 변경과 잘못된 합계를 검사한다. 계약부터 결제·재납품·검수·환불·평가, 중복 승인 시 정산 건수도 확인한다. |
+| [`commerce-integration.test.ts`](./backend/tests/commerce-integration.test.ts) | 격리 DB와 모의 응답으로 견적·계약·결제·납품·검수·평가를 검사한다. 승인 도중의 취소, 잔액 오류, 중복 환불 차단과 중단 후 복구, 권한 회수도 확인한다. |
 | [`chat.test.ts`](./backend/tests/chat.test.ts) | 대화 입력 규칙을 검증한다. 재전송 식별자와 읽음 위치, 과거 메시지 조회 기준이 유효한지 확인한다. |
 | [`chat-integration.test.ts`](./backend/tests/chat-integration.test.ts) | 공고 선정 전후의 알림과 대화, 첨부, 계약 접근 범위를 검증한다. 자필 서명 저장과 PDF, 계약 상세에서 원본 제외도 확인한다. |
 | [`inquiry-integration.test.ts`](./backend/tests/inquiry-integration.test.ts) | 공고·프로필·지원자 문의의 권한과 재사용, 중복 발송, 과거 대화와 읽음, 첨부 격리 및 소켓 수신자를 검사한다. |
@@ -1416,10 +1427,10 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 신고 처리와 이력 공개 범위, 회원 검색·제한, 통계 비교, 직접 의뢰, 견적, 대화, 계약·PDF, 검수 등 API별 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 신고·회원 관리, 기간별 통계와 비교 응답, 직접 의뢰, 견적, 채팅, 계약 서명과 검수 등 서버 명세에서 자동 생성한다. 웹의 API 타입을 만들 때 쓴다. |
-| [`erd.md`](./backend/docs/erd.md) | 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
-| [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 결제와 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
+| [`api.md`](./backend/docs/api.md) | 결제 대조와 환불 재시도, 신고 처리와 이력 공개 범위, 회원 검색·제한, 통계 비교, 직접 의뢰, 견적, 대화, 계약·PDF, 검수 등 API별 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 계약의 대조 필요 여부, 환불 요청·처리 가능 여부와 정산 대조, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅, 계약 검수 등 서버 명세에서 생성한 웹 타입의 원본이다. |
+| [`erd.md`](./backend/docs/erd.md) | 환불 재시도와 정산 불일치 이력, 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
+| [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 
 ### 설치와 실행 도구
 

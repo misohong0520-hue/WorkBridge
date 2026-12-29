@@ -46,7 +46,7 @@ export async function getContract(userId: string, id: string) {
         payments: {
           orderBy: { createdAt: 'desc' },
           take: 1,
-          select: { orderId: true, amount: true, status: true, provider: true },
+          select: { orderId: true, amount: true, status: true, provider: true, checkReason: true },
         },
         settlement: {
           select: { amount: true, feeRate: true, feeAmount: true, netAmount: true, createdAt: true },
@@ -58,7 +58,12 @@ export async function getContract(userId: string, id: string) {
   if (!contract) throw new AppError(404, '계약을 찾을 수 없습니다.');
   // 재협상 전 서명은 이력으로만 남긴다. 화면에는 현재 조건에 동의한 서명만 보여 준다.
   const signatures = contract.signatures.filter((s) => s.version === contract.version);
+  // 대금이 보관 중이어도 결제사 확인이 필요하면 납품과 검수를 멈춘다. 화면에는 내부 사유 대신 확인 여부만 보낸다.
+  const payments = contract.payments.map(({ checkReason, ...payment }) => ({
+    ...payment,
+    needsCheck: Boolean(checkReason),
+  }));
   const stored = contract.settlement;
   const settlement = stored && { ...stored, netAmount: settlementNetAmount(stored) };
-  return { ...contract, signatures, settlement };
+  return { ...contract, signatures, payments, settlement };
 }

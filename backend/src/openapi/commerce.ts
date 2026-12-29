@@ -123,7 +123,8 @@ const detail = z
     ),
     progress: z.array(z.object({ ...record, percent: z.int(), note: z.string() })),
     deliveries: delivery.array(),
-    payments: payment.array(),
+    // 계약 상세에서만 최신 결제의 대조 필요 여부를 제공한다. 주문 생성과 승인 응답은 그대로 유지한다.
+    payments: payment.extend({ needsCheck: z.boolean() }).array(),
     settlement: z
       .object({
         amount: amountSchema,

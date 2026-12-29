@@ -2,7 +2,7 @@
 
 /*
  * features/payments/components 폴더는 의뢰인의 결제 시작과 결제창 복귀, 승인 상태 확인 화면을 구성한다.
- * 이 파일은 계약 당사자와 최근 주문을 확인해 결제 요청 또는 기존 주문 확인 화면을 연다.
+ * 이 파일은 계약 당사자와 최근 주문을 확인해 결제 요청 또는 승인·정산·환불 결과를 보여 준다.
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -30,21 +30,22 @@ export function PaymentPage({ id }: { id: string }) {
     // 창이 닫힌 경우에도 주문이 이미 생성됐을 수 있어 계약 상태를 다시 확인한다.
     onSettled: () => cache.invalidateQueries({ queryKey: ['contracts'] }),
   });
+  // 회원 조회에 실패하면 계약 조회도 시작할 수 없다. 실패한 단계부터 다시 요청한다.
+  if (me.error) return <ErrorMessage message="회원 정보를 확인할 수 없습니다." onRetry={me.refetch} />;
   if (me.data === null)
     return (
       <Button asChild>
         <Link href="/sign-in">로그인하기</Link>
       </Button>
     );
-  if (me.error || contract.error)
-    return <ErrorMessage message="계약 정보가 없습니다." onRetry={contract.refetch} />;
+  if (contract.error) return <ErrorMessage message="계약 정보가 없습니다." onRetry={contract.refetch} />;
   if (!contract.data || !me.data) return <LoadingSkeleton />;
   const current = contract.data;
   if (current.client.id !== me.data.id) return <ErrorMessage message="의뢰인만 결제할 수 있습니다." />;
   const recent = current.payments[0];
-  // 승인을 확인 중이거나 이미 결제된 주문이 있으면 새 주문을 만들지 않도록 해당 주문의 상태를 먼저 보여 준다.
-  const verify = recent && ['CONFIRMING', 'UNKNOWN', 'HELD', 'RELEASED'].includes(recent.status);
-  const order = verify ? { ...recent, contractId: id } : pay.data;
+  // 결제 직후의 응답보다 계약에서 다시 읽은 주문이 우선이다. 환불 중이거나 환불된 주문도 결과만 표시한다.
+  const order = recent ? { ...recent, contractId: id } : pay.data;
+  const showResult = order && !['READY', 'FAILED', 'EXPIRED'].includes(order.status);
   const title = current.project.title;
   const requestLabel = pay.error ? '결제 다시 시도' : '결제 요청';
   return (
@@ -54,8 +55,8 @@ export function PaymentPage({ id }: { id: string }) {
         결제
       </h1>
       <h2 className="text-lg font-semibold">{title}</h2>
-      {order && order.status !== 'READY' ? (
-        <PaymentResult order={order} />
+      {showResult ? (
+        <PaymentResult key={order.orderId} order={order} needsCheck={recent?.needsCheck} />
       ) : (
         <div className="space-y-5">
           <p className="text-3xl font-bold">{formatMoney(current.amount ?? 0)}</p>

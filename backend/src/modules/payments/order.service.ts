@@ -11,7 +11,7 @@ import type { TossResponse } from '../../integrations/toss/toss.types.js';
 import { withActor } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { updateContract } from '../contracts/contract.transaction.js';
-import { isExpired, isUnpaidStatus, matchesOrder, validateOrder } from './payment.rules.js';
+import { isExpired, isUnpaid, matchesOrder, validateOrder } from './payment.rules.js';
 
 /** 주문 번호와 금액, 결제 방식, 상태, 계약 ID만 골라 응답한다. 결제 키는 서버에 남긴다. */
 export function publicOrder(order: Payment) {
@@ -35,7 +35,7 @@ async function ensureUnpaid(order: Payment) {
   const result = await lookupToss(order.orderId).catch(() => {
     throw new AppError(502, '기존 주문 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
   });
-  if (result && (!matchesOrder(order, result) || !isUnpaidStatus(result.status))) {
+  if (result && (!matchesOrder(order, result) || !isUnpaid(result))) {
     throw new AppError(409, '진행 중인 결제 요청을 확인해 주세요.');
   }
 }
@@ -72,25 +72,62 @@ export async function createOrder(userId: string, id: string) {
   });
 }
 
+type CheckSource = 'SYNC' | 'CANCEL';
+
 /** 확인이 필요하면 사유와 1분 뒤 재시도 시각을 저장한다. 문제가 풀리면 두 필드를 함께 비운다. */
-export async function markPaymentCheck(userId: string, order: Payment, reason: string | null) {
+export async function markPaymentCheck(
+  userId: string,
+  order: Payment,
+  reason: 'PG_MISMATCH' | 'LOOKUP_FAILED' | 'CANCEL_UNKNOWN' | null,
+  source: CheckSource = 'SYNC',
+) {
   if (!reason && !order.checkReason) return;
-  // 결제사 응답을 기다리는 사이 웹훅이 주문을 갱신할 수 있다.
-  // 조회 당시의 상태와 수정 시각이 그대로일 때만 확인 사유를 바꾼다.
+  // 별도 웹훅이나 관리자 조회 오류가 취소 대기 표시를 지우면 다른 담당자가 취소를 또 보낼 수 있다.
+  if (
+    source === 'SYNC' &&
+    order.checkReason === 'CANCEL_IN_PROGRESS' &&
+    order.retryAt &&
+    order.retryAt > new Date()
+  )
+    return;
+  if (reason === 'LOOKUP_FAILED' && order.checkReason === 'PG_MISMATCH') return;
   await updateContract(order.contractId, userId, async (tx) => {
+    // 승인 응답과 잔액 불일치 통지가 겹친 경우에만 잠금 안에서 최신 주문을 다시 읽는다.
+    // 승인 전에는 결과를 보류하고, 그사이 보관이 확정됐다면 승인 기록은 남기되 납품과 정산을 막는다.
+    const pendingMismatch = reason === 'PG_MISMATCH' && ['CONFIRMING', 'UNKNOWN'].includes(order.status);
+    const current = pendingMismatch
+      ? await tx.payment.findUniqueOrThrow({ where: { id: order.id } })
+      : order;
+    if (pendingMismatch && !['CONFIRMING', 'UNKNOWN', 'HELD'].includes(current.status))
+      return { result: false };
+    // 조회 이후 다른 작업이 상태를 바꾼 경우 오래된 결과로 덮어쓰지 않는다.
     await tx.payment.updateMany({
-      where: { id: order.id, status: order.status, updatedAt: order.updatedAt },
-      data: { checkReason: reason, retryAt: reason ? new Date(Date.now() + 60_000) : null },
+      where: {
+        id: current.id,
+        status: current.status,
+        updatedAt: current.updatedAt,
+        checkReason: current.checkReason,
+      },
+      data: {
+        status: pendingMismatch && current.status === 'CONFIRMING' ? 'UNKNOWN' : undefined,
+        checkReason: reason,
+        retryAt: reason ? new Date(Date.now() + 60_000) : null,
+      },
     });
     return { result: true };
   });
 }
 
 /** 토스 응답의 주문 번호·원화 총액·결제 키가 일치할 때만 응답을 넘긴다. 응답 누락과 값 불일치는 따로 기록하고 처리를 멈춘다. */
-export async function verifyTossResult(userId: string, order: Payment, response: TossResponse | null) {
+export async function verifyTossResult(
+  userId: string,
+  order: Payment,
+  response: TossResponse | null,
+  source: CheckSource = 'SYNC',
+) {
   if (response && matchesOrder(order, response) && response.paymentKey === order.paymentKey) {
     return response;
   }
-  await markPaymentCheck(userId, order, response ? 'PG_MISMATCH' : 'LOOKUP_FAILED');
+  await markPaymentCheck(userId, order, response ? 'PG_MISMATCH' : 'LOOKUP_FAILED', source);
   throw new AppError(502, '토스 주문과 저장된 금액을 대조할 수 없습니다.');
 }

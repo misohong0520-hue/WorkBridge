@@ -52,9 +52,19 @@ export function matchesOrder(order: Pick<Payment, 'orderId' | 'amount'>, result:
   );
 }
 
-/** 토스의 중단·취소·만료 상태를 미결제로 구분한다. 처리 중인 상태는 재확인할 수 있도록 제외한다. */
-export function isUnpaidStatus(status: string) {
-  return ['ABORTED', 'CANCELED', 'EXPIRED'].includes(status);
+/** 승인과 재조회, 환불 재시도에서 같은 기준으로 전액 보관을 확인한다. 잔액이 빠졌다면 보관을 확정하지 않는다. */
+export function isFullyPaid(result: TossResponse, amount: number) {
+  return result.status === 'DONE' && result.balanceAmount === amount;
+}
+
+/** 전액 취소 여부는 토스의 취소 상태와 남은 금액을 함께 확인한다. 잔액이 없다는 응답과 잔액 누락을 구분한다. */
+export function isFullyCanceled(result: TossResponse) {
+  return result.status === 'CANCELED' && result.balanceAmount === 0;
+}
+
+/** 승인 중단·만료 또는 전액 취소가 확정된 주문만 새 주문으로 교체할 수 있다. */
+export function isUnpaid(result: TossResponse) {
+  return ['ABORTED', 'EXPIRED'].includes(result.status) || isFullyCanceled(result);
 }
 
 /** 승인 정보가 일치하면 보관, 미결제가 확인되면 실패로 분류한다. 응답이 없거나 금액·키·잔액이 다르면 판단을 보류한다. */
@@ -63,10 +73,7 @@ export function resolveStatus(input: PaymentRequest, result: TossResponse | null
     return 'UNKNOWN';
   }
   // 토스의 DONE은 결제 승인 완료다. WorkBridge에서는 검수 전까지 돈을 보관한다는 뜻으로 HELD를 기록한다.
-  if (result.status === 'DONE') {
-    if (result.balanceAmount !== undefined && result.balanceAmount !== input.amount) return 'UNKNOWN';
-    return 'HELD';
-  }
-  if (isUnpaidStatus(result.status)) return 'FAILED';
+  if (isFullyPaid(result, input.amount)) return 'HELD';
+  if (isUnpaid(result)) return 'FAILED';
   return 'UNKNOWN';
 }

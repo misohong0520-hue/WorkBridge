@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * Codex 응답을 모의 처리해 견적과 초안 버전을 확인하고, 계약부터 결제·납품·환불·평가까지 여러 계정의 요청과 DB 결과를 대조한다.
+ * Codex와 토스 응답을 모의 처리해 견적·계약·결제·납품·환불·평가와 승인 도중 받은 웹훅의 결과를 DB 기록과 대조한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -468,7 +468,13 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
     expect(repeated.body).toMatchObject({ orderId, status: 'UNKNOWN' });
     const reconcile = api + '/payments/' + orderId + '/reconcile';
     await outsider.post(reconcile).expect(404);
-    const approved = { ...pay, totalAmount: amount, currency: 'KRW', status: 'DONE' };
+    const approved = {
+      ...pay,
+      totalAmount: amount,
+      balanceAmount: amount,
+      currency: 'KRW',
+      status: 'DONE',
+    };
     tossFetch.mockResolvedValueOnce(Response.json({ ...approved, currency: 'USD' }));
     const mismatch = await client.post(reconcile).expect(200);
     expect(mismatch.body.status).toBe('UNKNOWN');
@@ -531,7 +537,13 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
 
     const pay = { orderId, amount, paymentKey: randomUUID() };
     tossFetch.mockResolvedValueOnce(
-      Response.json({ ...pay, totalAmount: amount, currency: 'KRW', status: 'DONE' }),
+      Response.json({
+        ...pay,
+        totalAmount: amount,
+        balanceAmount: amount,
+        currency: 'KRW',
+        status: 'DONE',
+      }),
     );
     /** 같은 주문의 승인을 동시에 요청해 외부 결제사 호출 횟수를 비교할 수 있게 한다. */
     const confirm = () =>
@@ -574,6 +586,9 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
       { totalAmount: amount + 1 },
       { currency: 'USD' },
       { status: 'DONE' },
+      // 취소 상태여도 잔액이 남았거나 잔액을 모르면 새 주문으로 교체할 수 없다.
+      { status: 'CANCELED', balanceAmount: 1 },
+      { status: 'CANCELED' },
     ]) {
       tossFetch.mockResolvedValueOnce(Response.json({ ...expired, ...mismatch }));
       await client.post(orders).expect(409);
@@ -747,6 +762,32 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
     expect(stored.settlement?.contractId).toBe(settled ? id : undefined);
   }, 30_000);
 
+  it('결제 방식이 달라졌을 때 환불을 새로 접수하거나 처리하지 않는다', async () => {
+    const { id, refunds, payment } = await startDelivery();
+    const history = api + '/me/payments';
+    const admin = api + '/admin/settlements';
+    await db.adminGrant.create({ data: { userId: ids[2], permission: 'REFUNDS' } });
+    enableToss();
+    await client.post(refunds).send(refundInput).expect(409);
+    const blocked = await client.get(history).query({ contractId: id }).expect(200);
+    expect(blocked.body.items[0]).toMatchObject({ status: 'HELD', canRequestRefund: false });
+    // 원래 방식으로 접수한 뒤 결제 설정이 바뀌어도 해당 내역은 계속 보여야 한다.
+    env.TOSS_CLIENT_KEY = undefined;
+    env.TOSS_SECRET_KEY = undefined;
+    const enabled = await client.get(history).query({ contractId: id }).expect(200);
+    expect(enabled.body.items[0].canRequestRefund).toBe(true);
+    await client.post(refunds).send(refundInput).expect(201);
+    enableToss();
+    const pending = await outsider.get(admin).query({ contractId: id }).expect(200);
+    expect(pending.body.items[0].canProcessRefund).toBe(false);
+    const refund = await db.refund.findFirstOrThrow({ where: { paymentId: payment.id } });
+    await outsider
+      .post(api + '/admin/refunds/' + refund.id + '/process')
+      .send({})
+      .expect(409);
+    expect(tossFetch).not.toHaveBeenCalled();
+  });
+
   it('중복 환불은 한 건으로 제한하고 정산·본인 처리·권한 회수 후 재처리를 차단한다', async () => {
     const { id, path, refunds, payment } = await startDelivery();
     await worker
@@ -777,17 +818,22 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
       ],
     });
     await client.post(processPath).send({}).expect(403);
+    const own = await client.get(admin).query({ contractId: id }).expect(200);
+    expect(own.body.items[0].canProcessRefund).toBe(false);
     const list = await outsider.get(admin).query({ contractId: id }).expect(200);
     expect(list.body.items).toMatchObject([
       {
         orderId: payment.orderId,
         status: 'REFUND_PENDING',
+        canProcessRefund: false,
         refund: { id: refundId, status: 'REQUESTED' },
       },
     ]);
     expect(list.text).not.toContain(payment.paymentKey!);
     await outsider.post(processPath).send({}).expect(403);
     await db.adminGrant.create({ data: { userId: ids[2], permission: 'REFUNDS' } });
+    const authorized = await outsider.get(admin).query({ contractId: id }).expect(200);
+    expect(authorized.body.items[0].canProcessRefund).toBe(true);
     await outsider.post(processPath).send({}).expect(200);
     await outsider.post(processPath).send({}).expect(409);
     expect(await db.auditEntry.findMany({ where: { targetId: refundId } })).toMatchObject([
@@ -820,8 +866,8 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
     expect(tossFetch).not.toHaveBeenCalled();
   }, 30_000);
 
-  /** 토스 승인 응답을 대체해 보관 상태의 주문과 이후 결과 대조에 쓸 승인·취소 자료를 반환한다. */
-  async function startTossTransaction() {
+  /** 서명한 계약에 토스 주문을 만들고, 같은 주문의 승인 요청과 승인·전액 취소 응답을 준비한다. */
+  async function prepareTossOrder() {
     const id = await selectWorker();
     const path = api + '/contracts/' + id;
     await signContract(path);
@@ -837,29 +883,185 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
       balanceAmount: amount,
       lastTransactionKey: randomUUID(),
     };
-    tossFetch.mockResolvedValueOnce(Response.json(approved));
-    await client
-      .post(api + '/payments/confirm')
-      .send({ orderId, amount, paymentKey })
-      .expect(200);
-    const payment = await db.payment.findUniqueOrThrow({ where: { orderId } });
-    expect(payment.status).toBe('HELD');
     const cancelled = {
       ...approved,
       status: 'CANCELED',
       balanceAmount: 0,
       lastTransactionKey: randomUUID(),
     };
+    return { id, pay: { orderId, amount, paymentKey }, approved, cancelled };
+  }
+
+  /** 토스 승인 응답을 대체해 보관 상태의 주문과 이후 결과 대조에 쓸 승인·취소 자료를 반환한다. */
+  async function startTossTransaction() {
+    const { id, pay, approved, cancelled } = await prepareTossOrder();
+    tossFetch.mockResolvedValueOnce(Response.json(approved));
+    await client
+      .post(api + '/payments/confirm')
+      .send(pay)
+      .expect(200);
+    const payment = await db.payment.findUniqueOrThrow({ where: { orderId: pay.orderId } });
+    expect(payment.status).toBe('HELD');
     return { id, payment, approved, cancelled };
   }
+
+  /** 동일 주문의 상태 변경 통지를 보낸다. 실제 처리에 쓰일 상태는 별도의 토스 조회 응답에서 정한다. */
+  function sendTossWebhook(data: { orderId: string; paymentKey: string }) {
+    return request(app)
+      .post(api + '/webhooks/toss')
+      .send({ eventType: 'PAYMENT_STATUS_CHANGED', data });
+  }
+
+  it.each([
+    ['1원', 1],
+    ['미제공', undefined],
+  ] as const)('취소 잔액이 %s이면 승인 결과를 보류하고 새 주문을 막는다', async (_, balanceAmount) => {
+    const { id, pay, cancelled } = await prepareTossOrder();
+    tossFetch.mockResolvedValueOnce(Response.json({ ...cancelled, balanceAmount }));
+    const confirmation = await client
+      .post(api + '/payments/confirm')
+      .send(pay)
+      .expect(200);
+    expect(confirmation.body.status).toBe('UNKNOWN');
+    const next = await client.post(api + '/contracts/' + id + '/orders').expect(200);
+    expect(next.body).toMatchObject({ orderId: pay.orderId, status: 'UNKNOWN' });
+    expect(tossFetch).toHaveBeenCalledOnce();
+  });
+
+  /** 토스 승인 응답을 보류한 채 웹훅을 보낼 수 있도록 주문과 응답을 풀어 줄 함수를 준비한다. */
+  async function pendingApproval() {
+    const trade = await prepareTossOrder();
+    const { pay, approved } = trade;
+    // 웹훅이 승인 중인 주문을 조회할 때까지 첫 승인 응답을 보류한다.
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    tossFetch.mockImplementationOnce(async () => {
+      await waiting;
+      return Response.json(approved);
+    });
+    // 승인 요청을 즉시 시작해 웹훅과 동시에 처리하고 실제 응답을 보관한다.
+    const confirmation = client
+      .post(api + '/payments/confirm')
+      .send(pay)
+      .then((reply) => reply.body);
+    return { ...trade, confirmation, release };
+  }
+
+  it('웹훅 조회 도중 승인이 확정돼도 뒤이어 확인된 전액 취소를 빠뜨리지 않는다', async () => {
+    const { id, pay, cancelled, confirmation, release } = await pendingApproval();
+    try {
+      await vi.waitFor(() => expect(tossFetch).toHaveBeenCalledOnce());
+      // 승인 요청이 DB에 보관 상태를 저장한 다음에만 웹훅 쪽에 전액 취소 결과를 돌려준다.
+      tossFetch.mockImplementationOnce(async () => {
+        release();
+        await confirmation;
+        return Response.json(cancelled);
+      });
+      await sendTossWebhook(cancelled).expect(200);
+    } finally {
+      // 웹훅 실패 시에도 보류한 승인 요청을 종료해 다음 검사에 영향을 주지 않는다.
+      release();
+      expect(await confirmation).toMatchObject({ status: 'HELD' });
+    }
+    const payment = await db.payment.findUniqueOrThrow({
+      where: { orderId: pay.orderId },
+      include: { refunds: true, contract: true },
+    });
+    expect(payment).toMatchObject({
+      status: 'REFUNDED',
+      contract: { id, status: 'REFUNDED' },
+      refunds: [{ status: 'REFUNDED', amount: pay.amount }],
+    });
+  }, 30_000);
+
+  it.each(['승인 우선', '웹훅 우선'])(
+    '잔액 대조 실패와 승인이 겹치면 납품을 보류한다 · %s',
+    async (sequence) => {
+      const { id, pay, approved, confirmation, release } = await pendingApproval();
+      const partial = { ...approved, status: 'PARTIAL_CANCELED', balanceAmount: 1 };
+      try {
+        await vi.waitFor(() => expect(tossFetch).toHaveBeenCalledOnce());
+        // 조회를 시작한 뒤 두 응답의 도착 순서만 바꾼다. 늦은 승인도 확인이 필요한 주문을 정상화하면 안 된다.
+        tossFetch.mockImplementationOnce(async () => {
+          if (sequence === '승인 우선') {
+            release();
+            await confirmation;
+          }
+          return Response.json(partial);
+        });
+        await sendTossWebhook(partial).expect(502);
+      } finally {
+        release();
+        await confirmation;
+      }
+      const where = { orderId: pay.orderId };
+      expect(await db.payment.findUniqueOrThrow({ where })).toMatchObject({
+        checkReason: 'PG_MISMATCH',
+      });
+      const deliveries = api + '/contracts/' + id + '/deliveries';
+      await worker.post(deliveries).send(submission).expect(409);
+      // 이후 전액이 보관된 것을 새로 확인하면 같은 주문으로 거래가 진행돼야 한다.
+      tossFetch.mockResolvedValueOnce(Response.json(approved));
+      await sendTossWebhook(approved).expect(200);
+      expect(await db.payment.findUniqueOrThrow({ where })).toMatchObject({
+        status: 'HELD',
+        checkReason: null,
+      });
+      await worker.post(deliveries).send(submission).expect(201);
+    },
+  );
+
+  it.each(['RELEASED', 'REFUNDED'] as const)(
+    '%s 종료 후 조회 장애가 풀리면 일시적인 확인 사유만 지운다',
+    async (status) => {
+      const { id, payment, approved, cancelled } = await startTossTransaction();
+      const where = { id: payment.id };
+      if (status === 'RELEASED') {
+        const path = api + '/contracts/' + id;
+        await worker
+          .post(path + '/deliveries')
+          .send(submission)
+          .expect(201);
+        await client
+          .post(path + '/complete')
+          .send({ version: 1 })
+          .expect(200);
+      }
+      // 정산 후의 전액 취소는 영구 불일치 기록으로 남고, 보관 중의 취소는 실제 환불로 끝나야 한다.
+      tossFetch.mockResolvedValueOnce(Response.json(cancelled));
+      await sendTossWebhook(cancelled).expect(200);
+      tossFetch.mockRejectedValueOnce(new Error('조회 연결 끊김'));
+      await sendTossWebhook(cancelled).expect(502);
+      expect(await db.payment.findUniqueOrThrow({ where })).toMatchObject({
+        status,
+        checkReason: 'LOOKUP_FAILED',
+        retryAt: expect.any(Date),
+      });
+      const result = status === 'RELEASED' ? approved : cancelled;
+      tossFetch.mockResolvedValueOnce(Response.json(result));
+      await sendTossWebhook(result).expect(200);
+      expect(await db.payment.findUniqueOrThrow({ where })).toMatchObject({
+        status,
+        checkReason: null,
+        retryAt: null,
+      });
+      const history = await client
+        .get(api + '/me/payments')
+        .query({ contractId: id })
+        .expect(200);
+      expect(history.body.items).toMatchObject([{ status, mismatch: status === 'RELEASED' }]);
+      expect(await db.paymentEvent.count({ where: { paymentId: payment.id, result: 'MISMATCH' } })).toBe(
+        status === 'RELEASED' ? 1 : 0,
+      );
+    },
+  );
 
   it('웹훅은 주문 키를 먼저 확인하고 토스 조회와 일치하는 상태만 한 번 반영한다', async () => {
     const { id, payment, approved, cancelled } = await startTossTransaction();
     /** 결제 키를 바꿔 가며 웹훅을 보내 잘못된 통지와 같은 통지의 재전송을 구별한다. */
-    const hook = (paymentKey = approved.paymentKey) =>
-      request(app)
-        .post(api + '/webhooks/toss')
-        .send({ eventType: 'PAYMENT_STATUS_CHANGED', data: { ...cancelled, paymentKey } });
+    const hook = (paymentKey = approved.paymentKey) => sendTossWebhook({ ...cancelled, paymentKey });
     await hook(randomUUID()).expect(200);
     expect(tossFetch).toHaveBeenCalledTimes(1);
     // 통지 본문은 취소라고 해도 결제사 재조회 결과가 승인이라면 대금 보관 상태를 유지해야 한다.
@@ -873,6 +1075,11 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
     const flagged = await db.payment.findUniqueOrThrow({ where: { id: payment.id } });
     expect(flagged.checkReason).toBe('PG_MISMATCH');
     expect(flagged.retryAt?.getTime()).toBeGreaterThan(Date.now());
+    // 계약 당사자 화면에는 보류 여부만 전달하고 내부 확인 사유와 결제 키는 제외한다.
+    const detail = await worker.get(api + '/contracts/' + id).expect(200);
+    expect(detail.body.payments[0]).toMatchObject({ status: 'HELD', needsCheck: true });
+    expect(detail.body.payments[0]).not.toHaveProperty('checkReason');
+    expect(detail.body.payments[0]).not.toHaveProperty('paymentKey');
     const issues = await client
       .get(api + '/me/payments')
       .query({ contractId: id, mismatch: '1' })
@@ -924,10 +1131,14 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
       'REFUND_PENDING',
     );
     expect((await db.refund.findUniqueOrThrow({ where: { id: refund.id } })).status).toBe('PROCESSING');
-    tossFetch.mockResolvedValueOnce(Response.json(cancelled));
+    // 재처리 시 먼저 이전 취소 결과를 읽고 아직 전액이 남아 있을 때만 같은 환불 번호로 취소한다.
+    tossFetch
+      .mockResolvedValueOnce(Response.json(approved))
+      .mockResolvedValueOnce(Response.json(cancelled));
     await outsider.post(processPath).send({}).expect(200);
     // 요청별 URL과 헤더를 대조하기 위해 가짜 통신 함수의 호출 인자를 Request로 복원한다.
     const calls = tossFetch.mock.calls.map((args) => new Request(...args));
+    expect(calls.map((call) => call.method)).toEqual(['POST', 'POST', 'GET', 'GET', 'POST']);
     // 상태 조회를 빼고 취소 요청만 골라 재시도에서 같은 중복 방지 키를 썼는지 검사한다.
     const attempts = calls.filter((call) => call.url.endsWith('/cancel'));
     expect(attempts.map((call) => call.headers.get('Idempotency-Key'))).toEqual([refund.id, refund.id]);
@@ -979,4 +1190,140 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
       heldAmount: offer.amount,
     });
   }, 30_000);
+
+  /** 의뢰인이 전액 환불을 신청한 토스 주문과 별도 담당자를 준비한다. 외부 호출은 모두 가짜 응답으로 제한한다. */
+  async function pendingRefund() {
+    const trade = await startTossTransaction();
+    const { payment } = trade;
+    await client
+      .post(api + '/payments/' + payment.orderId + '/refunds')
+      .send(refundInput)
+      .expect(201);
+    const refund = await db.refund.findFirstOrThrow({ where: { paymentId: payment.id } });
+    await db.adminGrant.create({ data: { userId: ids[2], permission: 'REFUNDS' } });
+    const processPath = api + '/admin/refunds/' + refund.id + '/process';
+    return { ...trade, refund, processPath };
+  }
+
+  it('환불 접수 후 잔액 불일치가 발견되면 전액 보관을 다시 확인하기 전에는 취소 요청을 보내지 않는다', async () => {
+    const { payment, approved, cancelled, processPath, refund } = await pendingRefund();
+    const recheck = api + '/admin/settlements/' + payment.orderId + '/reconcile';
+    await db.adminGrant.create({ data: { userId: ids[2], permission: 'SETTLEMENTS' } });
+    const partial = { ...approved, status: 'PARTIAL_CANCELED', balanceAmount: 100 };
+    tossFetch.mockResolvedValueOnce(Response.json(partial));
+    await outsider.post(recheck).send(refundInput).expect(502);
+    await outsider.post(processPath).send({}).expect(409);
+    expect(tossFetch).toHaveBeenCalledTimes(2);
+    expect(await db.refund.findUnique({ where: { id: refund.id } })).toMatchObject({
+      status: 'REQUESTED',
+    });
+    tossFetch.mockResolvedValueOnce(Response.json(approved));
+    await outsider.post(recheck).send(refundInput).expect(200);
+    expect(await db.payment.findUnique({ where: { id: payment.id } })).toMatchObject({
+      status: 'REFUND_PENDING',
+      checkReason: null,
+      retryAt: null,
+    });
+    tossFetch.mockResolvedValueOnce(Response.json(cancelled));
+    await outsider.post(processPath).send({}).expect(200, { status: 'REFUNDED' });
+  }, 30_000);
+
+  it('담당자 두 명이 같은 취소를 시도해도 진행 중에는 취소를 다시 보내지 않고 응답 유실 후 조회로 복구한다', async () => {
+    const { payment, approved, cancelled, processPath, refund } = await pendingRefund();
+    await db.adminGrant.create({ data: { userId: ids[1], permission: 'REFUNDS' } });
+    // 첫 취소가 진행 중인 동안 두 번째 요청을 보내고, 첫 응답과 후속 조회가 모두 끊긴 상황을 재현한다.
+    let interrupt!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      interrupt = resolve;
+    });
+    tossFetch.mockImplementationOnce(async () => {
+      await waiting;
+      throw new Error('취소 응답 유실');
+    });
+    const first = outsider
+      .post(processPath)
+      .send({})
+      .expect(200)
+      .then((reply) => reply.body);
+    try {
+      await vi.waitFor(() => expect(tossFetch).toHaveBeenCalledTimes(2));
+      await worker.post(processPath).send({}).expect(409);
+      expect(tossFetch).toHaveBeenCalledTimes(2);
+      // 별도 조회가 실패했다가 정상으로 돌아와도 진행 중인 취소의 대기 시간은 유지해야 한다.
+      tossFetch.mockRejectedValueOnce(new Error('웹훅 조회 실패'));
+      await sendTossWebhook(approved).expect(502);
+      tossFetch.mockResolvedValueOnce(Response.json(approved));
+      await sendTossWebhook(approved).expect(200);
+      await worker.post(processPath).send({}).expect(409);
+      expect(tossFetch).toHaveBeenCalledTimes(4);
+    } finally {
+      interrupt();
+      expect(await first).toEqual({ status: 'PROCESSING' });
+    }
+    tossFetch.mockResolvedValueOnce(Response.json(cancelled));
+    await worker.post(processPath).send({}).expect(200, { status: 'REFUNDED' });
+    expect(tossFetch.mock.calls.map(([, init]) => init?.method)).toEqual([
+      'POST',
+      'POST',
+      'GET',
+      'GET',
+      'GET',
+      'GET',
+    ]);
+    expect(await db.refund.findMany({ where: { paymentId: payment.id } })).toMatchObject([
+      { id: refund.id, status: 'REFUNDED' },
+    ]);
+  }, 30_000);
+
+  it('취소 중 서버가 중단되면 대기 시각 이후에만 재조회하고, 조회 실패나 잔액 차이가 있으면 재취소하지 않는다', async () => {
+    const { payment, approved, refund, processPath } = await pendingRefund();
+    const where = { id: payment.id };
+    // 취소 요청을 맡긴 직후 서버가 내려가 응답을 기록하지 못한 상태를 임시 DB에 만든다.
+    await db.refund.update({ where: { id: refund.id }, data: { status: 'PROCESSING' } });
+    await db.payment.update({
+      where,
+      data: { checkReason: 'CANCEL_IN_PROGRESS', retryAt: new Date(Date.now() + 60_000) },
+    });
+    await outsider.post(processPath).send({}).expect(409);
+    await db.payment.update({ where, data: { retryAt: new Date(0) } });
+    tossFetch.mockRejectedValueOnce(new Error('주문 조회 중단'));
+    await outsider.post(processPath).send({}).expect(200, { status: 'PROCESSING' });
+    tossFetch.mockResolvedValueOnce(Response.json({ ...approved, balanceAmount: 1 }));
+    await outsider.post(processPath).send({}).expect(502);
+    expect(await db.payment.findUnique({ where })).toMatchObject({
+      status: 'REFUND_PENDING',
+      checkReason: 'PG_MISMATCH',
+    });
+    await outsider.post(processPath).send({}).expect(409);
+    expect(tossFetch.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'GET', 'GET']);
+  }, 30_000);
+
+  it('재시도 전 토스 조회를 기다리는 중 환불 권한이 회수되면 취소를 보내지 않는다', async () => {
+    const { payment, approved, refund, processPath } = await pendingRefund();
+    // 최초 취소 결과를 모르는 상태에서 담당자가 재시도했지만, 조회 도중 담당자가 바뀌었다.
+    await db.refund.update({ where: { id: refund.id }, data: { status: 'PROCESSING' } });
+    await db.payment.update({
+      where: { id: payment.id },
+      data: { checkReason: 'CANCEL_UNKNOWN', retryAt: new Date(0) },
+    });
+    tossFetch.mockImplementationOnce(async () => {
+      await db.adminGrant.updateMany({ where: { userId: ids[2] }, data: { revokedAt: new Date() } });
+      return Response.json(approved);
+    });
+    await outsider.post(processPath).send({}).expect(403);
+    expect(tossFetch.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'GET']);
+    expect(await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({
+      status: 'REFUND_PENDING',
+      checkReason: 'CANCEL_UNKNOWN',
+    });
+  });
+
+  it('환불 권한만 남은 담당자는 정산 재조회 권한이 회수된 뒤 대조 기록을 남기거나 토스를 호출할 수 없다', async () => {
+    const { payment } = await pendingRefund();
+    const { recheck } = await import('../src/modules/payments/ledger.service.js');
+    // 라우터 권한 확인과 실제 서비스 실행 사이에 정산 권한만 사라진 상태다.
+    await expect(recheck(ids[2], payment.orderId, '담당 변경')).rejects.toMatchObject({ status: 403 });
+    expect(await db.auditEntry.count({ where: { targetId: payment.id } })).toBe(0);
+    expect(tossFetch).toHaveBeenCalledTimes(1);
+  });
 });

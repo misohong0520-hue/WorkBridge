@@ -3,11 +3,14 @@
  * 이 파일은 역할에 따라 조회할 거래를 정하고, 기간별 합계와 금액·상태 불일치 여부를 계산한다. 관리자 재조회 사유도 기록한다.
  */
 
+import { env } from '../../config/env.js';
+import { resolvePaymentProvider } from '../../config/features.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { withActor } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { settlementNetAmount } from '../contracts/settlement.js';
 import type { LedgerQuery } from './ledger.schema.js';
+import { canProcessRefund, canRequestRefund, requirePaymentAccess } from './payment.access.js';
 import { syncToss } from './payment-sync.service.js';
 
 type View = 'CLIENT' | 'FREELANCER' | 'ADMIN';
@@ -22,7 +25,15 @@ const fields = {
   heldAt: true,
   retryAt: true,
   checkReason: true,
-  contract: { select: { amount: true, feeRate: true, project: { select: { title: true } } } },
+  contract: {
+    select: {
+      clientId: true,
+      amount: true,
+      status: true,
+      feeRate: true,
+      project: { select: { title: true } },
+    },
+  },
   settlement: {
     select: { createdAt: true, amount: true, feeRate: true, feeAmount: true, netAmount: true },
   },
@@ -115,6 +126,9 @@ function formatItem(row: Row) {
 /** 의뢰인 지출, 프리랜서 수익, 관리자 정산 화면에 맞게 주문을 조회한다. 선택한 조건에 맞는 목록과 합계를 함께 반환한다. */
 export function ledger(userId: string, view: View, query: LedgerQuery) {
   return withActor(userId, async (tx) => {
+    const access = view === 'ADMIN' ? await requirePaymentAccess(tx, 'LIST') : null;
+    // 결제가 비활성화된 환경에서도 과거 내역은 조회하고 새 환불 작업만 닫는다.
+    const provider = resolvePaymentProvider(env);
     // 한 회원이 계약마다 다른 역할을 맡을 수 있어 각 화면에서 본인이 어떤 당사자인지를 조건으로 쓴다.
     let contract: Prisma.ContractWhereInput = {};
     if (view === 'CLIENT') contract = { clientId: userId };
@@ -154,7 +168,12 @@ export function ledger(userId: string, view: View, query: LedgerQuery) {
         const audit = history
           .filter((h) => h.targetId === paymentId || row.refunds.some((f) => f.id === h.targetId))
           .map(({ action, createdAt }) => ({ action, createdAt }));
-        return { ...item, audit };
+        // 의뢰인 ID를 공개하지 않고 본인 주문과 다른 담당자의 처리 중인 주문에서 환불 버튼을 숨긴다.
+        const canRequest =
+          view === 'CLIENT' && !item.mismatch && canRequestRefund(row, row.contract, provider);
+        const canProcess =
+          !!access?.refunds && canProcessRefund(row, row.contract.clientId === userId, provider);
+        return { ...item, audit, canRequestRefund: canRequest, canProcessRefund: canProcess };
       }),
     };
   });
@@ -163,6 +182,7 @@ export function ledger(userId: string, view: View, query: LedgerQuery) {
 /** 토스에 승인 요청을 보낸 주문인지 확인하고 담당자와 재조회 사유를 저장한다. 기록을 확정한 뒤 토스와 상태를 대조한다. */
 export async function recheck(actorId: string, orderId: string, reason: string) {
   const order = await withActor(actorId, async (tx) => {
+    await requirePaymentAccess(tx, 'SETTLEMENTS');
     const payment = await tx.payment.findUnique({ where: { orderId } });
     if (!payment) throw new AppError(404, '주문을 찾을 수 없습니다.');
     if (!payment.paymentKey || payment.provider !== 'TOSS')

@@ -13,7 +13,8 @@ import { ledgerQuery, reasonSchema, tossEvent } from './ledger.schema.js';
 import { ledger, recheck } from './ledger.service.js';
 import { orderSchema } from './payment.schema.js';
 import { syncToss } from './payment-sync.service.js';
-import { processRefund, requestRefund } from './refund.service.js';
+import { processRefund } from './refund.process.js';
+import { requestRefund } from './refund.service.js';
 
 export const ledgerRouter = Router();
 

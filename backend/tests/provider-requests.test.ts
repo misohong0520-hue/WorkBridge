@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 토스 결제 승인과 조회 요청을 가로채 인증 정보, 결제 금액, 응답 해석과 실패 시 복구를 확인한다.
+ * 토스 결제 승인과 조회 요청을 가로채 인증 정보, 결제 금액과 잔액 대조, 실패 시 복구를 확인한다.
  */
 
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +46,7 @@ describe('토스페이먼츠 API 개별 연동', () => {
     orderId: input.orderId,
     paymentKey: input.paymentKey,
     totalAmount: input.amount,
+    balanceAmount: input.amount,
     currency: 'KRW',
     status: 'DONE',
   };
@@ -85,6 +86,15 @@ describe('토스페이먼츠 API 개별 연동', () => {
   it('승인 응답이 끊기면 같은 주문을 조회해 결제 성공을 복구한다', async () => {
     fetchStub.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(Response.json(result));
     await expect(resolveTossApproval(input, 'confirm')).resolves.toBe('HELD');
+    expect(fetchStub.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'GET']);
+  });
+
+  it('승인과 재조회 모두 잔액이 누락된 응답만으로는 결제를 확정하지 않는다', async () => {
+    const incomplete = { ...result, balanceAmount: undefined };
+    fetchStub.mockResolvedValueOnce(Response.json(incomplete));
+    await expect(resolveTossApproval(input, 'confirm')).resolves.toBe('UNKNOWN');
+    fetchStub.mockResolvedValueOnce(Response.json(incomplete));
+    await expect(resolveTossApproval(input, 'lookup')).resolves.toBe('UNKNOWN');
     expect(fetchStub.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'GET']);
   });
 

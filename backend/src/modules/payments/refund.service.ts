@@ -1,20 +1,14 @@
 /*
  * modules/payments 폴더는 계약 대금의 주문·승인과 환불을 처리하고 지출·수익·정산 내역을 제공한다.
- * 이 파일은 정산 전 전액 환불을 접수하고 별도 담당자의 권한을 확인한다. 결제사 결과에 맞춰 대금·계약·공고 상태를 함께 변경한다.
+ * 이 파일은 의뢰인의 환불을 접수하고, 담당자나 웹훅이 확인한 결과에 따라 대금·계약·공고 상태를 함께 변경한다.
  */
 
 import type { Payment, Prisma } from '../../generated/prisma/client.js';
-import {
-  cancelToss,
-  getProvider,
-  lookupToss,
-  TossApprovalRejected,
-} from '../../integrations/toss/toss.client.js';
-import type { TossResponse } from '../../integrations/toss/toss.types.js';
-import { withActor } from '../../lib/prisma.js';
+import { getProvider } from '../../integrations/toss/toss.client.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { updateContract } from '../contracts/contract.transaction.js';
-import { getOrder, markPaymentCheck, verifyTossResult } from './order.service.js';
+import { getOrder } from './order.service.js';
+import { canRequestRefund } from './payment.access.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -35,13 +29,9 @@ export async function requestRefund(userId: string, orderId: string, reason: str
       where: { paymentId: payment.id, status: { not: 'FAILED' } },
     });
     if (last) return { result: { status: last.status } };
-    if (
-      current.status !== 'HELD' ||
-      current.checkReason ||
-      contract.amount !== payment.amount ||
-      !['ACTIVE', 'DELIVERED', 'REVISION_REQUESTED'].includes(contract.status)
-    )
-      throw new AppError(409, '정산 전인 결제 건만 환불할 수 있습니다.');
+    // 결제 방식이 달라졌다면 담당자도 취소할 수 없다. 처리할 수 없는 새 요청으로 거래를 멈추지 않는다.
+    if (!canRequestRefund(current, contract, getProvider()))
+      throw new AppError(409, '현재 결제 방식과 일치하는 정산 전 보관 건만 환불할 수 있습니다.');
     // 화면에서는 사유만 받는다. 부분 환불은 지원하지 않으므로 환불액은 서버가 원래 결제액으로 채운다.
     const refund = await tx.refund.create({
       data: { paymentId: payment.id, requestedBy: userId, amount: payment.amount, reason },
@@ -85,8 +75,14 @@ export async function recordRefundResult(
     let refund = await tx.refund.findFirst({
       where: { paymentId: order.id, status: { in: ['REQUESTED', 'PROCESSING'] } },
     });
-    // 이전 시도의 실패 응답이 늦게 도착해 새 환불 요청을 취소하지 않도록 요청 ID를 대조한다.
-    if (!refunded && (!refund || eventId !== 'refund:' + refund.id))
+    // 이전 시도의 거절이 늦게 도착해 새 환불 요청이나 그 사이 확인한 잔액 차이를 덮어쓰지 않도록 한다.
+    if (
+      !refunded &&
+      (!refund ||
+        eventId !== 'refund:' + refund.id ||
+        payment.updatedAt.getTime() !== order.updatedAt.getTime() ||
+        payment.checkReason !== order.checkReason)
+    )
       return { result: { status: 'MISMATCH' } };
     if (!refund)
       refund = await tx.refund.create({
@@ -122,73 +118,4 @@ export async function recordRefundResult(
       },
     };
   });
-}
-
-/** 환불 권한과 주문 조건을 확인하고 의뢰인의 직접 처리를 막는다. 담당자가 처리를 시작하거나 재시도할 때 감사 기록을 남긴다. */
-function prepareRefund(actorId: string, refundId: string) {
-  return withActor(actorId, async (tx) => {
-    const current = await tx.refund.findUnique({
-      where: { id: refundId },
-      include: { payment: { include: { contract: { select: { clientId: true } } } } },
-    });
-    if (!current) throw new AppError(404, '처리할 환불을 찾을 수 없습니다.');
-    const { payment } = current;
-    // 경로에서 권한을 검사했더라도 처리 시점에 권한이 회수됐을 수 있어 DB에서 다시 확인한다.
-    const [grant] = await tx.$queryRaw<
-      { allowed: boolean }[]
-    >`SELECT wb_has_permission('REFUNDS') AS allowed`;
-    if (!grant?.allowed) throw new AppError(403, '환불 처리 권한이 없습니다.');
-    if (payment.contract.clientId === actorId)
-      throw new AppError(403, '자신의 결제는 직접 처리할 수 없습니다.');
-    if (
-      payment.status !== 'REFUND_PENDING' ||
-      payment.amount !== current.amount ||
-      !payment.paymentKey ||
-      payment.provider !== getProvider()
-    )
-      throw new AppError(409, '환불 가능한 주문인지 확인해 주세요.');
-    // 먼저 접수 상태를 바꾼 요청이 처리를 시작한다. 이미 처리 중인 건은 같은 환불 ID로 다시 확인할 수 있다.
-    if (current.status === 'REQUESTED') {
-      const ready = await tx.refund.updateMany({
-        where: { id: refundId, status: 'REQUESTED' },
-        data: { status: 'PROCESSING' },
-      });
-      if (!ready.count) throw new AppError(409, '이미 처리 중인 환불입니다.');
-    } else if (current.status !== 'PROCESSING') throw new AppError(409, '처리된 환불입니다.');
-    await tx.auditEntry.create({
-      data: { actorId, targetId: refundId, action: 'REFUND:PROCESS', reason: current.reason },
-    });
-    return { ...current, paymentKey: payment.paymentKey };
-  });
-}
-
-/** 모의 주문은 즉시 환불하고 토스 주문은 취소 결과를 대조한다. 전액 취소와 명시적 실패 중 어느 쪽도 확정할 수 없으면 처리 중으로 둔다. */
-export async function processRefund(actorId: string, refundId: string) {
-  const refund = await prepareRefund(actorId, refundId);
-  const order = refund.payment;
-  const ownerId = order.contract.clientId;
-
-  const eventId = 'refund:' + refund.id;
-  if (order.provider === 'MOCK') return recordRefundResult(ownerId, order, true, eventId);
-  // 취소 응답이 끊겨도 이미 환불됐을 수 있다. 재시도할 때도 같은 환불 ID를 보내 중복 취소를 막는다.
-  let result: TossResponse | null = null;
-  let rejected = false;
-  try {
-    result = await cancelToss(refund.paymentKey, refund.reason, refund.id);
-  } catch (error) {
-    rejected = error instanceof TossApprovalRejected;
-    result = await lookupToss(order.orderId).catch(() => null);
-  }
-  if (!result) {
-    await markPaymentCheck(ownerId, order, 'CANCEL_UNKNOWN');
-    return { status: 'PROCESSING' };
-  }
-  await verifyTossResult(ownerId, order, result);
-  if (result.status === 'CANCELED' && result.balanceAmount === 0)
-    return recordRefundResult(ownerId, order, true, eventId);
-  // 취소 거절 응답에 더해 재조회에서도 원래 승인액이 전부 남아 있어야 HELD로 복귀한다. 통신 오류만으로는 실패를 확정할 수 없다.
-  if (rejected && result.status === 'DONE' && result.balanceAmount === order.amount)
-    return recordRefundResult(ownerId, order, false, eventId);
-  await markPaymentCheck(ownerId, order, 'CANCEL_UNKNOWN');
-  return { status: 'PROCESSING' };
 }

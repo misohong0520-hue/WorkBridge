@@ -333,6 +333,7 @@ erDiagram
         PaymentProvider provider
         PaymentStatus status
         int amount
+        timestamptz updated_at
         timestamptz held_at
         text check_reason
         timestamptz retry_at
@@ -382,6 +383,10 @@ erDiagram
 | 환불        | `HELD → REFUND_PENDING → REFUNDED`가 정상 경로다. `one_refund_per_order`는 실패 이외의 환불을 주문당 한 건으로 제한한다. 실패가 확인되면 `FAILED` 환불 기록을 남기고 대금을 다시 `HELD`로 돌린다. 계약 행 잠금으로 검수와 환불을 직렬화한다.                          |
 | 외부 대조   | 주문 번호와 결제 키가 일치해야 서버가 토스 상태를 재조회한다. 동기화 이벤트 식별자는 결제 ID·상태·마지막 거래 키를 조합한다. 환불 처리 이벤트는 환불 ID로 구분한다. 동일 ID 중복 삽입은 건너뛴다.                                                                     |
 | 상호 리뷰   | 서버가 계약 상대방을 대상으로 정한다. `(contract_id, author_id)`가 고유하고, 자기 평가와 범위를 벗어난 별점은 DB에서 차단한다. 허용 별점은 정수 1~5다.                                                                                                                |
+
+[환불 처리](../src/modules/payments/refund.process.ts)는 토스에 취소를 요청하기 전에 기존 `payments` 행의 상태·확인 사유·수정 시각(`updated_at`)과 해당 환불의 처리 상태를 대조한다. 조건이 맞는 한 요청만 `check_reason`을 `CANCEL_IN_PROGRESS`로 바꾸고 `retry_at`에 1분 뒤 시각을 기록한다. 이후 서버가 중단되면 이 시각부터 같은 환불 ID로 결과를 다시 확인할 수 있다. [DB 제약](../prisma/migrations/202612280019_payment_check/migration.sql)은 확인 사유와 재시도 시각을 함께 기록하거나 함께 비우도록 한다.
+
+[결제 대조](../src/modules/payments/payment-sync.service.ts)에서 정산 후 전액 취소가 확인되면 `settlements`를 유지하고 `payment_events.result`에 `MISMATCH`를 남긴다. 일시적인 조회 오류가 풀려도 이 기록은 남는다. 계약 상세의 `needsCheck`와 거래 내역의 `canRequestRefund`, `canProcessRefund`는 조회할 때 계산하므로 별도 열에 저장하지 않는다.
 
 ### 관리 권한과 신고
 

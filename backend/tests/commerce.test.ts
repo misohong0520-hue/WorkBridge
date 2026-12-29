@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 거래 단계별 입력 검증과 권한 판정을 독립적으로 검사한다. 견적 합계와 서명 버전도 확인한다.
+ * 거래 단계별 입력 검증과 권한 판정, 승인 잔액 대조를 독립적으로 검사한다. 견적 합계와 서명 버전도 확인한다.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -78,6 +78,7 @@ describe('테스트 결제', () => {
     orderId: input.orderId,
     paymentKey: input.paymentKey,
     totalAmount: 1000,
+    balanceAmount: 1000,
     currency: 'KRW',
     status: 'DONE',
   };
@@ -97,6 +98,8 @@ describe('테스트 결제', () => {
   });
   it('정확히 일치하는 DONE만 대금을 보관한다', () => {
     expect(resolveStatus(input, approved)).toBe('HELD');
+    expect(resolveStatus(input, { ...approved, balanceAmount: undefined })).toBe('UNKNOWN');
+    expect(resolveStatus(input, { ...approved, balanceAmount: 999 })).toBe('UNKNOWN');
     expect(resolveStatus(input, { ...approved, status: 'ABORTED' })).toBe('FAILED');
     expect(resolveStatus(input, { ...approved, orderId: 'other' })).toBe('UNKNOWN');
     expect(resolveStatus(input, { ...approved, paymentKey: 'other' })).toBe('UNKNOWN');

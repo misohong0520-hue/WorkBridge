@@ -50,6 +50,8 @@ const item = z.object({
   refund: refund.nullable(),
   settlement: settlement.nullable(),
   mismatch: z.boolean(),
+  canRequestRefund: z.boolean(),
+  canProcessRefund: z.boolean(),
   retryAt: timestamp.nullable(),
   checkReason: z.string().nullable(),
   audit: z.array(z.object({ action: z.string(), createdAt: timestamp })),
@@ -82,7 +84,7 @@ export function registerLedger() {
     method: 'post',
     tag,
     path: '/admin/refunds/{id}/process',
-    summary: '환불 담당자가 테스트 주문 전액 취소 및 재확인',
+    summary: '다른 담당자가 테스트 주문 전액 취소, 재시도 전 토스 상태 확인',
     params: z.object({ id: idSchema }),
     result,
   });

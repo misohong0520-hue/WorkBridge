@@ -1,6 +1,6 @@
 /*
  * frontend/e2e는 사용자의 화면 조작과 서버 응답을 Playwright로 함께 검증한다.
- * 임시 담당자 권한으로 환불과 추가 08의 신고·회원 관리를 검증하고 신고자에게 보이는 결과를 대조한다.
+ * 임시 담당자 권한으로 환불과 추가 08의 신고·회원 관리를 검증하고 당사자 화면에 반영되는 결과를 대조한다.
  */
 
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -36,13 +36,17 @@ export async function withTestPermissions(email: string, verify: () => Promise<v
 
 type Roles = { operator: Page; client: Page; freelancer: Page; title: string; id: string };
 
-/** 의뢰인의 환불 요청을 담당자가 처리한 뒤 양측 거래 내역과 통계 화면을 확인한다. */
+/** 의뢰인의 환불 요청 전후로 결제 화면을 확인하고 담당자가 처리한 결과를 양측 거래 내역과 통계에서 대조한다. */
 async function verifyRefund({ operator, client, freelancer, title, id }: Roles) {
   await client.goto('/me/payments');
   await client.getByText('전액 환불 요청', { exact: true }).click();
   await client.getByLabel('사유').fill('환불 거래 테스트');
   await client.getByRole('button', { name: '전액 환불 요청 확인' }).click();
   await expect(client.getByRole('article').getByText('환불 처리 중')).toBeVisible();
+  // 이전 결제 주소로 돌아와도 다시 결제할 수 없고, 담당자가 처리하면 열린 화면에 결과가 반영된다.
+  await client.goto('/contracts/' + id + '/payment');
+  await expect(client.getByText('환불 처리 중', { exact: true })).toBeVisible();
+  await expect(client.getByRole('button', { name: '결제 요청' })).toHaveCount(0);
   await operator.goto('/admin/settlements');
   await operator.getByLabel('계약 번호').fill(id);
   await operator.getByRole('button', { name: '조회', exact: true }).click();
@@ -51,10 +55,12 @@ async function verifyRefund({ operator, client, freelancer, title, id }: Roles) 
   await payment.getByRole('button', { name: '전액 환불 처리 확인' }).click();
   await expect(payment.getByText('환불 완료', { exact: true })).toBeVisible();
   await expect(payment.getByText('처리 이력 1건')).toBeVisible();
+  await expect(client.getByText('환불 완료', { exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(client.getByRole('button', { name: '결제 요청' })).toHaveCount(0);
   await freelancer.goto('/me/earnings');
   await expect(freelancer.getByRole('article').getByText('환불 완료', { exact: true })).toBeVisible();
   await expect(freelancer.getByText('순지급액', { exact: true }).locator('..')).toContainText('0원');
-  await client.reload();
+  await client.goto('/me/payments');
   await expect(client.getByText('순지출', { exact: true }).locator('..')).toContainText('0원');
   await operator.goto('/admin');
   await expect(operator.getByRole('heading', { name: '결제와 정산' })).toBeVisible();

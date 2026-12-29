@@ -1,6 +1,6 @@
 /*
  * modules/payments 폴더는 계약 대금의 주문·승인과 환불을 처리하고 지출·수익·정산 내역을 제공한다.
- * 이 파일은 승인 요청이 겹쳐도 한 번만 결제사를 호출하도록 주문 상태를 바꾸고, 승인 결과에 맞춰 거래 진행 여부를 정한다.
+ * 이 파일은 승인 요청을 한 번만 보내고, 웹훅이 기록한 대조 결과와 승인 응답을 함께 확인해 거래 진행 여부를 정한다.
  */
 
 import type { Payment, PaymentStatus } from '../../generated/prisma/client.js';
@@ -43,6 +43,14 @@ export async function finalize(userId: string, order: Payment, status: PaymentSt
     const current = await tx.payment.findUniqueOrThrow({ where: { id: order.id } });
     // 웹훅이 먼저 승인을 확정했다면 뒤늦게 도착한 응답으로 상태를 되돌리지 않는다.
     if (!['CONFIRMING', 'UNKNOWN'].includes(current.status)) return { result: publicOrder(current) };
+    // 요청 뒤에 웹훅이 잔액 불일치를 확인했다면 이전 응답으로 해제하지 않는다. 새 조회가 일치해야 보관을 확정한다.
+    if (
+      current.checkReason === 'PG_MISMATCH' &&
+      (order.checkReason !== current.checkReason ||
+        order.updatedAt.getTime() !== current.updatedAt.getTime() ||
+        status === 'UNKNOWN')
+    )
+      return { result: publicOrder(current) };
     const amount = validateOrder(contract, userId);
     if (amount !== current.amount) throw new AppError(409, '계약 금액이 변경되었습니다.');
     const updated = await tx.payment.update({

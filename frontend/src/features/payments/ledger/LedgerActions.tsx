@@ -24,7 +24,7 @@ type Task = { label: string; path: string; needsReason: boolean; explanation: st
  */
 function actions(view: View, item: Entry, me: Me) {
   const choices: Task[] = [];
-  if (view === 'CLIENT' && item.status === 'HELD' && !item.mismatch && !item.checkReason)
+  if (view === 'CLIENT' && item.canRequestRefund)
     choices.push({
       label: '전액 환불 요청',
       path: '/payments/' + item.orderId + '/refunds',
@@ -33,7 +33,8 @@ function actions(view: View, item: Entry, me: Me) {
     });
   // 의뢰인의 환불 요청과 관리자의 처리 권한을 나눈다. 아래 두 작업은 관리자 화면에서 각각 별도 권한을 확인한다.
   if (view !== 'ADMIN') return choices;
-  if (item.status === 'REFUND_PENDING' && item.refund && me.permissions?.includes('REFUNDS'))
+  // 서버가 현재 담당자의 본인 결제, 대조 보류와 진행 중인 취소를 제외한 경우에만 버튼을 연다.
+  if (item.canProcessRefund && item.refund && me.permissions?.includes('REFUNDS'))
     choices.push({
       label: item.refund.status === 'PROCESSING' ? '환불 처리 재확인' : '전액 환불 처리',
       path: '/admin/refunds/' + item.refund.id + '/process',
