@@ -21,9 +21,17 @@ vi.mock('../src/config/env.js', () => ({
   env: { NODE_ENV: 'production', AI_PROVIDER: 'codex-private' },
 }));
 
-const item = { name: '검색', unitPrice: 200000, quantity: 2, reason: '검색과 결과' };
+const item = {
+  name: '검색',
+  unit: '건' as const,
+  description: '검색 기능',
+  unitPrice: 200000,
+  quantity: 1,
+  reason: '검색과 결과',
+};
 const scope = { features: ['검색', '로그인'], skills: ['React'] };
-const quote = { source: 'CODEX' as const, items: [item] };
+const login = { ...item, name: '로그인', description: '회원 로그인' };
+const quote = { source: 'CODEX' as const, items: [item, login] };
 const uniqueName = 'wb-' + randomUUID();
 const socket = process.platform === 'win32' ? '\\\\.\\pipe\\' + uniqueName : join(tmpdir(), uniqueName);
 
@@ -53,8 +61,23 @@ it('전용 소켓을 통해 허용된 범위만 전송하고 같은 범위는 �
   await expect(requestPrivateQuote({ ...scope, features: ['로그인', '검색'] }, socket)).resolves.toEqual(
     quote,
   );
+  // 같은 수량을 직접 지정해도 첫 요청과 같은 작업이므로 다시 실행하지 않는다.
+  const work = scope.features.map((name) => ({ name, quantity: 1, unit: '건' }));
+  await expect(requestPrivateQuote({ ...scope, work }, socket)).resolves.toEqual(quote);
   expect(analyze).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(analyze.mock.calls[0][0])).toEqual(scope);
+  expect(JSON.parse(analyze.mock.calls[0][0])).toEqual({ ...scope, work });
+});
+
+it('목록을 생략해도 다른 기능을 캐시하지 않고 선택한 단위가 다르면 거절한다', async () => {
+  server = createPrivateWorker(analyze);
+  analyze.mockResolvedValueOnce({ ...quote, items: [item] });
+  await request(server).post('/estimate').send(scope).expect(502);
+  await request(server).post('/estimate').send(scope).expect(200);
+  await request(server)
+    .post('/estimate')
+    .send({ ...scope, work: scope.features.map((name) => ({ name, quantity: 1, unit: '시간' })) })
+    .expect(502);
+  expect(analyze).toHaveBeenCalledTimes(3);
 });
 
 it('실행기는 임의 명령이나 미등록 기능을 거부한다', async () => {
@@ -97,7 +120,10 @@ it('오류 원문은 숨기고 시간 초과·잘못된 합계를 캐시하지 �
     code: 'CODEX_TIMEOUT',
     message: expect.not.stringContaining('internal detail'),
   });
-  analyze.mockResolvedValueOnce({ source: 'CODEX', items: [{ ...item, unitPrice: 999_999_999 }] });
+  analyze.mockResolvedValueOnce({
+    source: 'CODEX',
+    items: [{ ...item, unitPrice: 999_999_999 }, login],
+  });
   await expect(requestPrivateQuote(scope, socket)).rejects.toMatchObject({ code: 'CODEX_INVALID' });
   await expect(requestPrivateQuote(scope, socket)).resolves.toEqual(quote);
 });

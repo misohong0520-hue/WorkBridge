@@ -192,7 +192,7 @@ project3/
 | --- | --- | --- |
 | 로그인과 회원 정보 | [auth](./frontend/src/features/auth) · [profile](./frontend/src/features/profile) | [Better Auth 설정](./backend/src/lib/auth.ts) · [profile](./backend/src/modules/profile) |
 | 공고 검색·등록·북마크·추천 | [projects](./frontend/src/features/projects) | [projects](./backend/src/modules/projects) · [bookmarks](./backend/src/modules/bookmarks) |
-| AI 단가와 예산 반영 | [estimates](./frontend/src/features/estimates) | [estimates](./backend/src/modules/estimates) · [AI 연동](./backend/src/integrations/ai) |
+| AI 단가 분석·견적 비교·예산 반영 | [estimates](./frontend/src/features/estimates) | [estimates](./backend/src/modules/estimates) · [AI 연동](./backend/src/integrations/ai) |
 | 지원과 직접 의뢰 | [applications](./frontend/src/features/applications) · [invitations](./frontend/src/features/invitations) | [applications](./backend/src/modules/applications) · [invitations](./backend/src/modules/invitations) |
 | 알림·문의·계약 대화 | [메시지함](./frontend/src/app/messages) · [notifications](./frontend/src/features/notifications) · [chat](./frontend/src/features/chat) | [notifications](./backend/src/modules/notifications) · [chat](./backend/src/modules/chat) · [realtime](./backend/src/realtime) |
 | 협상·서명·납품·정산 | [contracts](./frontend/src/features/contracts) | [contracts](./backend/src/modules/contracts) |
@@ -297,8 +297,9 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 - **저장** — [`project.api.ts`](./frontend/src/features/projects/manage/project.api.ts)의 `createProject` 또는 `updateProject` → [`project.route.ts`](./backend/src/modules/projects/project.route.ts) → [`project.service.ts`](./backend/src/modules/projects/project.service.ts) 순서다. 새 초안을 만드는 요청과 기존 초안을 바꾸는 요청을 구분한다.
 - **게시와 마감** — [`project.schedule.ts`](./backend/src/modules/projects/project.schedule.ts)가 DB 시각을 기준으로 모집 여부를 판단한다. [`project.close.ts`](./backend/src/modules/projects/project.close.ts)는 서버를 시작할 때와 이후 매분 예약 게시나 마감이 필요한 공고를 한 번에 최대 100건씩 확인한다.
 - **수정과 삭제** — 지원 이력이 생기면 예산·마감일을 바꾸거나 공고를 삭제할 수 없다. 삭제가 허용되는 공고도 DB에는 행을 남기고 `deletedAt`에 삭제한 시각을 기록해 목록과 상세에서 제외한다.
-- **분석** — [`EstimatePanel.tsx`](./frontend/src/features/estimates/components/EstimatePanel.tsx) → [`estimate.api.ts`](./frontend/src/features/estimates/estimate.api.ts) → [`estimate.route.ts`](./backend/src/modules/estimates/estimate.route.ts) → [`estimate.service.ts`](./backend/src/modules/estimates/estimate.service.ts)에서 `previewEstimate`와 `createEstimate`를 찾는다. [`estimate.scope.ts`](./backend/src/integrations/ai/estimate.scope.ts)에서 설명을 바탕으로 작업 후보를 고른다. [`ai.client.ts`](./backend/src/integrations/ai/ai.client.ts)는 선택한 실행 방식으로 분석을 요청한다.
-- **반영** — [`estimate.service.ts`](./backend/src/modules/estimates/estimate.service.ts)의 `applyEstimate`는 저장된 견적과 초안 버전을 확인한다. 화면에서 **초안 예산에 반영**을 선택해야 예산이 바뀐다. 분석 후 초안이 바뀌었다면 버전을 비교하는 이유를 생각해 보자.
+- **분석** — [`EstimatePanel.tsx`](./frontend/src/features/estimates/components/EstimatePanel.tsx) → [`estimate.api.ts`](./frontend/src/features/estimates/estimate.api.ts) → [`estimate.route.ts`](./backend/src/modules/estimates/estimate.route.ts) → [`estimate.controller.ts`](./backend/src/modules/estimates/estimate.controller.ts) → [`estimate.service.ts`](./backend/src/modules/estimates/estimate.service.ts) 순으로 읽는다. `previewEstimate`가 [기능과 수량](./backend/src/integrations/ai/estimate.scope.ts)을 제안한다. `createEstimate`는 [확인한 범위](./backend/src/modules/estimates/estimate.rules.ts)를 [분석기](./backend/src/integrations/ai/ai.client.ts)에 보내고 응답의 기능·수량·단위와 합계를 검사한다. 분석 중 초안이 바뀌면 저장하지 않는다.
+- **비교** — [`EstimateHistory.tsx`](./frontend/src/features/estimates/components/EstimateHistory.tsx)가 [이력 서비스](./backend/src/modules/estimates/estimate-history.service.ts)의 `listEstimates`로 요약을 10건씩 요청한다. 선택한 견적만 `getEstimate`로 읽고 [`EstimateReport.tsx`](./frontend/src/features/estimates/components/EstimateReport.tsx)에서 항목별 소계와 예산 차이를 보여 준다.
+- **반영** — [`applyEstimate`](./backend/src/modules/estimates/estimate.service.ts)는 작성자와 항목별 합계를 검사한다. 초안 버전이 일치할 때만 예산을 바꾸고 버전과 반영 시각을 함께 기록한다. [`handleEstimate`](./frontend/src/features/projects/manage/useProjectForm.ts)가 화면의 금액과 버전을 맞춘다.
 
 ### 공고 지원 한 건을 따라 읽는 순서
 
@@ -433,13 +434,18 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 2. `backend/.env`에서 `AI_PROVIDER=codex`를 확인하고 설정을 수정했다면 Express를 다시 시작한다. [실행 조건](./backend/src/config/features.ts)에 따라 개발 환경에서 `FRONTEND_ORIGIN`과 `BETTER_AUTH_URL`이 모두 로컬 주소일 때만 활성화된다. Windows에서 실행 파일을 찾지 못하면 [CLI 경로 설정](./backend/docs/external-services.md#2-codex-cli-단가-분석)을 참고한다.
 3. [API 상태](http://localhost:4000/api/v1/health)에서 `aiProvider`가 `codex`인지 확인한다. 의뢰인으로 [프로젝트 작성](http://localhost:3000/projects/new) → **초안 저장** → **예산 분석하기**를 선택한다. 항목과 합계를 검토하고 **초안 예산에 반영**을 누르면 예산이 바뀐다.
 
-로컬 모드는 선택한 작업과 기술 정보를 CLI로 보낸다. 작업 목록 없이 분석하는 경로에서는 연락처와 URL 패턴을 가린 설명과 기술 목록을 보낸다. 초안에서 개인정보와 기밀을 미리 뺀다.
+로컬과 운영 모두 검증한 기능명·수량·단위와 기술명만 보낸다. [견적 API](./backend/docs/api.md#5-견적-제안과-양측-서명)를 직접 호출하면서 작업 목록을 생략해도 미리보기 기준을 적용하며, 초안 원문은 전달하지 않는다.
 
 ### AWS 운영
 
-운영 환경에서만 쓰는 `AI_PROVIDER=codex-private`에서는 로그인한 의뢰인이 자신의 초안만 분석할 수 있다. 백엔드는 제목과 설명에서 기능명을, 제목·설명·기술 목록에서 기술명을 찾는다. [비공개 워커](./backend/docs/external-services.md#aws-비공개-워커)에는 미리 정한 기능명 최대 16개와 기술명 최대 8개를 전달하고, 작업을 선택하면 검증한 단위와 수량도 함께 보낸다. 초안 원문은 CLI에 보내지 않는다.
+운영 서버는 `AI_PROVIDER=codex-private`으로 [비공개 워커](./backend/docs/external-services.md#aws-비공개-워커)에 연결한다. 같은 작업량과 기술 조합이면 최대 24시간 동안 이전 분석 결과를 사용할 수 있다. 로컬과 운영 모두 분석 후 같은 초안 버전에 동일한 미반영 결과가 이미 있으면 최근 24시간 내의 저장 기록을 돌려준다. 로컬 CLI를 다시 실행하면 사용량은 차감된다.
 
-인식한 기능이 없으면 ‘로그인’, ‘예약’처럼 필요한 기능을 설명에 적고 초안을 다시 저장한다. [작업 범위 추출 함수](./backend/src/integrations/ai/estimate.scope.ts)는 ‘예약 2개 지점’처럼 기능명 뒤에 붙은 수량과 단위, ‘결제 제외’처럼 정해진 제외 표현을 인식한다. 표현에 따라 빠지는 항목이 있을 수 있으므로 분석 전에 작업 목록과 수량을 확인한다.
+### 작업량 확인과 견적 비교
+
+1. **초안 저장** 후 마지막 작성 단계에서 기능을 확인한다. 예를 들어 ‘50개 지점에 예약 기능이 필요합니다. 로그인과 결제 기능은 제외합니다.’를 입력하면 예약 50지점을 제안한다. [인식 규칙](./backend/src/integrations/ai/estimate.text.ts)에 없는 표현은 놓칠 수 있다. 제안한 기능은 최대 16개이며 기술명은 최대 8개다.
+2. 수량이 없으면 기본값 1건을 확인한다. 수량이 모호하거나 허용 범위를 벗어나면 1~1,000 사이 정수를 입력하거나 해당 기능을 해제한다. 포함할 기능이 빠졌다면 설명을 구체적으로 고치고 초안을 다시 저장한다.
+3. **예산 분석하기**를 누른 뒤 항목별 설명·단가·근거·소계와 합계를 확인한다. 현재 예산이 32만 원이고 견적이 36만 원이면 4만 원 높다고 표시한다. 분석만으로 예산이 바뀌지는 않는다.
+4. **이전 견적 보기**에서 새 결과와 과거 견적을 비교한다. 새 분석이 없을 때는 이력 하나를 **비교 기준으로 선택**하고 다른 견적을 연다. 같은 버전의 미반영 견적만 **초안 예산에 반영** 또는 **선택한 견적 반영**으로 적용할 수 있다. 이전 버전은 비교만 가능하다.
 
 두 모드 모두 분석에 실패해도 기존 예산은 그대로다. 다시 시도하거나 직접 예산을 입력할 수 있다. `AI_PROVIDER`를 생략하거나 `disabled`로 설정한 경우, 또는 실행 환경과 모드가 맞지 않는 경우에는 자동 견적이 꺼진다. 지원하지 않는 설정값을 쓰면 서버가 시작 단계에서 오류를 알린다.
 
@@ -510,6 +516,7 @@ npm run test:e2e
 - 임시 DB는 프로젝트 밖에서 만든다. [`cleanRun`](./backend/scripts/test-trade.mjs)은 이번 검사에 사용한 경로와 DB 종료를 확인한 뒤 정리한다. 확인할 수 없을 때는 임시 폴더를 남긴다.
 - Playwright는 설치된 Chromium 또는 Chrome을 사용한다. 둘 다 없으면 `npx playwright install chromium`으로 설치한다. 테스트 전용 서버가 `localhost:3101`과 `localhost:4101`에 뜨며, 별도 테스트 DB에 임의 계정과 거래 기록을 만든다. 외부 AI와 실제 PG 호출은 비활성화한다.
 - [GitHub Actions 설정](./.github/workflows/verify.yml)은 Linux에서 API 명세 비교, 정적 검사, 기본 테스트와 거래 API 검사, 빌드와 일반 브라우저 검사를 실행하도록 되어 있다. 위 목록의 `test:market`과 AWS 자동 배포는 포함되지 않는다.
+- 빌드한 앱을 검사할 때는 빌드 전에 `WORKBRIDGE_E2E=1`, `NEXT_PUBLIC_API_URL=http://localhost:4101`, `API_INTERNAL_URL=http://127.0.0.1:4101`을 설정한다. `npm run build` 후 같은 셸에서 `E2E_USE_BUILD=1`로 `npm run test:e2e` 또는 `npm run test:market`을 실행한다. [Next.js 설정](./frontend/next.config.ts)에 따라 이때 쓰는 폴더는 `frontend/.next-e2e`다. 일반 빌드는 `frontend/.next`만 갱신한다.
 
 ## 파일별 역할 색인
 
@@ -519,12 +526,12 @@ npm run test:e2e
 | --- | ---: | --- |
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
-| [프런트엔드](#프런트엔드-파일-안내) | 186 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
-| [백엔드](#백엔드-파일-안내) | 126 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
+| [프런트엔드](#프런트엔드-파일-안내) | 188 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
+| [백엔드](#백엔드-파일-안내) | 129 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 35 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
 | [테스트와 운영 도구](#테스트와-운영-도구) | 65 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **427개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 412개(`frontend` 201개, `backend` 211개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **432개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 417개(`frontend` 203개, `backend` 214개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -637,7 +644,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 자동 생성한다. `paths`에는 메시지함·문의·계약을 포함한 경로별 규격이, `components`에는 공통 자료형이 있다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 생성한 경로와 자료형이다. 견적 화면에서 미리보기, 새 분석, 이력과 상세의 응답 타입을 가져온다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -724,7 +731,7 @@ npm run test:e2e
 | [`MyProjects.tsx`](./frontend/src/features/projects/manage/MyProjects.tsx) | 내가 등록한 공고를 한곳에서 보고 이어 쓰기, 지원자 검토, 계약 확인으로 이동하게 한다. |
 | [`OwnerActions.tsx`](./frontend/src/features/projects/manage/OwnerActions.tsx) | 공고 작성자가 게시, 예약, 마감과 삭제를 선택할 때 영향을 설명하고 확인을 받는다. |
 | [`ProjectEditor.tsx`](./frontend/src/features/projects/manage/ProjectEditor.tsx) | 새 공고와 기존 공고가 같은 입력 폼을 쓰도록 하고 편집 가능 여부를 먼저 확인한다. |
-| [`ProjectForm.tsx`](./frontend/src/features/projects/manage/ProjectForm.tsx) | 단계별 공고 작성 화면에서 초안 저장과 견적 확인, 즉시 모집과 예약을 선택할 수 있게 한다. |
+| [`ProjectForm.tsx`](./frontend/src/features/projects/manage/ProjectForm.tsx) | 저장된 초안의 마지막 단계에서 견적을 연다. 분석과 예산 반영 중에는 중복 저장·게시와 단계 이동을 막는다. |
 | [`ProjectInputs.tsx`](./frontend/src/features/projects/manage/ProjectInputs.tsx) | 공고의 기본 정보, 예산과 일정, 기술과 경력 입력란을 단계별로 배치한다. |
 | [`useProjectForm.ts`](./frontend/src/features/projects/manage/useProjectForm.ts) | 작성 단계 이동과 오류 위치 안내, 초안 저장과 게시, 견적 반영 뒤의 버전 관리를 담당한다. |
 | [`project.schema.ts`](./frontend/src/features/projects/manage/project.schema.ts) | 단계별 입력을 검사하고 한국 날짜와 기술 목록을 API 형식으로 변환한 뒤 게시 요건을 확인한다. |
@@ -738,8 +745,10 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`components/EstimatePanel.tsx`](./frontend/src/features/estimates/components/EstimatePanel.tsx) | 선택한 작업별 수량과 단위를 확인하고 Codex 분석 결과를 예산에 반영한다. 자동 견적이 꺼져 있으면 직접 입력을 안내한다. |
-| [`estimate.api.ts`](./frontend/src/features/estimates/estimate.api.ts) | 프로젝트 버전으로 작업 범위와 분석 결과를 요청하고 선택한 견적 ID로 예산 반영을 요청한다. |
+| [`components/EstimatePanel.tsx`](./frontend/src/features/estimates/components/EstimatePanel.tsx) | 작업별 수량과 단위를 검토하고 분석을 요청한다. 실패 시 재시도, 초안 변경 시 새로 읽기, 비활성화 시 직접 입력을 안내한다. |
+| [`components/EstimateHistory.tsx`](./frontend/src/features/estimates/components/EstimateHistory.tsx) | 견적을 10건씩 불러온다. 선택한 견적을 이번 분석 또는 다른 이력과 비교하고 같은 버전의 미반영 견적만 적용한다. |
+| [`components/EstimateReport.tsx`](./frontend/src/features/estimates/components/EstimateReport.tsx) | 항목별 설명·근거·수량·단가·소계, 합계와 현재 예산 차이를 표시한다. 옛 기록에 없는 단위나 설명은 지어내지 않는다. |
+| [`estimate.api.ts`](./frontend/src/features/estimates/estimate.api.ts) | 작업 미리보기·분석·이력 목록·상세와 예산 반영 요청을 구분한다. 다음 이력은 이전 응답의 `nextCursor`로 읽는다. |
 
 ### 지원서와 선정 화면
 
@@ -906,7 +915,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`server.ts`](./backend/src/server.ts) | API 서버의 시작점이다. DB 연결을 확인하고 Express와 Socket.IO를 같은 포트에서 열며 마감 작업을 시작한다. |
-| [`app.ts`](./backend/src/app.ts) | 인증과 업무 요청 경로, 공통 보안·오류 처리를 연결한다. 개발 중에는 API 명세를 제공하고 상태 조회 시 DB 연결도 확인한다. |
+| [`app.ts`](./backend/src/app.ts) | 인증과 업무 경로, 공통 보안·오류 처리와 상태 조회를 연결한다. 견적과 계약 라우터를 `/api/v1`에 각각 등록한다. |
 | [`config/env.ts`](./backend/src/config/env.ts) | 서버 환경 변수를 검사한다. 개발 중 지정된 Google 설정 파일이 있으면 그 파일에서 로그인 설정 두 항목을 우선 읽는다. |
 | [`config/features.ts`](./backend/src/config/features.ts) | 현재 환경의 설정값을 기준으로 견적·업로드·회원 간 결제의 사용 가능 여부를 정한다. 외부 서버와의 연결 성공은 별도로 확인한다. |
 | [`lib/auth.ts`](./backend/src/lib/auth.ts) | Better Auth를 Prisma에 연결하고 이메일과 Google 로그인, 세션 쿠키와 로그아웃 후 처리를 설정한다. |
@@ -980,10 +989,12 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`estimate.route.ts`](./backend/src/modules/estimates/estimate.route.ts) | 인증과 프로필 검사를 모든 견적 경로에 연결하고 외부 분석을 요청하는 경로에 호출 제한을 둔다. |
-| [`estimate.schema.ts`](./backend/src/modules/estimates/estimate.schema.ts) | 초안 버전을 필수로 받고 사용자가 기능과 수량을 지정한 경우 분석 모듈의 작업 목록 규칙으로 검증한다. |
-| [`estimate.controller.ts`](./backend/src/modules/estimates/estimate.controller.ts) | 로그인한 작성자의 요청을 기능 미리보기, 새 견적 생성, 예산 반영으로 나누어 처리한다. |
-| [`estimate.service.ts`](./backend/src/modules/estimates/estimate.service.ts) | 초안 소유권과 버전을 검사하고 분석 결과의 합계를 다시 계산해 저장한 뒤 선택한 견적만 예산으로 적용한다. |
+| [`estimate.route.ts`](./backend/src/modules/estimates/estimate.route.ts) | 견적 경로 5곳에 로그인·기본 프로필 검사와 캐시 방지를 적용한다. 분석 요청에만 회원당 분당 5회 제한을 둔다. |
+| [`estimate.schema.ts`](./backend/src/modules/estimates/estimate.schema.ts) | 생성 요청의 버전·작업 목록과 이력 조회의 커서를 검사한다. 기존 자료를 읽을 때는 단위·설명 누락을 허용한다. |
+| [`estimate.controller.ts`](./backend/src/modules/estimates/estimate.controller.ts) | 초안·견적 ID와 목록 커서를 읽어 서비스에 전달한다. 새 기록은 201, 기존 기록 재사용은 200을 반환한다. |
+| [`estimate.service.ts`](./backend/src/modules/estimates/estimate.service.ts) | 초안 소유권과 버전을 분석 전후에 확인한다. 같은 결과의 중복 저장을 막고 선택한 견적만 한 번 반영한다. |
+| [`estimate.rules.ts`](./backend/src/modules/estimates/estimate.rules.ts) | 작업 목록을 생략한 요청에도 같은 검사를 적용한다. 분석 응답의 기능·수량·단위를 대조하고 저장할 때와 다시 읽을 때 합계를 검사한다. |
+| [`estimate-history.service.ts`](./backend/src/modules/estimates/estimate-history.service.ts) | 삭제하지 않은 본인 공고에서 요약 목록과 상세를 읽는다. 다른 공고의 커서는 거절한다. |
 
 ### 지원과 선정 API
 
@@ -1033,7 +1044,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts) | 로그인과 본문 검사 후 계약 관련 14개 API를 컨트롤러에 연결한다. 채팅·견적·결제·후기는 각 라우터에 연결한다. |
+| [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts) | 로그인과 본문 검사 후 계약 관련 14개 API를 컨트롤러에 연결한다. 채팅·결제·후기는 각 라우터에 연결한다. |
 | [`contract.schema.ts`](./backend/src/modules/contracts/contract.schema.ts) | 계약 버전과 제안 금액, 서명 동의, 진행률, 납품과 수정 요청에 필요한 값의 형식과 범위를 검증한다. |
 | [`contract.controller.ts`](./backend/src/modules/contracts/contract.controller.ts) | 로그인 회원과 URL의 번호를 확인해 서비스에 전달하고, 처리 결과를 JSON이나 다운로드용 PDF로 보낸다. |
 | [`contract.service.ts`](./backend/src/modules/contracts/contract.service.ts) | 내 계약 목록과 상세 이력을 조회한다. 상세에는 현재 버전의 서명자와 시각만 표시하고 서명 그림 원본은 보내지 않는다. |
@@ -1130,13 +1141,14 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`ai.client.ts`](./backend/src/integrations/ai/ai.client.ts) | 견적 요청의 진입점이다. 개발 PC의 Codex CLI 또는 AWS 비공개 워커로 작업을 보내며 분석을 꺼 둔 경우 요청을 거절한다. |
-| [`estimate.scope.ts`](./backend/src/integrations/ai/estimate.scope.ts) | 설명에서 기능과 기술을 찾아 정해진 이름과 단위로 바꾼다. 비공개 실행기도 이 규칙으로 입력을 검증한다. |
-| [`estimate.prompt.ts`](./backend/src/integrations/ai/estimate.prompt.ts) | 분석 지시문과 프로젝트 설명을 분리하고 외부 분석에 사용할 텍스트의 범위를 제한한다. |
-| [`estimate.schema.ts`](./backend/src/integrations/ai/estimate.schema.ts) | Codex가 반환한 작업명, 수량, 단가와 산정 근거를 검사하는 규칙을 정의한다. |
+| [`ai.client.ts`](./backend/src/integrations/ai/ai.client.ts) | 작업 목록을 생략해도 초안 원문을 보내지 않는다. 작업명·수량·단위·기술명만 로컬 CLI 또는 운영 워커에 전달한다. |
+| [`estimate.scope.ts`](./backend/src/integrations/ai/estimate.scope.ts) | 제목과 설명에서 포함할 기능을 고르고 기술명을 추린다. 기본값을 쓴 기능과 수량 확인이 필요한 기능, 목록 초과 여부를 구분한다. |
+| [`estimate.text.ts`](./backend/src/integrations/ai/estimate.text.ts) | 기능명 앞뒤의 수량과 단위, 연결된 기능의 제외 표현을 읽는다. 상충하는 수량은 직접 확인하도록 표시한다. |
+| [`estimate.prompt.ts`](./backend/src/integrations/ai/estimate.prompt.ts) | 선택한 작업과 수량·단위를 그대로 유지하고, 구현 범위와 단가를 정한 이유를 구분해 설명하도록 요청한다. |
+| [`estimate.schema.ts`](./backend/src/integrations/ai/estimate.schema.ts) | 분석 결과의 설명·근거와 수량·단가를 검증한다. 서버와 워커에서 공통으로 쓰는 작업 범위 대조와 합계 계산을 맡는다. |
 | [`codex.client.ts`](./backend/src/integrations/ai/codex.client.ts) | Codex 명령을 임시 작업 폴더에서 실행하고 결과를 서버의 견적 형식으로 검증한다. |
 | [`codex.private.ts`](./backend/src/integrations/ai/codex.private.ts) | 공개 API에서 내부 견적 실행기로 요청을 보내는 클라이언트다. 반대편 요청 처리는 codex.worker가 맡는다. |
-| [`codex.worker.ts`](./backend/src/integrations/ai/codex.worker.ts) | 비공개 견적 서버를 만든다. 동일 조건의 결과를 재사용하고 동시에 실행할 수 있는 분석 수를 제한한다. |
+| [`codex.worker.ts`](./backend/src/integrations/ai/codex.worker.ts) | 비공개 서버에서 실행 횟수와 동시 요청을 제한한다. 작업과 금액을 검증한 결과만 같은 조건에 재사용한다. |
 
 ### 결제사와 파일 저장소
 
@@ -1159,7 +1171,7 @@ npm run test:e2e
 | [`account.ts`](./backend/src/openapi/account.ts) | 인증 엔드포인트와 본인 전용 정보, 다른 회원에게 공개되는 프로필의 응답 범위를 구분한다. |
 | [`market.ts`](./backend/src/openapi/market.ts) | 공고 탐색부터 지원 결정과 알림까지 마켓 API 규격을 정의한다. 북마크와 추천의 프로필 조건, 추천 건수 제한도 여기서 정한다. |
 | [`invitations.ts`](./backend/src/openapi/invitations.ts) | 공고의 지원 절차와 구분되는 회원 간 직접 의뢰의 통신 규격을 정의한다. |
-| [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적부터 계약, 결제, 납품과 후기까지 요청과 응답을 정의한다. 전자서명·PDF와 검수 재요청의 처리 조건도 설명한다. |
+| [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적 미리보기·생성·이력·상세·반영과 거래 API를 정의한다. 계약 서명·PDF와 검수 재요청의 처리 조건도 설명한다. |null
 | [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 API 경로와 데이터 형식을 정의한다. |
 | [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출과 수익, 관리자 정산 대조 및 토스 결제 이벤트를 다루는 API 규격을 정의한다. |
 | [`practice.ts`](./backend/src/openapi/practice.ts) | 한 회원이 진행하는 개인 거래를 일반 계약 API와 구분해 설명한다. |
@@ -1250,7 +1262,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저 세션에서 공고 등록부터 거래와 후기를 검사한다. 견적 생성 응답은 모의로 준비하고 작업 목록 조회와 예산 반영은 임시 DB에 연결된 서버에서 확인한다. 모바일 회원 관리도 검사한다. |
+| [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저에서 모집부터 후기, 환불과 회원 관리를 검사한다. 분석 응답을 모의로 준비해 실패 후 재시도, 소계와 차액, 모바일 비교, 임시 DB 예산 반영을 확인한다. |
 | [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공고와 프리랜서를 찾고 포트폴리오를 연 뒤 두 계정으로 진행하는 거래를 검증한다. |
 | [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 첫 활동과 관계없이 같은 회원이 공고 등록과 프리랜서 활동을 이어갈 수 있는지 검사한다. |
 | [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 두 회원의 화면에서 공고 문의, 지원자 답장, 프로필 문의와 계약 대화를 열고 모바일 메시지함의 읽음 수를 확인한다. |
@@ -1305,9 +1317,9 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`estimate-scope.test.ts`](./backend/tests/estimate-scope.test.ts) | 견적용 작업 범위를 추릴 때 기술명 오인과 중복, 연락처와 임의 지시의 외부 전달을 방지하는지 검사한다. |
-| [`estimate-quantity.test.ts`](./backend/tests/estimate-quantity.test.ts) | 작업을 제외하는 표현과 수량·단위 해석을 검사하고 기능 목록과 수량별 작업의 불일치를 차단하는지 확인한다. |
-| [`codex.test.ts`](./backend/tests/codex.test.ts) | Codex가 설치되지 않아도 로그인 확인과 입력 전송, 실행 실패별 오류 변환을 검사한다. |
-| [`codex-private.test.ts`](./backend/tests/codex-private.test.ts) | 외부 CLI를 호출하지 않고 로컬 소켓을 통해 입력 제한과 견적 결과 재사용을 검증한다. |
+| [`estimate-quantity.test.ts`](./backend/tests/estimate-quantity.test.ts) | 기능 앞뒤 수량, 천 단위 표기, 연결된 기능의 제외와 부정 표현을 검사한다. 확정할 수 없는 수량과 목록 초과도 확인한다. |
+| [`codex.test.ts`](./backend/tests/codex.test.ts) | 실제 CLI 실행 없이 로그인·오류 변환과 전송 범위를 확인한다. 작업 목록을 생략해도 초안 원문이 빠지는지 검사한다. |
+| [`codex-private.test.ts`](./backend/tests/codex-private.test.ts) | 로컬 소켓에서 작업 목록을 생략한 요청과 직접 지정한 요청의 재사용 조건을 대조하고, 잘못된 응답이 남지 않는지 확인한다. |
 | [`codex-live.test.ts`](./backend/tests/codex-live.test.ts) | 별도로 실행하는 Codex 연동 검사다. 실제로 산출한 단가와 초안에 적용된 예산을 대조한다. |
 | [`features.test.ts`](./backend/tests/features.test.ts) | 견적·파일 저장·결제의 활성화 조건을 검사한다. 서버가 잘못된 결제 키와 S3 설정을 거부하고 오류에 항목 이름만 표시하는지도 확인한다. |
 | [`provider-requests.test.ts`](./backend/tests/provider-requests.test.ts) | 토스페이먼츠 요청을 가로채 인증 방식과 결제 금액, 응답 처리를 검사한다. |
@@ -1318,9 +1330,9 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`commerce.test.ts`](./backend/tests/commerce.test.ts) | 거래 단계별 입력과 권한, 견적 합계와 공통 버전 검사를 확인한다. |
+| [`commerce.test.ts`](./backend/tests/commerce.test.ts) | 거래 단계별 입력과 권한, 견적의 수량×단가 합계와 금액 상한, 계약 버전을 검사한다. |
 | [`contract-pdf.test.ts`](./backend/tests/contract-pdf.test.ts) | 가상 그림으로 양쪽 서명과 이름 서명, 긴 문안, 손상된 그림, 이미지 크기 제한과 원본 대조 값을 검사한다. |
-| [`commerce-integration.test.ts`](./backend/tests/commerce-integration.test.ts) | Codex 응답을 모의로 준비해 견적 생성 권한, 수량 검사, 합계 계산과 예산 반영을 검증한다. 계약부터 결제, 재납품, 검수, 환불과 평가까지 대조한다. 완료 뒤 이전 버전으로 다시 승인해도 정산이 한 건인지 확인한다. |
+| [`commerce-integration.test.ts`](./backend/tests/commerce-integration.test.ts) | 모의 분석과 실제 임시 DB로 견적 권한, 이력 페이지, 동시 생성·반영, 초안 변경과 잘못된 합계를 검사한다. 계약부터 결제·재납품·검수·환불·평가, 중복 승인 시 정산 건수도 확인한다. |
 | [`chat.test.ts`](./backend/tests/chat.test.ts) | 대화 입력 규칙을 검증한다. 재전송 식별자와 읽음 위치, 과거 메시지 조회 기준이 유효한지 확인한다. |
 | [`chat-integration.test.ts`](./backend/tests/chat-integration.test.ts) | 공고 선정 전후의 알림과 대화, 첨부, 계약 접근 범위를 검증한다. 자필 서명 저장과 PDF, 계약 상세에서 원본 제외도 확인한다. |
 | [`inquiry-integration.test.ts`](./backend/tests/inquiry-integration.test.ts) | 공고·프로필·지원자 문의의 권한과 재사용, 중복 발송, 과거 대화와 읽음, 첨부 격리 및 소켓 수신자를 검사한다. |
@@ -1349,10 +1361,10 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 문의와 계약 대화, 서명과 PDF 다운로드, 검수 재요청 등 API별 요청·응답과 권한을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 메시지함과 채팅, 계약 서명과 검수 등 서버 경로와 요청·응답 형식의 자동 생성 목록이다. 웹의 API 타입을 만들 때 사용한다. |
+| [`api.md`](./backend/docs/api.md) | 견적 이력과 예산 반영, 문의와 계약 대화, 서명과 PDF 다운로드, 검수 재요청 등 API별 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 견적 목록·상세와 생성·재사용 응답, 채팅, 계약 서명과 검수 등 서버 명세에서 자동 생성한다. 웹의 API 타입을 만들 때 쓴다. |
 | [`erd.md`](./backend/docs/erd.md) | 문의 참여자 등 테이블 관계와 행별 접근 정책, SQL 함수의 동작을 설명한다. |
-| [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 단가 분석, 결제와 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
+| [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 결제와 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 
 ### 설치와 실행 도구
 

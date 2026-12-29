@@ -17,6 +17,7 @@ import { auth, googleEnabled } from './lib/auth.js';
 import { prisma } from './lib/prisma.js';
 import { AppError, errorHandler } from './middleware/error.middleware.js';
 import { commerceRouter } from './modules/contracts/contract.route.js';
+import { estimateRouter } from './modules/estimates/estimate.route.js';
 import { invitationRouter } from './modules/invitations/invitation.route.js';
 import { metricsRouter } from './modules/metrics/metrics.route.js';
 import { practiceRouter } from './modules/practice/practice.route.js';
@@ -85,7 +86,7 @@ app.use('/api/v1/me/avatar', rateLimit({ limit: 10, windowMs: 60_000 }));
 // 실제 처리 순서를 따라가려면 요청 주소와 일치하는 modules 안의 라우터에서 시작한다.
 app.use('/api/v1/practice', practiceRouter);
 app.use('/api/v1', invitationRouter, metricsRouter);
-app.use('/api/v1', profileRouter, marketRouter, commerceRouter);
+app.use('/api/v1', profileRouter, marketRouter, estimateRouter, commerceRouter);
 // 어느 경로도 응답하지 않으면 404를 만든다. next에 오류를 넘기면 Express가 아래 오류 처리기로 이동한다.
 app.use((_req, _res, next) => next(new AppError(404, '경로를 찾을 수 없습니다.', 'NOT_FOUND')));
 app.use(errorHandler);

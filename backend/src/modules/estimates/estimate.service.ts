@@ -4,22 +4,14 @@
  */
 
 import { analyzeDraft } from '../../integrations/ai/ai.client.js';
-import { estimateOutput } from '../../integrations/ai/estimate.schema.js';
-import { suggestWork, type WorkItems } from '../../integrations/ai/estimate.scope.js';
+import { inspectWork } from '../../integrations/ai/estimate.scope.js';
 import { withActor } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
-import { amountSchema } from '../contracts/contract.schema.js';
 import { lockProject } from '../projects/project.lock.js';
+import { calculateEstimate, resolveWork, validateStoredEstimate } from './estimate.rules.js';
+import type { CreateEstimateInput } from './estimate.schema.js';
 
-/** 외부 응답의 각 항목을 검증하고 수량과 단가를 곱해 합산한다. 합계가 허용 범위를 벗어나면 422로 중단한다. */
-export function calculateEstimate(output: unknown) {
-  const { items } = estimateOutput.parse(output);
-  // 합계는 모델이 제시한 수치에 의존하지 않고 검증을 마친 개별 항목에서 직접 계산한다.
-  const total = items.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-  if (!amountSchema.safeParse(total).success)
-    throw new AppError(422, '견적 합계가 허용 범위를 넘었습니다.');
-  return { items, total };
-}
+const reuseWindowMs = 24 * 60 * 60 * 1000;
 
 /** 초안이 바뀌어 분석을 다시 해야 하는 경우에 공통으로 사용할 409 오류를 만든다. */
 function staleDraft() {
@@ -43,49 +35,43 @@ async function loadDraft(userId: string, projectId: string, version?: number) {
 /** 현재 초안에서 인식한 기능과 버전을 함께 반환해 사용자가 분석 전에 작업 범위를 검토할 수 있게 한다. */
 export async function previewEstimate(userId: string, projectId: string) {
   const draft = await loadDraft(userId, projectId);
-  return { version: draft.version, work: suggestWork(draft) };
+  return { version: draft.version, ...inspectWork(draft) };
 }
 
 /**
  * 선택한 기능이 초안에서 인식된 항목인지 확인하고 분석을 실행한다.
- * 요청한 기능명이나 수량과 결과가 다르면 저장하지 않는다. 일치하면 단위와 설명을 붙여 해당 버전의 견적으로 저장한다.
+ * 기능명·수량·단위가 일치한 결과만 저장한다. 같은 초안에 동일한 결과가 이미 있으면 해당 기록을 반환한다.
  */
-export async function createEstimate(
-  userId: string,
-  projectId: string,
-  version: number,
-  work?: WorkItems,
-) {
+export async function createEstimate(userId: string, projectId: string, input: CreateEstimateInput) {
+  const { version } = input;
   const draft = await loadDraft(userId, projectId, version);
-  const suggestions = suggestWork(draft);
-  // 목록에서 일부 기능을 빼는 것은 허용한다. 초안에서 찾지 못한 기능이 하나라도 추가됐다면 분석을 시작하지 않는다.
-  if (work?.some((w) => !suggestions.some((s) => s.name === w.name)))
-    throw new AppError(422, '초안의 기능 목록을 다시 확인해 주세요.');
-  // 외부 응답을 기다리는 동안 공고를 수정할 수 있도록 먼저 분석을 마치고 아래 저장 단계에서 잠금을 잡는다.
+  const work = resolveWork(draft, input.work);
+  // 분석이 진행될 때는 공고 수정을 막지 않는다. 응답은 잠금을 잡기 전에 검증한다.
   const output = await analyzeDraft(draft, work);
-  const result = calculateEstimate(output);
-  // 결과가 요청 순서와 달라도 이름과 수량이 맞으면 된다. 예를 들어 지점 2개를 요청했는데 1개만 계산했다면 저장하지 않는다.
-  if (
-    work &&
-    (work.length !== result.items.length ||
-      work.some((w) => !result.items.some((i) => i.name === w.name && i.quantity === w.quantity)))
-  )
-    throw new AppError(502, '분석 결과의 범위가 달라요. 다시 시도해 주세요.');
-  const { total } = result;
-  // 수량과 단가에 원래 요청의 단위를 다시 붙여 화면에서 한 건과 한 시간의 비용을 구별할 수 있게 한다.
-  const items = result.items.map((i) => ({
-    ...i,
-    unit: work?.find((w) => w.name === i.name)?.unit ?? '건',
-    description: i.name + ' 기능 구현 및 검증',
-  }));
+  const { items, total } = calculateEstimate(output, work);
   // 분석 중 수정·게시됐을 수 있으므로 잠근 공고의 소유자, 버전, 초안 여부를 다시 확인한다.
   return withActor(userId, async (tx) => {
-    const { project } = await lockProject(tx, projectId);
+    const { project, now } = await lockProject(tx, projectId);
     if (project.ownerId !== userId || project.version !== version || project.status !== 'DRAFT')
       throw staleDraft();
-    return tx.estimate.create({
+    // 같은 버전에서 동일한 결과가 동시에 도착해도 공고를 잠근 뒤 비교하므로 이력이 중복되지 않는다.
+    const existing = await tx.estimate.findFirst({
+      where: {
+        projectId,
+        projectVersion: version,
+        source: output.source,
+        items: { equals: items },
+        total,
+        appliedAt: null,
+        createdAt: { gt: new Date(now.getTime() - reuseWindowMs) },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (existing) return { estimate: existing, reused: true };
+    const estimate = await tx.estimate.create({
       data: { projectId, projectVersion: version, items, total, source: output.source },
     });
+    return { estimate, reused: false };
   });
 }
 
@@ -96,6 +82,8 @@ export function applyEstimate(userId: string, id: string) {
       where: { id, project: { ownerId: userId, deletedAt: null } },
     });
     if (!estimate) throw new AppError(404, '견적을 찾지 못했습니다.');
+    if (estimate.appliedAt) throw staleDraft();
+    validateStoredEstimate(estimate);
     const { projectId, projectVersion, total } = estimate;
     // 버전 검사와 예산 변경을 한 쿼리로 처리한다. 다른 요청이 먼저 반영됐다면 변경된 행이 0건이다.
     const changed = await tx.project.updateMany({

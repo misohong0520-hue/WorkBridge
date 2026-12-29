@@ -8,7 +8,6 @@ import { Router } from 'express';
 import { requireAuth } from '../../middleware/auth.middleware.js';
 import { validate } from '../../middleware/validate.middleware.js';
 import { chatRouter } from '../chat/chat.route.js';
-import { estimateRouter } from '../estimates/estimate.route.js';
 import { paymentRouter } from '../payments/payment.route.js';
 import { reviewRouter } from '../reviews/review.route.js';
 import * as controller from './contract.controller.js';
@@ -25,8 +24,8 @@ import {
 
 export const commerceRouter = Router();
 
-// 같은 거래에서 쓰더라도 대화·견적·결제·후기는 각 기능의 라우터가 입력과 권한을 검사한다.
-commerceRouter.use(chatRouter, estimateRouter, paymentRouter, reviewRouter);
+// 같은 거래에서 쓰더라도 대화·결제·후기는 각 기능의 라우터가 입력과 권한을 검사한다.
+commerceRouter.use(chatRouter, paymentRouter, reviewRouter);
 
 // 계약 목록과 상세를 읽은 뒤 사용자가 확인한 계약 버전으로 새 조건을 제안한다.
 commerceRouter.get('/contracts', requireAuth, controller.getContracts);

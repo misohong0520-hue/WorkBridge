@@ -33,10 +33,17 @@ vi.mock('../src/config/env.js', () => ({
 }));
 
 const draft = {
-  description: '검색 개발 && echo test 010-1234-0000',
+  description: '검색 2화면 개발 && echo test 010-1234-0000',
   skills: ['React', 'hidden@example.com', 'https://private.test/project'],
 };
-const item = { name: '검색', unitPrice: 120_000, quantity: 2, reason: '목록과 필터' };
+const item = {
+  name: '검색',
+  unit: '화면',
+  description: '검색 결과 표시',
+  unitPrice: 120_000,
+  quantity: 2,
+  reason: '목록과 필터',
+};
 const loggedIn = 'Logged in using ChatGPT';
 const fetchStub = vi.fn();
 
@@ -76,7 +83,17 @@ it.each([undefined, 'disabled'] as const)('견적 설정이 %s이면 분석을 �
   expect(execFile).not.toHaveBeenCalled();
 });
 
-it('로그인 상태와 스키마를 확인하고 가린 입력만 표준 입력으로 전달한다', async () => {
+// 직접 호출해도 수량을 확정할 수 없거나 기능명이 허용 목록에 없으면 로그인 확인조차 시작하지 않는다.
+it('수량 확인이 필요하거나 등록되지 않은 작업이면 로컬 CLI를 실행하지 않는다', async () => {
+  const invalid = { status: 422, code: 'ESTIMATE_SCOPE' };
+  await expect(analyzeDraft({ ...draft, description: '예약 3~5건' })).rejects.toMatchObject(invalid);
+  await expect(
+    analyzeDraft(draft, [{ name: '등록되지 않은 작업', quantity: 1, unit: '건' }]),
+  ).rejects.toMatchObject(invalid);
+  expect(execFile).not.toHaveBeenCalled();
+});
+
+it('로그인 상태와 스키마를 확인하고 허용된 작업과 기술만 표준 입력으로 전달한다', async () => {
   reply('', loggedIn);
   const stdin = vi.fn();
   let schema: unknown;
@@ -107,7 +124,11 @@ it('로그인 상태와 스키마를 확인하고 가린 입력만 표준 입력
     expect(command.env).not.toHaveProperty('DATABASE_URL');
   }
   const input = stdin.mock.calls[0][0];
-  expect(input).toContain('검색 개발');
+  expect(JSON.parse(input.split('\n').at(-1))).toEqual({
+    features: ['검색'],
+    skills: ['React'],
+    work: [{ name: '검색', quantity: 2, unit: '화면' }],
+  });
   expect(input).toContain('React');
   expect(input).not.toMatch(/private\.test|example\.com|010-1234/);
   expect(schema).toMatchObject({ properties: { items: { type: 'array' } } });

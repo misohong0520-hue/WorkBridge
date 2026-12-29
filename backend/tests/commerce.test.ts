@@ -5,10 +5,10 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { sanitizeDescription } from '../src/integrations/ai/estimate.prompt.js';
+import { extractScope } from '../src/integrations/ai/estimate.scope.js';
 import { deliverySchema, signSchema } from '../src/modules/contracts/contract.schema.js';
 import { ensureVersion, getCounterparty } from '../src/modules/contracts/contract.transaction.js';
-import { calculateEstimate } from '../src/modules/estimates/estimate.service.js';
+import { calculateEstimate } from '../src/modules/estimates/estimate.rules.js';
 import {
   isExpired,
   resolveStatus,
@@ -22,20 +22,32 @@ vi.mock('../src/lib/prisma.js', () => ({ prisma: {} }));
 vi.mock('../src/config/env.js', () => ({ env: { NODE_ENV: 'test' } }));
 
 describe('견적과 권한', () => {
-  const login = { name: '로그인', unitPrice: 300_000, quantity: 1, reason: '세션 처리' };
+  const login = {
+    name: '로그인',
+    unit: '건' as const,
+    description: '회원 로그인',
+    unitPrice: 300_000,
+    quantity: 1,
+    reason: '세션 처리',
+  };
   it('외부 응답의 합계를 신뢰하지 않고 항목별 금액으로 다시 계산한다', () => {
     const items = [login, { ...login, name: '목록', quantity: 2, unitPrice: 200_000 }];
-    expect(calculateEstimate({ items, total: 1 }).total).toBe(700_000);
+    expect(calculateEstimate({ items, total: 1 }, items).total).toBe(700_000);
   });
   it('음수와 허용 범위를 초과한 합계를 거부한다', () => {
-    expect(() => calculateEstimate({ items: [{ ...login, quantity: -1 }] })).toThrow();
+    expect(() => calculateEstimate({ items: [{ ...login, quantity: -1 }] }, [login])).toThrow();
     expect(() =>
-      calculateEstimate({ items: [{ ...login, unitPrice: 1_000_000_000, quantity: 2 }] }),
+      calculateEstimate({ items: [{ ...login, unitPrice: 1_000_000_000, quantity: 2 }] }, [
+        { ...login, quantity: 2 },
+      ]),
     ).toThrow();
   });
-  it('초안에 포함된 이메일, 전화, 링크를 가린다', () => {
-    const redacted = sanitizeDescription('010-2222-3333 hello@example.com https://example.com/notes');
-    expect(redacted).not.toMatch(/3333|example/);
+  it('초안에서 연락처와 링크 대신 허용된 기능과 기술만 추린다', () => {
+    const scope = extractScope({
+      description: '검색 010-2222-3333 login@example.com https://example.com/chat',
+      skills: ['React'],
+    });
+    expect(scope).toEqual({ features: ['검색'], skills: ['React'] });
   });
   it('상대방은 서버가 결정하고 제3자는 거부한다', () => {
     const parties = { clientId: 'client', freelancerId: 'freelancer' };

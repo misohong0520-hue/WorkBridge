@@ -2559,7 +2559,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 견적 대상 기능 및 수량 확인 */
+        /** 작업과 확인이 필요한 수량 조회 */
         get: {
             parameters: {
                 query?: never;
@@ -2577,16 +2577,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            version: number;
-                            work: {
-                                /** @enum {string} */
-                                name: "로그인" | "회원가입" | "본인 인증" | "계정 관리" | "권한 관리" | "예약" | "취소" | "예약 중복 방지" | "일정 관리" | "검색" | "필터" | "목록 조회" | "상세 화면" | "상품 관리" | "장바구니" | "주문" | "결제" | "환불" | "배송" | "정산" | "구독" | "관리자" | "대시보드" | "알림" | "채팅" | "게시판" | "댓글" | "리뷰 작성" | "북마크" | "파일 관리" | "지도 연동" | "전자 계약" | "매칭" | "인공지능 연동" | "데이터 분석" | "외부 서비스 연동" | "서버 기능 개발" | "데이터베이스 설계" | "반응형 화면" | "랜딩 페이지" | "홈페이지 제작" | "쇼핑몰 구축" | "모바일 앱 개발" | "배포 환경 구축" | "유지보수" | "서비스 기획" | "사용자 조사" | "화면 설계" | "화면 디자인" | "브랜드 디자인" | "인쇄물 디자인" | "콘텐츠 기획" | "마케팅 운영" | "영상 제작" | "촬영" | "사진 보정" | "번역" | "문서 작성";
-                                quantity: number;
-                                /** @enum {string} */
-                                unit: "건" | "지점" | "화면" | "페이지" | "개" | "종" | "시간" | "일";
-                            }[];
-                        };
+                        "application/json": components["schemas"]["EstimateScope"];
                     };
                 };
                 /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
@@ -2615,9 +2606,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** 본인 공고의 견적 이력 최신순 10건 */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 성공 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EstimateHistory"];
+                    };
+                };
+                /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
         put?: never;
-        /** 초안의 단가 분석 */
+        /**
+         * 초안의 단가 분석
+         * @description 본인 초안만 허용합니다. 작업 목록을 생략하면 미리보기 범위를 사용합니다. 수량 확인이 필요하면 422, 버전 충돌은 409, 분석 결과 불일치는 502입니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2642,6 +2669,15 @@ export interface paths {
                 };
             };
             responses: {
+                /** @description 24시간 내 같은 버전과 동일한 분석 결과 재사용 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Estimate"];
+                    };
+                };
                 /** @description 생성됨 */
                 201: {
                     headers: {
@@ -2668,6 +2704,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/estimates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 본인 공고의 견적 상세와 과거 분석 항목 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 성공 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedEstimate"];
+                    };
+                };
+                /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/estimates/{id}/apply": {
         parameters: {
             query?: never;
@@ -2677,7 +2760,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 내 초안에 예산 반영 */
+        /** 본인 초안의 같은 버전에 견적 반영 */
         post: {
             parameters: {
                 query?: never;
@@ -5547,15 +5630,20 @@ export interface components {
                 netAmount: number;
             };
         };
-        Estimate: {
-            items: {
-                name: string;
+        EstimateScope: {
+            version: number;
+            work: {
+                /** @enum {string} */
+                name: "로그인" | "회원가입" | "본인 인증" | "계정 관리" | "권한 관리" | "예약" | "취소" | "예약 중복 방지" | "일정 관리" | "검색" | "필터" | "목록 조회" | "상세 화면" | "상품 관리" | "장바구니" | "주문" | "결제" | "환불" | "배송" | "정산" | "구독" | "관리자" | "대시보드" | "알림" | "채팅" | "게시판" | "댓글" | "리뷰 작성" | "북마크" | "파일 관리" | "지도 연동" | "전자 계약" | "매칭" | "인공지능 연동" | "데이터 분석" | "외부 서비스 연동" | "서버 기능 개발" | "데이터베이스 설계" | "반응형 화면" | "랜딩 페이지" | "홈페이지 제작" | "쇼핑몰 구축" | "모바일 앱 개발" | "배포 환경 구축" | "유지보수" | "서비스 기획" | "사용자 조사" | "화면 설계" | "화면 디자인" | "브랜드 디자인" | "인쇄물 디자인" | "콘텐츠 기획" | "마케팅 운영" | "영상 제작" | "촬영" | "사진 보정" | "번역" | "문서 작성";
                 quantity: number;
-                unitPrice: number;
-                reason: string;
-                unit: string;
-                description: string;
+                /** @enum {string} */
+                unit: "건" | "지점" | "화면" | "페이지" | "개" | "종" | "시간" | "일";
             }[];
+            quantityRequired: string[];
+            defaulted: string[];
+            truncated: boolean;
+        };
+        Estimate: {
             id: string;
             projectId: string;
             projectVersion: number;
@@ -5566,6 +5654,50 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             appliedAt: string | null;
+            items: {
+                name: string;
+                description: string;
+                /** @enum {string} */
+                unit: "건" | "지점" | "화면" | "페이지" | "개" | "종" | "시간" | "일";
+                quantity: number;
+                unitPrice: number;
+                reason: string;
+            }[];
+        };
+        EstimateHistory: {
+            estimates: components["schemas"]["EstimateSummary"][];
+            nextCursor: string | null;
+        };
+        EstimateSummary: {
+            id: string;
+            projectId: string;
+            projectVersion: number;
+            source: string;
+            total: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            appliedAt: string | null;
+        };
+        SavedEstimate: {
+            id: string;
+            projectId: string;
+            projectVersion: number;
+            source: string;
+            total: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            appliedAt: string | null;
+            items: {
+                name: string;
+                description?: string;
+                /** @enum {string} */
+                unit?: "건" | "지점" | "화면" | "페이지" | "개" | "종" | "시간" | "일";
+                quantity: number;
+                unitPrice: number;
+                reason: string;
+            }[];
         };
         Offer: {
             version: number;

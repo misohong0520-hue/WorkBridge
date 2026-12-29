@@ -9,7 +9,7 @@ import express from 'express';
 
 import { AppError } from '../../middleware/error.middleware.js';
 import { getCodexQuote } from './codex.client.js';
-import { type EstimateLine, estimateOutput } from './estimate.schema.js';
+import { type EstimateLine, estimateOutput, matchesWork, sumEstimate } from './estimate.schema.js';
 import { scopeSchema } from './estimate.scope.js';
 
 const windowMs = 24 * 60 * 60 * 1000;
@@ -35,11 +35,14 @@ export function createPrivateWorker(analyze = analyzeScope) {
     const parsed = scopeSchema.safeParse(req.body);
     if (!parsed.success) return res.sendStatus(400);
     const scope = parsed.data;
+    // 기능명만 보내던 이전 요청도 기능당 1건을 명시해 분석 지시와 응답 검증에 같은 단위를 쓴다.
+    const work =
+      scope.work ?? scope.features.map((name) => ({ name, quantity: 1, unit: '건' as const }));
     // 입력 순서만 다른 같은 견적은 캐시를 공유하도록 항목을 정렬한다.
     const key = JSON.stringify({
       features: scope.features.sort(),
       skills: scope.skills.sort(),
-      work: scope.work?.sort((a, b) => a.name.localeCompare(b.name)),
+      work: work.sort((a, b) => a.name.localeCompare(b.name, 'ko')),
     });
     const now = Date.now();
     // 첫 요청을 기준으로 24시간을 센다. 그 기간이 지난 뒤 다음 요청이 들어올 때 횟수와 저장한 결과를 함께 초기화한다.
@@ -59,16 +62,9 @@ export function createPrivateWorker(analyze = analyzeScope) {
     runs++;
     try {
       const { items } = estimateOutput.parse(await analyze(key));
-      // 예를 들어 예약 2개 지점을 요청했다면 답변에도 같은 이름과 수량 2가 있어야 한다. 형식이 맞아도 다른 수량이면 거부한다.
-      if (
-        scope.work &&
-        (items.length !== scope.work.length ||
-          scope.work.some((w) => !items.some((i) => i.name === w.name && i.quantity === w.quantity)))
-      )
-        return res.sendStatus(502);
-      // 항목 하나의 가격이 범위 안에 있어도 전체 금액이 상한을 넘을 수 있어 수량을 곱한 합계를 검사한다.
-      const total = items.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-      if (total > 1_000_000_000) return res.sendStatus(502);
+      // 다른 조건의 단가나 허용 한도를 넘는 합계가 캐시에 남지 않게 한다.
+      if (!matchesWork(items, work)) return res.sendStatus(502);
+      if (sumEstimate(items) > 1_000_000_000) return res.sendStatus(502);
       cache.set(key, { items, expires: now + windowMs });
       return res.json({ items });
     } catch (error) {

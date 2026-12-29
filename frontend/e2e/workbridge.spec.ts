@@ -77,7 +77,16 @@ async function saveTestEstimate(projectId: string, title: string, version: numbe
       [id, JSON.stringify(items), total, projectId, title, version],
     );
     expect(saved.rowCount).toBe(1);
-    return { id, projectId, projectVersion: version, source: 'CODEX', items, total };
+    return {
+      id,
+      projectId,
+      projectVersion: version,
+      source: 'CODEX',
+      items,
+      total,
+      createdAt: new Date().toISOString(),
+      appliedAt: null,
+    };
   } finally {
     await db.end();
   }
@@ -85,6 +94,8 @@ async function saveTestEstimate(projectId: string, title: string, version: numbe
 
 /** 브라우저에서는 Codex를 호출하지 않고 견적 생성 응답을 준비한다. 작업 목록 조회와 예산 반영은 실제 API로 검사한다. */
 async function prepareEstimate(client: Page, title: string) {
+  // 첫 시도에만 오류를 보내 사용자가 작성한 수량과 예산을 잃지 않고 재시도하는지 확인한다.
+  let firstAnalysis = true;
   await client.route('**/api/v1/health', async (route) => {
     const response = await route.fetch();
     const health = await response.json();
@@ -97,11 +108,63 @@ async function prepareEstimate(client: Page, title: string) {
     const request = route.request();
     const projectId = new URL(request.url()).pathname.split('/').at(-2);
     if (!projectId || request.method() !== 'POST') return route.continue();
+    if (firstAnalysis) {
+      firstAnalysis = false;
+      return route.fulfill({
+        status: 502,
+        json: { code: 'CODEX_INVALID', message: '견적 결과를 확인할 수 없습니다.' },
+      });
+    }
     const { version, work }: { version: number; work: WorkItem[] } = request.postDataJSON();
     expect(work.length).toBeGreaterThan(0);
     const estimate = await saveTestEstimate(projectId, title, version, work);
     await route.fulfill({ status: 201, json: estimate });
   });
+}
+
+/** 수량 수정과 분석 실패 후 재시도, 같은 초안 버전의 견적 비교와 예산 반영을 확인한다. */
+async function verifyEstimate(client: Page) {
+  const quantity = client.getByLabel('예약 수량');
+  await expect(quantity).toHaveValue('50');
+  await expect(client.getByLabel('결제 수량')).toHaveCount(0);
+  await expect(client.getByLabel('로그인 수량')).toHaveCount(0);
+  await quantity.fill('1001');
+  const analyze = client.getByRole('button', { name: '예산 분석하기' });
+  await expect(analyze).toBeDisabled();
+  await quantity.fill('3');
+  await analyze.click();
+  await expect(client.getByText(/견적 결과를 확인할 수 없습니다/)).toBeVisible();
+  await expect(quantity).toHaveValue('3');
+  await analyze.click();
+  await expect(client.getByText('소계 540,000원')).toBeVisible();
+  await quantity.fill('2');
+  await analyze.click();
+  await expect(client.getByText('현재 예산 320,000원보다 40,000원 높음')).toBeVisible();
+  await client.getByRole('button', { name: '이전 견적 보기' }).click();
+  await client.getByRole('button', { name: /540,000원/ }).click();
+  await expect(client.getByText(/선택한 견적이 이번 분석보다 180,000원 높음/)).toBeVisible();
+  await expect(client.getByRole('button', { name: '선택한 견적 반영' })).toBeEnabled();
+  const applied = client.waitForResponse('**/api/v1/estimates/*/apply');
+  await client.getByRole('button', { name: '초안 예산에 반영' }).click();
+  expect(await (await applied).json()).toMatchObject({ budget: 360_000 });
+  await expect(client.getByRole('button', { name: '초안 예산에 반영' })).toHaveCount(0);
+}
+
+/** 반영 직후 이전 버전은 비교만 가능하다. 휴대폰 폭에서도 두 견적을 가로 스크롤 없이 읽을 수 있어야 한다. */
+async function verifyPastEstimates(client: Page) {
+  const viewport = client.viewportSize();
+  await client.setViewportSize({ width: 390, height: 850 });
+  await client.getByRole('button', { name: '이전 견적 보기' }).click();
+  await client.getByRole('button', { name: /540,000원/ }).click();
+  await expect(client.getByText('이전 버전의 견적은 비교만 할 수 있습니다.')).toBeVisible();
+  await expect(client.getByRole('button', { name: '선택한 견적 반영' })).toHaveCount(0);
+  await client.getByRole('button', { name: '비교 기준으로 선택' }).click();
+  await client.getByRole('button', { name: /360,000원/ }).click();
+  await expect(client.getByText('선택한 견적이 비교 기준보다 180,000원 낮음')).toBeVisible();
+  expect(await client.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  if (viewport) await client.setViewportSize(viewport);
 }
 
 /** 테스트별 고유한 제목을 넣고 기본 정보, 일정과 예산, 기술 입력을 거쳐 모집 공고를 게시한다. */
@@ -112,7 +175,7 @@ async function postProject(client: Page, title: string) {
   await client.getByLabel('분야').selectOption({ label: '개발' });
   await client
     .getByLabel('프로젝트 설명')
-    .fill('로그인과 예약 목록을 구현하고 테스트 코드도 작성해 주세요.');
+    .fill('50개 지점에 예약 기능이 필요합니다. 로그인과 결제 기능은 제외합니다.');
   const next = client.getByRole('button', { name: '다음', exact: true });
   await next.click();
   await client.getByLabel('예산 (원)').fill('320000');
@@ -126,12 +189,8 @@ async function postProject(client: Page, title: string) {
   await expect(client.getByLabel('필요 기술 (선택)')).toHaveValue('React, Next.js');
   await client.getByRole('button', { name: '초안 저장' }).click();
   await expect(client).toHaveURL(/\/edit$/);
-  await client.getByRole('button', { name: '예산 분석하기' }).click();
-  await expect(client.getByText('Codex CLI 분석 결과')).toBeVisible();
-  const applied = client.waitForResponse('**/api/v1/estimates/*/apply');
-  await client.getByRole('button', { name: '초안 예산에 반영' }).click();
-  expect((await applied).ok()).toBe(true);
-  await expect(client.getByRole('button', { name: '초안 예산에 반영' })).toHaveCount(0);
+  await verifyEstimate(client);
+  await verifyPastEstimates(client);
   await client.getByRole('button', { name: '모집 시작' }).click();
   await expect(client.getByRole('heading', { name: title })).toBeVisible();
 }

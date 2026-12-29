@@ -17,7 +17,14 @@ type Agent = ReturnType<typeof request.agent>;
 // 이 파일에서만 Codex 응답을 대신한다. 작업 검증, 합계 계산과 저장에는 실제 견적 서비스와 일회용 DB를 쓴다.
 vi.mock('../src/integrations/ai/ai.client.js', () => ({ analyzeDraft: vi.fn() }));
 const work = [{ name: '예약', quantity: 2, unit: '지점' }];
-const reservation = { name: '예약', quantity: 2, unitPrice: 400_000, reason: '지점별 예약 기능 연동' };
+const reservation = {
+  name: '예약',
+  unit: '지점' as const,
+  description: '지점별 예약 관리',
+  quantity: 2,
+  unitPrice: 400_000,
+  reason: '지점별 예약 기능 연동',
+};
 const api = '/api/v1';
 const project = {
   title: '예약 사이트 구축',
@@ -143,6 +150,146 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
     await client.post(path).send({ version, work }).expect(502);
     expect(analyzeDraft).toHaveBeenCalledOnce();
     expect(await db.estimate.count({ where: { projectId: id } })).toBe(0);
+  });
+
+  // 첫 활동은 소유권을 대신하지 않는다. 다른 회원, 다른 공고, 삭제된 초안으로 이력을 읽지 못하게 한다.
+  it('첫 활동이 프리랜서여도 본인 초안만 조회하고 생략한 범위와 결과를 대조한다', async () => {
+    const draft = await worker
+      .post(api + '/projects')
+      .send({ ...project, title: '예약 기능', description: '50개 지점에 예약 기능이 필요합니다.' })
+      .expect(201);
+    const { id, version } = draft.body;
+    const path = api + '/projects/' + id + '/estimates';
+    await outsider.get(path).expect(404);
+    const price = { ...reservation, quantity: 50 };
+    vi.mocked(analyzeDraft).mockResolvedValueOnce({
+      source: 'CODEX',
+      items: [{ ...price, name: '검색' }],
+    });
+    await worker.post(path).send({ version }).expect(502);
+    expect(await db.estimate.count({ where: { projectId: id } })).toBe(0);
+    vi.mocked(analyzeDraft).mockResolvedValue({ source: 'CODEX', items: [price] });
+    const created = await worker.post(path).send({ version }).expect(201);
+    expect(analyzeDraft).toHaveBeenCalledWith(expect.objectContaining({ version }), [
+      { name: '예약', quantity: 50, unit: '지점' },
+    ]);
+    const reused = await worker.post(path).send({ version }).expect(200);
+    expect(reused.body.id).toBe(created.body.id);
+    const detail = api + '/estimates/' + created.body.id;
+    const history = await worker.get(path).expect('Cache-Control', 'private, no-store').expect(200);
+    expect(history.body.estimates).toHaveLength(1);
+    expect(history.body.estimates[0]).not.toHaveProperty('items');
+    await client.get(detail).expect(404);
+    await worker.get(detail).expect(200);
+    const other = await worker
+      .post(api + '/projects')
+      .send(project)
+      .expect(201);
+    await worker
+      .get(api + '/projects/' + other.body.id + '/estimates')
+      .query({ cursor: created.body.id })
+      .expect(404);
+    await worker.post(detail + '/apply').expect(200);
+    await worker.post(detail + '/apply').expect(409);
+    expect((await worker.get(detail)).body.appliedAt).toBeTruthy();
+    // 과거 자료에 설명과 단위가 없어도 조회하고, 페이지 경계에 중복이 없도록 확인한다.
+    await db.estimate.createMany({
+      data: Array.from({ length: 10 }, () => ({
+        projectId: id,
+        projectVersion: version,
+        source: 'CODEX',
+        total: 20000,
+        items: [{ name: '예약', quantity: 1, unitPrice: 20000, reason: '이전 견적' }],
+      })),
+    });
+    const first = await worker.get(path).expect(200);
+    expect(first.body.estimates).toHaveLength(10);
+    const second = await worker.get(path).query({ cursor: first.body.nextCursor }).expect(200);
+    expect(second.body.estimates).toHaveLength(1);
+    expect(second.body.nextCursor).toBeNull();
+    expect(new Set([...first.body.estimates, ...second.body.estimates].map((row) => row.id)).size).toBe(
+      11,
+    );
+    await worker.get(api + '/estimates/' + first.body.estimates[0].id).expect(200);
+    await worker.delete(api + '/projects/' + id).expect(200);
+    await worker.get(path).expect(404);
+    await worker.get(detail).expect(404);
+  });
+
+  // 만료한 결과와 같은 응답이 동시에 도착해도 새 이력과 예산 반영은 각각 한 번만 허용한다.
+  it('24시간이 지난 견적은 재사용하지 않고 동시 생성과 반영의 중복을 막는다', async () => {
+    const actor = await register('CLIENT');
+    const draft = await actor
+      .post(api + '/projects')
+      .send(project)
+      .expect(201);
+    const { id, version } = draft.body;
+    const expired = await db.estimate.create({
+      data: {
+        projectId: id,
+        projectVersion: version,
+        source: 'CODEX',
+        total: 800_000,
+        items: [reservation],
+        createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      },
+    });
+    vi.mocked(analyzeDraft).mockResolvedValue({ source: 'CODEX', items: [reservation] });
+    const path = api + '/projects/' + id + '/estimates';
+    const results = await Promise.all([
+      actor.post(path).send({ version, work }),
+      actor.post(path).send({ version, work }),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 201]);
+    const estimateId = results[0].body.id;
+    expect(estimateId).not.toBe(expired.id);
+    expect(results[1].body.id).toBe(estimateId);
+    expect(await db.estimate.count({ where: { projectId: id } })).toBe(2);
+    const apply = api + '/estimates/' + estimateId + '/apply';
+    const applied = await Promise.all([actor.post(apply), actor.post(apply)]);
+    expect(applied.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(await db.project.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      budget: 800_000,
+      version: version + 1,
+    });
+  });
+
+  // 요약 금액만으로 잘못된 예산이 반영되지 않도록 상세 화면과 직접 요청을 함께 확인한다.
+  it('저장 항목이 비었거나 합계가 다르면 예산과 반영 시각을 그대로 둔다', async () => {
+    const { id, version } = await createDraft();
+    for (const items of [[], [reservation]]) {
+      const row = await db.estimate.create({
+        data: { projectId: id, projectVersion: version, source: 'CODEX', total: 20_000, items },
+      });
+      const path = api + '/estimates/' + row.id;
+      await client.get(path).expect(422);
+      await client.post(path + '/apply').expect(422);
+      expect((await db.estimate.findUniqueOrThrow({ where: { id: row.id } })).appliedAt).toBeNull();
+    }
+    expect(await db.project.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      budget: project.budget,
+      version,
+    });
+  });
+
+  it('분석을 기다리는 동안 수정한 초안에는 이전 결과를 저장하지 않는다', async () => {
+    const draft = await worker
+      .post(api + '/projects')
+      .send(project)
+      .expect(201);
+    const { id, version } = draft.body;
+    const path = api + '/projects/' + id;
+    // 응답을 돌려주기 전에 다른 탭의 수정 요청을 끝내 잠금과 버전 재검사를 함께 확인한다.
+    vi.mocked(analyzeDraft).mockImplementationOnce(async () => {
+      await worker.patch(path).send({ version, budget: 500000 }).expect(200);
+      return { source: 'CODEX', items: [reservation] };
+    });
+    await worker
+      .post(path + '/estimates')
+      .send({ version, work })
+      .expect(409);
+    expect(await db.estimate.count({ where: { projectId: id } })).toBe(0);
+    expect((await db.project.findUniqueOrThrow({ where: { id } })).budget).toBe(500000);
   });
 
   /** 확정한 작업의 단가와 수량으로 합계를 계산하고 같은 버전의 작성자만 한 번 예산에 반영하는지 확인한다. */

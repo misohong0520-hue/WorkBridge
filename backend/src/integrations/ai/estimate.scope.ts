@@ -5,6 +5,8 @@
 
 import { z } from 'zod';
 
+import { findQuantity, isExcluded } from './estimate.text.js';
+
 const MAX_FEATURES = 16;
 const MAX_SKILLS = 8;
 
@@ -69,6 +71,16 @@ const featureRules = {
   번역: /번역|현지화|용어집/,
   '문서 작성': /문서\s*(?:제작|작성)|매뉴얼|지침서|글쓰기|원고|카피라이팅/,
 };
+
+// 연결어 뒤에는 다음 기능이 있는지, 수량 앞에는 그 수량을 이미 사용한 기능이 있는지 확인한다.
+const featurePattern = Object.values(featureRules)
+  .map((rule) => rule.source)
+  .join('|');
+const featureAtStart = new RegExp('^(?:' + featurePattern + ')', 'i');
+const previousFeature = new RegExp(
+  '(?:' + featurePattern + ')' + /(?:\s*기능)?[은는을를이가]?\s*:?\s*$/.source,
+  'i',
+);
 
 const skillRules = {
   React: /\breact(?:\.?js)?\b(?!\s*native)|리액트(?!\s*네이티브)/i,
@@ -154,31 +166,43 @@ function matchLabels(rules: Record<string, RegExp>, inputs: string[], limit: num
     .map(([label]) => label);
 }
 
-/** 기능 이름 바로 뒤에 제외나 불필요 표현이 이어지면 견적 대상에서 뺀다. */
-function isExcluded(name: string, text: string) {
-  const match = featureRules[name as keyof typeof featureRules].exec(text);
-  // 첫 일치 지점 바로 뒤만 읽는다. 예를 들어 ‘결제 필요, 검색 제외’에서 ‘제외’가 앞쪽 결제까지 취소하지 않게 한다.
-  return Boolean(
-    match &&
-    /^(?:[은는을를이가]?\s*)(?:기능\s*)?(?:제외|불필요|필요\s*(?:없|하지\s*않)|미포함|없이)/.test(
-      text.slice(match.index + match[0].length),
-    ),
+/** 제목과 설명에서 제외할 기능을 먼저 빼고 남은 후보에 개수 제한을 적용한다. */
+function includedFeatures(texts: string[]) {
+  return Object.entries(featureRules).filter(
+    ([, pattern]) =>
+      texts.some((text) => pattern.test(text)) &&
+      !texts.some((text) => isExcluded(pattern, text, featureAtStart)),
   );
 }
 
-/** 기능명 뒤에 적힌 수량과 단위를 읽어 편집 가능한 초안을 만든다. 별도 표시가 없으면 1건을 제안한다. */
-export function suggestWork(draft: Parameters<typeof extractScope>[0]): WorkItems {
-  const text = searchableText(draft.description);
-  return extractScope(draft).features.map((name) => {
-    const m = featureRules[name as keyof typeof featureRules].exec(text);
-    const suffix = m ? text.slice(m.index + m[0].length) : '';
-    // ‘예약 2개 지점’에서 숫자 2와 단위 ‘지점’을 각각 꺼낸다. 뒤에 나오는 다른 기능의 수량은 가져오지 않는다.
-    const quantity =
-      /^[은는을를이가]?\s*([1-9]\d{0,2}|1000)\s*(?:개\s*)?(지점|화면|페이지|종|건|개|시간|일)/.exec(
-        suffix,
-      );
-    return workItem.parse({ name, quantity: Number(quantity?.[1] ?? 1), unit: quantity?.[2] ?? '건' });
+type DraftText = { title?: string; category?: string; description: string; skills: string[] };
+
+/** 줄마다 별개 작업을 적는 경우 앞줄의 수량·제외 조건을 다음 기능으로 옮기지 않는다. */
+function projectLines(draft: DraftText) {
+  return [draft.title ?? '', draft.description]
+    .flatMap((text) => text.split(/[\r\n]+/))
+    .map(searchableText);
+}
+
+/** 자동으로 채운 기본값과 범위 초과·상충 수량을 구분해 미리보기에서 수정할 수 있게 한다. */
+export function inspectWork(draft: DraftText) {
+  const texts = projectLines(draft);
+  const candidates = includedFeatures(texts);
+  const quantityRequired: string[] = [];
+  const defaulted: string[] = [];
+  const work = candidates.slice(0, MAX_FEATURES).map(([name, pattern]) => {
+    const amount = findQuantity(pattern, texts, previousFeature);
+    if (amount === null) quantityRequired.push(name);
+    if (amount === undefined) defaulted.push(name);
+    return workItem.parse({ name, quantity: amount?.quantity ?? 1, unit: amount?.unit ?? '건' });
   });
+  return { work, quantityRequired, defaulted, truncated: candidates.length > MAX_FEATURES };
+}
+
+/** 사용자의 수량 확인이나 목록 선택이 필요한 초안은 자동 분석에 넘기지 않는다. */
+export function suggestWork(draft: DraftText): WorkItems {
+  const { work, quantityRequired, truncated } = inspectWork(draft);
+  return quantityRequired.length || truncated ? [] : work;
 }
 
 /** 이메일이나 URL의 일부를 기능명으로 오인하지 않도록 해당 단어를 검색 대상에서 제거한다. */
@@ -192,20 +216,15 @@ function searchableText(text: string) {
 }
 
 /** 프로젝트와 기술 목록에서 규칙에 맞는 이름만 추린다. 원문을 보내지 않고도 실행기가 요청 범위를 알 수 있다. */
-export function extractScope(draft: {
-  title?: string;
-  category?: string;
-  description: string;
-  skills: string[];
-}) {
+export function extractScope(draft: DraftText) {
   // 분야만으로 작업을 추정하지 않는다. 구체적인 기능이 없으면 호출자가 분석 전에 중단한다.
-  const project = [draft.title ?? '', draft.description].map(searchableText);
+  const project = projectLines(draft);
   const stack = draft.skills.map(searchableText);
   return {
-    // 기능 후보는 제목과 설명에서 찾고, 제외할 기능은 설명에서 확인한다. 기술 후보는 사용자가 따로 입력한 목록까지 살핀다.
-    features: matchLabels(featureRules, project, MAX_FEATURES).filter(
-      (name) => !isExcluded(name, project[1]),
-    ),
+    // 제목과 설명의 제외 조건을 적용한 다음 허용된 이름만 전달한다.
+    features: includedFeatures(project)
+      .slice(0, MAX_FEATURES)
+      .map(([name]) => name),
     skills: matchLabels(skillRules, [...project, ...stack], MAX_SKILLS),
   };
 }

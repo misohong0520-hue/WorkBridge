@@ -5,197 +5,239 @@
  * 이 파일은 견적 서비스 상태를 확인하고 작업별 수량·단위 선택과 분석, 예산 적용을 연결한다.
  */
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { ApiError } from '@/lib/api';
 import { useHealth } from '@/lib/useHealth';
 
 import { analyzeDraft, applyEstimate, getScope, type WorkItem } from '../estimate.api';
-
-const notices = {
-  codex:
-    '선택한 기능과 수량, 단위, 기술명을 Codex CLI로 분석합니다. 로그인한 ChatGPT 계정의 사용량이 차감됩니다.',
-  'codex-private':
-    '초안 제목과 설명, 필요 기술에서 찾은 기능명과 기술명만 Codex에 전송합니다. 선택한 기능의 단위와 수량도 함께 보냅니다.',
-  disabled: 'AI 견적이 꺼져 있습니다. 예산을 직접 입력해 주세요.',
-};
+import { EstimateHistory } from './EstimateHistory';
+import { EstimateReport } from './EstimateReport';
 
 type Props = {
   projectId: string;
   version: number;
+  budget: number;
   onApplied: (budget: number, newVersion: number) => void;
 };
 
-/** 저장된 초안과 같은 버전의 작업과 견적만 보여 준다. 분석한 결과는 사용자가 반영을 선택할 때까지 입력 예산과 분리한다. */
-export function EstimatePanel({ projectId, version, onApplied }: Props) {
+/** 빈 입력은 0으로 보관하고 서버가 받는 1~1,000의 정수만 허용한다. */
+function validQuantity(quantity: number) {
+  return Number.isInteger(quantity) && quantity >= 1 && quantity <= 1000;
+}
+
+/** 같은 초안 버전의 후보와 견적만 사용한다. 적용이 끝나면 부모가 새 버전으로 패널을 열어 선택을 초기화한다. */
+export function EstimatePanel({ projectId, version, budget, onApplied }: Props) {
   const health = useHealth();
+  const cache = useQueryClient();
   const scope = useQuery({
     queryKey: ['estimate-scope', projectId, version],
-    // 가격을 산출하기 전 초안에서 인식한 작업 목록부터 받아 사용자가 범위를 조정할 수 있게 한다.
     queryFn: () => getScope(projectId),
     enabled: !!health.data?.estimateEnabled,
+    retry: false,
   });
-  const [edits, setEdits] = useState<{ version: number; work: WorkItem[] }>();
-  // 다른 버전의 편집 내역이 남아 있어도 현재 초안에서 확인한 작업만 분석 대상으로 삼는다.
-  const original = scope.data?.version === version ? scope.data.work : [];
-  const work = edits?.version === version ? edits.work : original;
+  const [edits, setEdits] = useState<WorkItem[]>();
+  const draft = scope.data?.version === version ? scope.data : undefined;
+  // 범위가 잘못되거나 둘 이상의 수량을 발견한 작업은 1건으로 대신 분석하지 않고 비워 둔다.
+  const original =
+    draft?.work.map((item) =>
+      draft.quantityRequired.includes(item.name) ? { ...item, quantity: 0 } : item,
+    ) ?? [];
+  const work = edits ?? original;
+  const mutationKey = ['estimate', projectId];
   const analysis = useMutation({
-    // 분석 버튼은 작업을 하나 이상 선택하고 각 수량이 1~1,000 사이 정수일 때만 활성화된다. 선택한 작업과 초안 버전을 함께 보낸다.
-    mutationFn: () => analyzeDraft(projectId, version, work.length ? work : undefined),
-  });
-  /** 이름이 같은 작업을 새 값으로 교체하거나 선택에서 뺀다. 작업 조건이 바뀌면 이전 분석 결과도 지운다. */
-  function update(name: string, value?: WorkItem) {
-    analysis.reset();
-    // 기존 항목을 먼저 빼야 수량 수정이 같은 작업의 중복 등록으로 이어지지 않는다.
-    const rest = work.filter((w) => w.name !== name);
-    setEdits({ version, work: value ? [...rest, value] : rest });
-  }
-  const apply = useMutation({
-    // 화면에 표시한 숫자를 다시 보내지 않고 견적 ID만 전달한다. 서버가 저장한 합계로 초안 예산을 변경한다.
-    mutationFn: applyEstimate,
-    // 서버에서 갱신한 예산과 버전을 함께 전달해 다음 저장이 이전 초안 버전을 참조하지 않도록 한다.
-    onSuccess: (result) => {
-      onApplied(result.budget, result.version);
-      toast.success('견적 합계를 초안 예산에 반영했어요.');
-      analysis.reset();
+    mutationKey,
+    mutationFn: () => analyzeDraft(projectId, version, work),
+    onSuccess: () => {
+      void cache.invalidateQueries({ queryKey: ['estimate-history', projectId] });
     },
   });
-  const estimate = analysis.data;
+  const apply = useMutation({
+    mutationKey,
+    mutationFn: applyEstimate,
+    // 변경된 예산은 공고 폼에 전달하고 목록과 상세의 반영 시각도 다시 읽는다.
+    onSuccess: (result, id) => {
+      void cache.invalidateQueries({ queryKey: ['estimate-history', projectId] });
+      void cache.invalidateQueries({ queryKey: ['estimate-detail', id] });
+      onApplied(result.budget, result.version);
+      toast.success('견적 합계를 초안 예산에 반영했어요.');
+    },
+  });
   const error = analysis.error ?? apply.error;
+  const stale = (scope.data && !draft) || (error instanceof ApiError && error.status === 409);
   const busy = analysis.isPending || apply.isPending;
-  if (!health.data?.estimateEnabled) {
-    return (
-      <aside
-        className="rounded-2xl border border-blue-100 bg-blue-50 p-5 text-sm text-blue-950"
-        role="status"
-      >
-        {health.isPending ? '견적 서비스 확인 중…' : 'AI 견적 준비 중입니다. 예산을 직접 입력해 주세요.'}
-      </aside>
-    );
+  const estimate = analysis.data?.projectVersion === version ? analysis.data : undefined;
+
+  /** 직전 분석 오류가 이력 반영 오류를 가리지 않게 한다. 특히 초안이 바뀌면 최신 버전을 다시 열어야 한다. */
+  function handleApply(id: string) {
+    if (analysis.isError) analysis.reset();
+    apply.mutate(id);
   }
+
+  /** 한 항목만 교체하거나 제외한다. 작업량을 고치면 이전 견적과 오류도 함께 지운다. */
+  function update(name: string, value?: WorkItem) {
+    analysis.reset();
+    apply.reset();
+    const rest = work.filter((item) => item.name !== name);
+    setEdits(value ? [...rest, value] : rest);
+  }
+
   return (
-    <section className="space-y-4 rounded-2xl border border-blue-100 bg-blue-50 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 font-bold text-blue-950">
-          <Sparkles size={18} aria-hidden />
-          AI 단가 분석
-        </h2>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            // 이전 견적을 반영하다 생긴 오류는 새 분석 결과와 관계없으므로 먼저 비운다.
-            apply.reset();
-            analysis.mutate();
-          }}
-          disabled={
-            busy ||
-            scope.data?.version !== version ||
-            !work.length ||
-            work.some((w) => w.quantity < 1 || w.quantity > 1000 || !Number.isInteger(w.quantity))
-          }
-        >
-          {analysis.isPending ? '분석 중…' : '예산 분석하기'}
-        </Button>
-      </div>
-      <div className="space-y-2 text-sm text-blue-900">
-        <p>
-          {notices[health.data.aiProvider]}
-          {health.data.aiProvider !== 'codex-private' && ' 분석 후 예산을 직접 수정할 수 있습니다.'}
-        </p>
-        {health.data.aiProvider === 'codex-private' && (
-          <p>
-            견적은 참고용이며, 작업 범위가 같으면 최대 24시간 동안 이전 결과를 사용할 수 있습니다. ‘초안
-            예산에 반영’을 눌러야 예산이 바뀝니다.
-          </p>
-        )}
-      </div>
-      <fieldset disabled={busy} className="space-y-2 text-sm">
-        <legend className="mb-2 font-semibold">분석할 기능과 수량을 확인하세요</legend>
-        {scope.error && <p role="alert">{scope.error.message}</p>}
-        {!scope.isPending && !original.length && (
-          <p>구체적인 기능을 초안에 저장하거나 직접 예산을 입력하세요.</p>
-        )}
-        {original.map((item) => {
-          // 확인란은 처음 인식한 작업 순서대로 남겨 둬야 제외했던 작업도 다시 고를 수 있다.
-          const selected = work.find((w) => w.name === item.name);
-          return (
-            <div key={item.name} className="flex flex-wrap items-center gap-3">
-              <label className="mr-auto">
-                <input
-                  type="checkbox"
-                  checked={!!selected}
-                  onChange={() => update(item.name, selected ? undefined : item)}
-                />{' '}
-                {item.name}
-              </label>
-              {selected && (
-                <>
-                  <input
-                    aria-label={item.name + ' 수량'}
-                    type="number"
-                    min={1}
-                    max={1000}
-                    className="w-20 rounded border bg-white p-2"
-                    value={selected.quantity || ''}
-                    onChange={(e) =>
-                      update(item.name, { ...selected, quantity: Number(e.target.value) })
-                    }
-                  />
-                  <select
-                    aria-label={item.name + ' 단위'}
-                    className="rounded border bg-white p-2"
-                    value={selected.unit}
-                    onChange={(e) => update(item.name, { ...selected, unit: e.target.value })}
-                  >
-                    {['건', '지점', '화면', '페이지', '개', '종', '시간', '일'].map((unit) => (
-                      <option key={unit}>{unit}</option>
-                    ))}
-                  </select>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </fieldset>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error.message}
+    <section className="space-y-4 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-slate-900 sm:p-5">
+      <h2 className="flex items-center gap-2 text-lg font-bold text-blue-950">
+        <Sparkles size={18} aria-hidden />
+        AI 단가 분석
+      </h2>
+      {health.isPending && <p role="status">견적 서비스 확인 중…</p>}
+      {health.isError && (
+        <p role="alert">
+          서비스 상태를 확인할 수 없습니다.{' '}
+          <button type="button" className="underline" onClick={() => health.refetch()}>
+            다시 확인
+          </button>
         </p>
       )}
-      {estimate?.projectVersion === version && (
-        <div className="rounded-xl bg-white p-4">
-          <p role="status" className="mb-3 text-sm font-semibold text-blue-900">
+      {health.data?.estimateEnabled === false && (
+        <p>AI 견적이 꺼져 있습니다. 예산을 직접 입력해 주세요.</p>
+      )}
+      {health.data?.estimateEnabled && (
+        <>
+          <p>
+            선택한 기능·수량·단위와 인식한 기술명만 Codex에 보냅니다. 분석 결과는 참고용이고 예산은 직접
+            반영할 때만 바뀝니다.
+          </p>
+          <p className="text-slate-600">
+            {health.data.aiProvider === 'codex-private'
+              ? '같은 조건은 최대 24시간 동안 이전 분석 결과를 사용할 수 있습니다.'
+              : '로그인한 ChatGPT 계정의 Codex 사용량이 차감됩니다.'}
+          </p>
+          {scope.isPending && <p role="status">분석할 작업을 찾는 중…</p>}
+          {scope.error && (
+            <p role="alert">
+              {scope.error.message}{' '}
+              <button type="button" className="underline" onClick={() => scope.refetch()}>
+                작업 다시 불러오기
+              </button>
+            </p>
+          )}
+          {draft && !original.length && (
+            <p>‘예약 5개 지점’처럼 구체적인 기능을 초안에 저장하거나 직접 예산을 입력하세요.</p>
+          )}
+          {draft?.truncated && (
+            <p role="alert">
+              16개를 초과해 일부 기능이 빠졌습니다. 초안의 범위를 좁히거나 직접 예산을 입력하세요.
+            </p>
+          )}
+          {!!original.length && (
+            <fieldset disabled={busy || !!stale} className="space-y-3">
+              <legend className="mb-2 font-semibold">분석할 기능과 수량을 확인하세요</legend>
+              {original.map((item) => {
+                // 확인란은 처음 인식한 작업 순서대로 남겨 둬야 제외했던 작업도 다시 고를 수 있다.
+                const selected = work.find((w) => w.name === item.name);
+                return (
+                  <div key={item.name} className="flex flex-wrap items-center gap-3">
+                    <label className="mr-auto">
+                      <input
+                        type="checkbox"
+                        checked={!!selected}
+                        onChange={() => update(item.name, selected ? undefined : item)}
+                      />{' '}
+                      {item.name}
+                      {scope.data?.defaulted.includes(item.name) &&
+                        selected?.quantity === 1 &&
+                        selected.unit === '건' && (
+                          <span className="ml-2 text-xs">기본값 1건 · 확인해 주세요</span>
+                        )}
+                    </label>
+                    {selected && (
+                      <>
+                        <input
+                          aria-label={item.name + ' 수량'}
+                          type="number"
+                          min={1}
+                          max={1000}
+                          className="w-20 rounded border bg-white p-2"
+                          aria-invalid={!validQuantity(selected.quantity)}
+                          value={selected.quantity || ''}
+                          onChange={(e) =>
+                            update(item.name, { ...selected, quantity: Number(e.target.value) })
+                          }
+                        />
+                        <select
+                          aria-label={item.name + ' 단위'}
+                          className="rounded border bg-white p-2"
+                          value={selected.unit}
+                          onChange={(e) =>
+                            update(item.name, { ...selected, unit: e.target.value as WorkItem['unit'] })
+                          }
+                        >
+                          {['건', '지점', '화면', '페이지', '개', '종', '시간', '일'].map((unit) => (
+                            <option key={unit}>{unit}</option>
+                          ))}
+                        </select>
+                        {!validQuantity(selected.quantity) && (
+                          <span role="alert" className="w-full text-red-700">
+                            {item.name} 수량을 1~1,000 사이의 정수로 입력하세요.
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+
+              <Button
+                type="button"
+                disabled={!work.length || work.some((item) => !validQuantity(item.quantity))}
+                onClick={() => {
+                  apply.reset();
+                  analysis.mutate();
+                }}
+              >
+                {analysis.isPending ? '분석 중…' : '예산 분석하기'}
+              </Button>
+            </fieldset>
+          )}
+        </>
+      )}
+      {apply.isPending && <p role="status">선택한 견적을 초안 예산에 반영하는 중…</p>}
+      {error && !stale && (
+        <p role="alert" className="text-red-700">
+          {error instanceof ApiError ? error.message : '요청 결과를 확인할 수 없습니다.'}{' '}
+          {analysis.isError && '다시 분석하거나 ‘예산과 일정’에서 직접 입력해 주세요.'}
+        </p>
+      )}
+      {stale && (
+        <p role="alert">
+          다른 화면에서 초안을 변경했습니다.{' '}
+          <button className="underline" type="button" onClick={() => window.location.reload()}>
+            최신 초안 불러오기
+          </button>
+        </p>
+      )}
+      {estimate && !stale && (
+        <>
+          <p role="status" className="font-semibold text-blue-900">
             Codex CLI 분석 결과
           </p>
-          <ul className="divide-y divide-slate-100">
-            {estimate.items.map((line, index) => (
-              <li key={index} className="py-3 text-sm">
-                <div className="flex flex-wrap justify-between gap-1 font-semibold">
-                  <span>{line.name}</span>
-                  <span>
-                    {line.quantity}
-                    {line.unit} × {line.unitPrice.toLocaleString('ko-KR')}원
-                  </span>
-                </div>
-                <p className="mt-1 text-slate-600">
-                  {line.description} · {line.reason}
-                </p>
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
-            <strong>합계 {estimate.total.toLocaleString('ko-KR')}원</strong>
-            <Button type="button" disabled={busy} onClick={() => apply.mutate(estimate.id)}>
-              초안 예산에 반영
-            </Button>
-          </div>
-        </div>
+          <EstimateReport estimate={estimate} budget={budget} />
+          <Button type="button" disabled={busy} onClick={() => handleApply(estimate.id)}>
+            초안 예산에 반영
+          </Button>
+        </>
       )}
+      <EstimateHistory
+        projectId={projectId}
+        version={version}
+        budget={budget}
+        current={estimate}
+        busy={busy || !!stale}
+        onApply={handleApply}
+      />
     </section>
   );
 }

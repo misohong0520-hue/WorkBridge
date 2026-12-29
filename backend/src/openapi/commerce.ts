@@ -19,7 +19,11 @@ import {
   revisionSchema,
   signSchema,
 } from '../modules/contracts/contract.schema.js';
-import { draftSchema } from '../modules/estimates/estimate.schema.js';
+import {
+  createEstimateSchema,
+  historyQuerySchema,
+  storedLines,
+} from '../modules/estimates/estimate.schema.js';
 import { confirmSchema, orderSchema } from '../modules/payments/payment.schema.js';
 import { reviewSchema } from '../modules/reviews/review.schema.js';
 import { endpoint, errorBody, timestamp } from './registry.js';
@@ -178,45 +182,77 @@ function registerProgress() {
   });
 }
 
-/** 분석할 작업 범위 확인, 견적 산출, 초안 예산에 반영하는 세 단계의 입출력을 정의한다. */
+/** 공고 소유자의 견적 미리보기, 생성, 이력 조회와 같은 초안 버전에 대한 적용 규격을 등록한다. */
 function registerEstimates() {
+  const base = { tag: '견적', params };
+  const summary = z
+    .object({
+      id,
+      projectId: id,
+      projectVersion: z.int(),
+      source: z.string(),
+      total: amountSchema,
+      createdAt: timestamp,
+      appliedAt: timestamp.nullable(),
+    })
+    .meta({ id: 'EstimateSummary' });
+  const estimate = summary
+    .extend({ source: z.literal('CODEX'), items: estimateOutput.shape.items })
+    .meta({ id: 'Estimate' });
   endpoint({
+    ...base,
     method: 'get',
-    tag: '견적',
     path: '/projects/{id}/estimate-scope',
-    params,
-    summary: '견적 대상 기능 및 수량 확인',
-    result: z.object({ version: z.int(), work: workItem.array() }),
-  });
-  endpoint({
-    method: 'post',
-    tag: '견적',
-    path: '/projects/{id}/estimates',
-    params,
-    summary: '초안의 단가 분석',
-    body: draftSchema,
-    success: 201,
-    result: estimateOutput
-      .extend({
-        items: estimateOutput.shape.items.element
-          .extend({ unit: z.string(), description: z.string() })
-          .array(),
-        id,
-        projectId: id,
-        projectVersion: z.int(),
-        source: z.literal('CODEX'),
-        total: amountSchema,
-        createdAt: timestamp,
-        appliedAt: timestamp.nullable(),
+    summary: '작업과 확인이 필요한 수량 조회',
+    result: z
+      .object({
+        version: z.int(),
+        work: workItem.array(),
+        quantityRequired: z.string().array(),
+        defaulted: z.string().array(),
+        truncated: z.boolean(),
       })
-      .meta({ id: 'Estimate' }),
+      .meta({ id: 'EstimateScope' }),
   });
   endpoint({
+    ...base,
     method: 'post',
-    tag: '견적',
+    path: '/projects/{id}/estimates',
+    summary: '초안의 단가 분석',
+    description:
+      '본인 초안만 허용합니다. 작업 목록을 생략하면 미리보기 범위를 사용합니다. 수량 확인이 필요하면 422, 버전 충돌은 409, 분석 결과 불일치는 502입니다.',
+    body: createEstimateSchema,
+    success: 201,
+    result: estimate,
+    responses: {
+      200: {
+        description: '24시간 내 같은 버전과 동일한 분석 결과 재사용',
+        content: { 'application/json': { schema: estimate } },
+      },
+    },
+  });
+  endpoint({
+    ...base,
+    method: 'get',
+    path: '/projects/{id}/estimates',
+    summary: '본인 공고의 견적 이력 최신순 10건',
+    query: historyQuerySchema,
+    result: z
+      .object({ estimates: summary.array(), nextCursor: id.nullable() })
+      .meta({ id: 'EstimateHistory' }),
+  });
+  endpoint({
+    ...base,
+    method: 'get',
+    path: '/estimates/{id}',
+    summary: '본인 공고의 견적 상세와 과거 분석 항목',
+    result: summary.extend({ items: storedLines }).meta({ id: 'SavedEstimate' }),
+  });
+  endpoint({
+    ...base,
+    method: 'post',
     path: '/estimates/{id}/apply',
-    params,
-    summary: '내 초안에 예산 반영',
+    summary: '본인 초안의 같은 버전에 견적 반영',
     result: z.object({ budget: amountSchema, version: z.int() }),
   });
 }
