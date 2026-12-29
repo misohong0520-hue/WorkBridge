@@ -165,7 +165,8 @@ project3/
 │  │  └─ generated/              서버 API 명세에서 만든 타입
 │  ├─ public/                    이미지 등 주소로 불러오는 파일
 │  ├─ e2e/                       브라우저로 사용자 동작을 재현하는 검사
-│  └─ docs/ · scripts/           화면 안내와 브라우저 도구
+│  ├─ docs/market-demo/          마켓 시연 안내와 이전 검증 기록
+│  └─ scripts/                   브라우저 도구
 └─ backend/                      요청 접수, 업무 판단, 데이터 저장과 알림
    ├─ src/
    │  ├─ server.ts · app.ts      서버 시작·종료와 요청 출처·본문·경로 처리
@@ -482,7 +483,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 [구현계획서](./구현계획서.md) · [개발 지침](./AGENTS.md) · [라이브러리](./라이브러리-추천.md) · [서버 인터페이스](./backend/docs/api.md) · [ERD와 RLS](./backend/docs/erd.md) · [OpenAPI](./backend/docs/openapi.json) · [AWS 업데이트](#aws-업데이트-전-확인-사항)
 
-[마켓 사용법](./frontend/docs/시연-마켓.md) · [마켓 구현계획서](./frontend/docs/WorkBridge-프로젝트24-프리랜서20-구현계획서.md) · [Google 가입 안내](./frontend/docs/시연-마켓.md#google-계정으로-가입하기) · [운영 검증 범위](#이전-운영-검증-기록-읽기)
+[마켓 시연 가이드](./frontend/docs/market-demo/local-guide.md) · [Google 가입 안내](./frontend/docs/market-demo/local-guide.md#google-계정으로-가입하기) · [시연 자료와 검증 기록](./frontend/docs/market-demo/verification-record.md) · [운영 검증 범위](#이전-운영-검증-기록-읽기)
 
 ## 이번 구현본
 
@@ -615,9 +616,9 @@ npm run test:e2e
 | [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
 | [백엔드](#백엔드-파일-안내) | 141 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
-| [테스트와 운영 도구](#테스트와-운영-도구) | 70 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
+| [테스트와 운영 도구](#테스트와-운영-도구) | 69 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **457개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 442개(`frontend` 211개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **456개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 441개(`frontend` 210개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -1357,7 +1358,7 @@ npm run test:e2e
 
 ## 테스트와 운영 도구
 
-웹 관련 파일 17개와 서버 관련 파일 53개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
+웹 관련 파일 16개와 서버 관련 파일 53개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
 
 - [브라우저에서 확인하는 동작](#브라우저에서-확인하는-동작) · [거래 검사에 쓰는 도구](#거래-검사에-쓰는-도구) · [회원과 마켓 검사](#회원과-마켓-검사) · [견적과 외부 연동 검사](#견적과-외부-연동-검사)
 - [거래와 운영 기능 검사](#거래와-운영-기능-검사) · [화면 안내와 브라우저 도구](#화면-안내와-브라우저-도구) · [백엔드 기술 문서](#백엔드-기술-문서) · [설치와 실행 도구](#설치와-실행-도구)
@@ -1456,13 +1457,12 @@ npm run test:e2e
 
 ### 화면 안내와 브라우저 도구
 
-[`frontend/`](./frontend) · `docs/`에는 마켓 기획과 동작 확인 기록이 있고, `scripts/`에는 거래 화면을 여는 브라우저 도구가 있다.
+[`frontend/docs/market-demo/`](./frontend/docs/market-demo)에서 로컬 시연 방법과 당시 검사 결과를 따로 확인할 수 있다. [`frontend/scripts/`](./frontend/scripts)에는 거래 화면을 여는 브라우저 도구가 있다.
 
 | 파일 | 역할 |
 | --- | --- |
-| [`docs/시연-마켓.md`](./frontend/docs/시연-마켓.md) | 추천 공고를 관심 프로젝트에 저장하고 기존 마켓에서 지원과 직접 의뢰를 진행하는 방법을 안내한다. |
-| [`docs/WorkBridge-프로젝트24-프리랜서20-구현계획서.md`](./frontend/docs/WorkBridge-프로젝트24-프리랜서20-구현계획서.md) | 기존 마켓에 등록한 모집 공고 24건과 프리랜서 20명의 구성, 시작 상태와 검증 기준을 설명한다. |
-| [`docs/시연-마켓-AWS.md`](./frontend/docs/시연-마켓-AWS.md) | AWS에 반영한 마켓 데이터와 화면을 확인한 과정을 기록한다. |
+| [`docs/market-demo/local-guide.md`](./frontend/docs/market-demo/local-guide.md) | 새 설치에서 두 계정으로 거래하는 방법과 기존 예시 공고·프로필로 혼자 거래하는 방법을 안내한다. |
+| [`docs/market-demo/verification-record.md`](./frontend/docs/market-demo/verification-record.md) | 초기 시연 공고 24건과 프리랜서 20명의 예시, 이전 버전의 로컬 검사와 [AWS 배포 확인 결과](./frontend/docs/market-demo/verification-record.md#aws-배포-확인)를 모았다. |
 | [`scripts/Open-TradeDemo.ps1`](./frontend/scripts/Open-TradeDemo.ps1) | 이전 완료 거래 01~10번 중 한 쌍을 선택해 운영 사이트를 여는 브라우저 도구에 전달한다. |
 | [`scripts/open-trade-demo.mjs`](./frontend/scripts/open-trade-demo.mjs) | 별도로 준비된 계정 정보와 선택한 모드로 Chrome에서 `workbridge.hongsik.blog`의 공개 화면이나 계약 당사자 화면을 연다. 임시 DB를 쓰는 로컬 검사가 아니다. |
 
