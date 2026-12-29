@@ -16,6 +16,7 @@ import { projectDescription } from '@/utils/demo';
 import { minContractAmount, type OfferFields, offerSchema } from '../contract.schema';
 import { type Contract, formatDate } from '../contract.types';
 import { useContractAction } from '../hooks/useContracts';
+import { getOfferActions, offerAmountNotice } from '../offer.rules';
 import { EndNegotiation } from './EndNegotiation';
 
 type Props = { contract: Contract; userId: string };
@@ -102,15 +103,11 @@ export function Offers({ contract, userId }: Props) {
   const latest = contract.offers[0];
   const accept = useContractAction('양측이 확인할 계약서를 만들었어요.');
   const reject = useContractAction('제안을 거절했어요. 다른 조건으로 다시 제안할 수 있습니다.');
-  const belowMinimum = latest && latest.amount < minContractAmount;
-  // 협상 중인 상대의 최신 제안 중 거절 이력이 없고 결제 최소액을 충족한 경우에만 수락·거절 버튼을 함께 연다.
-  const canAccept =
-    latest &&
-    !latest.rejectedAt &&
-    !belowMinimum &&
-    latest.authorId !== userId &&
-    contract.status === 'NEGOTIATING';
-  const isOwn = latest?.authorId === userId;
+  const { isOwn, pending, needsNewAmount, canAccept, canRespond } = getOfferActions(
+    contract,
+    latest,
+    userId,
+  );
   return (
     <section id="offers" className="panel space-y-5 p-6 text-sm print:hidden">
       <h2 className="text-lg font-bold">계약 조건 협의</h2>
@@ -130,15 +127,11 @@ export function Offers({ contract, userId }: Props) {
             </p>
             <p className="break-words whitespace-pre-wrap text-slate-700">{latest.scope}</p>
           </div>
-          {belowMinimum && (
-            <p className="text-amber-800">
-              카드 결제를 위해 계약 금액을 100원 이상으로 다시 제안해 주세요.
-            </p>
-          )}
+          {needsNewAmount && <p className="text-amber-800">{offerAmountNotice}</p>}
           {latest.rejectedAt && (
             <p className="text-amber-800">거절된 제안입니다. 조건을 바꿔 다시 제안해 보세요.</p>
           )}
-          {!latest.rejectedAt && !belowMinimum && isOwn && contract.status === 'NEGOTIATING' && (
+          {pending && !needsNewAmount && isOwn && (
             <p className="text-slate-600">상대방의 수락을 기다리고 있어요.</p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -150,7 +143,7 @@ export function Offers({ contract, userId }: Props) {
                 제안 수락
               </Button>
             )}
-            {canAccept && (
+            {canRespond && (
               <Button
                 variant="outline"
                 disabled={reject.isPending || accept.isPending}

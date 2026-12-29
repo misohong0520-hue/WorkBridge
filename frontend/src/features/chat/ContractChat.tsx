@@ -157,7 +157,7 @@ function Conversation({ id, userId, contract }: Props) {
                 key={message.id}
                 message={message}
                 contract={contract}
-                mine={message.senderId === userId}
+                userId={userId}
                 read={message.sequence <= latest.otherReadThrough}
                 onOffer={() => setEditing(contract?.version)}
               />

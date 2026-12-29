@@ -416,7 +416,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 | 단계 | 웹에서 열 파일 | 서버에서 확인할 규칙 |
 | --- | --- | --- |
-| 조건 제안과 수락 | [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx) → [`Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) | [`offer.service.ts`](./backend/src/modules/contracts/offer.service.ts)의 `createOffer`가 계약 버전을 올리고 채팅에 같은 제안을 연결한다. 상대방이 최신 제안을 수락하면 `acceptOffer`가 [`buildContractTerms`](./backend/src/modules/contracts/contract.terms.ts)로 계약 문안을 만들고 서명 단계로 넘긴다. |
+| 조건 제안과 수락 | [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx) → [`Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) | [`offer.service.ts`](./backend/src/modules/contracts/offer.service.ts)의 `createOffer`가 계약 버전을 올리고 채팅에 같은 제안을 연결한다. 계약 화면과 [채팅](./frontend/src/features/chat/MessageBubble.tsx)은 [같은 응답 기준](./frontend/src/features/contracts/offer.rules.ts)을 쓴다. 결제 범위를 벗어난 이전 제안은 거절하거나 다시 제안할 수 있다. 상대방이 최신 제안을 수락하면 `acceptOffer`가 [`buildContractTerms`](./backend/src/modules/contracts/contract.terms.ts)로 계약 문안을 만들고 서명 단계로 넘긴다. |
 | 전자서명 | [`ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx)의 `sign` → [`useContractAction`](./frontend/src/features/contracts/hooks/useContracts.ts) → [`submitAction`](./frontend/src/features/contracts/contract.api.ts) | [`signContract`](./backend/src/modules/contracts/signature.service.ts)는 자필 그림이 있으면 저장 전에 검사한다. [`updateContract`](./backend/src/modules/contracts/contract.transaction.ts)가 계약을 잠근 뒤 현재 버전과 중복 여부를 확인한다. 첫 서명은 상대방에게 알리고, 같은 버전에 두 사람이 서명하면 `SIGNED`로 바꿔 양측에 알린다. 알림은 서명과 함께 저장하고 저장이 끝난 뒤 전송한다. |
 | 체결본 다운로드 | 계약서의 **계약서 PDF 다운로드** 링크 → `GET /api/v1/contracts/:id/pdf` | [`downloadContractPdf`](./backend/src/modules/contracts/contract.controller.ts) → [`contractPdf`와 `renderContractPdf`](./backend/src/modules/contracts/contract.pdf.ts) 순서다. 당사자와 현재 버전의 서명 두 건을 확인한 뒤 이름과 한국 시각을 인쇄한다. 자필로 서명한 사람의 칸에만 [인쇄용 그림과 원본 대조 값](./backend/src/modules/contracts/signature.image.ts)을 넣는다. |
 | 주문과 결제창 | [`PaymentPage.tsx`](./frontend/src/features/payments/components/PaymentPage.tsx) → [`payment.api.ts`](./frontend/src/features/payments/payment.api.ts)의 `createOrder` → [`toss.ts`](./frontend/src/features/payments/toss.ts) | [`order.service.ts`](./backend/src/modules/payments/order.service.ts)에서 주문할 수 있는 당사자와 계약 금액을, [`payment.rules.ts`](./backend/src/modules/payments/payment.rules.ts)에서 주문과 승인 값의 비교를 확인한다. |
@@ -614,12 +614,12 @@ npm run test:e2e
 | --- | ---: | --- |
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
-| [프런트엔드](#프런트엔드-파일-안내) | 197 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
+| [프런트엔드](#프런트엔드-파일-안내) | 199 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
 | [백엔드](#백엔드-파일-안내) | 141 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
 | [테스트와 운영 도구](#테스트와-운영-도구) | 69 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **459개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 444개(`frontend` 213개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **461개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 446개(`frontend` 215개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -890,7 +890,7 @@ npm run test:e2e
 | --- | --- |
 | [`components/ContractList.tsx`](./frontend/src/features/contracts/components/ContractList.tsx) | 참여한 계약 목록에 프로젝트와 상대방, 금액을 표시하고 계약 상세로 연결한다. |
 | [`components/ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx) | 계약 상세의 진입점으로 현재 단계에 필요한 작업과 대화, 결제 요약을 한곳에 배치한다. |
-| [`components/Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) | 최신 제안을 검토하고 새 조건을 작성하는 화면과 이전 협상 기록을 제공한다. |
+| [`components/Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) | 최신 제안을 보여 주고 응답 가능 여부에 따라 수락과 거절을 구분한다. 새 조건 입력과 이전 협상 기록도 제공한다. |
 | [`components/EndNegotiation.tsx`](./frontend/src/features/contracts/components/EndNegotiation.tsx) | 현재 선정만 끝내는 협상 종료와 공고 전체를 취소하는 작업을 분리한다. |
 | [`components/ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx) | 현재 문안과 서명자 이름·시각을 표시한다. 서명할 때 자필 그림을 선택해 보낼 수 있다. 화면 인쇄와 양측 서명 후 PDF 다운로드를 제공한다. |
 | [`components/WorkProgress.tsx`](./frontend/src/features/contracts/components/WorkProgress.tsx) | 작업 완료율과 메모를 납품·검수 절차와 별도로 기록하고 보여 준다. |
@@ -899,6 +899,8 @@ npm run test:e2e
 | [`hooks/useContracts.ts`](./frontend/src/features/contracts/hooks/useContracts.ts) | 목록·상세 조회에 필요한 세션 확인과 변경 후 관련 화면 갱신을 공유한다. |
 | [`contract.api.ts`](./frontend/src/features/contracts/contract.api.ts) | 계약 조회와 제안·서명 등 계약 상태를 바꾸는 요청을 공통 API로 보낸다. |
 | [`contract.schema.ts`](./frontend/src/features/contracts/contract.schema.ts) | 협상 조건과 서명 동의, 결과물 제출 폼의 입력 규칙과 검증 후 타입을 정의한다. |
+| [`offer.rules.ts`](./frontend/src/features/contracts/offer.rules.ts) | `getOfferActions`가 계약 단계와 버전, 제안의 작성자·결정 여부·금액을 확인한다. 상대방만 미결정 최신 제안에 응답하며 수락에는 새 제안과 같은 금액 기준을 쓴다. |
+| [`offer.rules.test.ts`](./frontend/src/features/contracts/offer.rules.test.ts) | 최소 100원과 최대 10억 원 전후의 수락·거절, 본인 제안, 지난 버전과 이미 결정된 제안을 검사한다. |
 | [`contract.types.ts`](./frontend/src/features/contracts/contract.types.ts) | 계약과 주문의 API 타입을 가져와 화면에서 쓸 상태 이름과 한국 날짜·시각 변환을 제공한다. |
 
 ### 메시지함과 대화 화면
@@ -910,9 +912,9 @@ npm run test:e2e
 | [`InquiryButton.tsx`](./frontend/src/features/chat/InquiryButton.tsx) | 공고·프로필·지원자 세 화면에서 문의를 열고 로그인이나 프로필 등록이 필요하면 안내한다. |
 | [`Inbox.tsx`](./frontend/src/features/chat/Inbox.tsx) | 헤더의 메시지함 링크와 숫자, 상대방과 마지막 메시지를 보여 주는 대화 목록을 그린다. |
 | [`useChat.ts`](./frontend/src/features/chat/useChat.ts) | 회원별로 메시지함과 대화를 다시 읽고 화면에 보인 마지막 순번까지 읽음 처리한다. 접근이 거절된 대화는 표시하지 않는다. |
-| [`ContractChat.tsx`](./frontend/src/features/chat/ContractChat.tsx) | 문의와 계약 대화가 메시지 목록과 입력창을 공유한다. 계약 대화에서만 조건 제안을 연결한다. |
+| [`ContractChat.tsx`](./frontend/src/features/chat/ContractChat.tsx) | 문의와 계약 대화가 메시지 목록과 입력창을 공유한다. 말풍선에 현재 회원 번호를 전달하고 계약 대화에서만 조건 제안을 연결한다. |
 | [`MessageForm.tsx`](./frontend/src/features/chat/MessageForm.tsx) | 문의 또는 계약 메시지와 첨부를 보내고, 같은 내용을 재전송할 때 요청 ID를 유지한다. |
-| [`MessageBubble.tsx`](./frontend/src/features/chat/MessageBubble.tsx) | 메시지와 첨부를 말풍선으로 표시한다. 읽음 상태와 계약 제안이 있으면 함께 보여 준다. |
+| [`MessageBubble.tsx`](./frontend/src/features/chat/MessageBubble.tsx) | 발신자와 읽음 상태, 본문과 첨부를 말풍선에 표시한다. 연결된 제안의 작성자를 확인해 계약 화면과 같은 응답을 제공한다. |
 | [`chat.api.ts`](./frontend/src/features/chat/chat.api.ts) | 문의 시작과 메시지 조회·전송·읽음 API를 호출한다. 문의 번호와 계약 번호에 맞는 경로를 구분한다. |
 
 ### 결제창과 거래 내역
