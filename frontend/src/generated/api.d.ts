@@ -1438,7 +1438,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 공개 공고 검색, 한국 시간 마감일 범위와 모집 상태별 최대 10건 */
+        /**
+         * 공개 공고 검색, 한국 시간 마감일 범위와 모집 상태별 최대 10건
+         * @description 분야와 기술은 이름 전체를 비교합니다. 검색어는 제목·설명·기술의 일부와도 일치합니다. 대소문자를 구분하지 않고 특수 문자는 그대로 찾습니다. 공백 예산은 생략하고 0원은 적용합니다. 목록과 전체 건수는 같은 시점을 기준으로 합니다.
+         */
         get: {
             parameters: {
                 query?: {
@@ -1692,7 +1695,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 내 공고 마감 및 일괄 거절 */
+        /** 내 공고 마감, 대기 지원 거절 및 기존 거절자를 포함한 전체 지원자에게 알림 */
         post: {
             parameters: {
                 query?: never;

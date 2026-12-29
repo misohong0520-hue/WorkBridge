@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 공고가 삭제되거나 동시에 수정될 때 기존 거래 조건과 원본이 보존되는지 API와 DB 양쪽에서 확인한다.
+ * 공고의 검색 조건과 조회 시점, 삭제·동시 수정 때의 거래 조건과 원본 보존을 API와 DB 양쪽에서 확인한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -101,6 +101,42 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('공고 원본 보존
     await owner.browser.post(draft.path + '/publish').expect(200);
     return draft;
   }
+
+  it('분야의 밑줄·퍼센트·역슬래시를 글자 그대로 비교하고 영문 대소문자는 구분하지 않는다', async () => {
+    const input = projectInput();
+    const field = await createDraft({ ...input, category: 'API_100%' });
+    const similar = await createDraft({ ...input, category: 'APIs1000' });
+    const slash = await createDraft({ ...input, category: 'API\\' });
+    for (const { path } of [field, similar, slash])
+      await owner.browser.post(path + '/publish').expect(200);
+    // 제목은 같고 분야만 다른 공고들이다. 검색 패턴으로 처리되면 비슷한 분야까지 나오거나 조회가 실패한다.
+    for (const target of [field, slash]) {
+      const result = await request(app)
+        .get('/api/v1/projects')
+        .query({ search: input.title, category: target.input.category.toLowerCase() })
+        .expect(200);
+      expect(result.body).toMatchObject({ total: 1, items: [{ id: target.id }] });
+    }
+  });
+
+  it.each(['비회원', '회원'])(
+    '%s의 공고 조회 도중 수정돼도 목록과 전체 건수는 같은 시점을 기준으로 한다',
+    async (viewer) => {
+      const { readAs } = await import('../src/modules/projects/project.query.js');
+      const { id, path, input } = await published();
+      const where = { title: input.title };
+      const userId = viewer === '회원' ? freelancer.id : undefined;
+      // 첫 조회와 전체 건수 조회 사이에 다른 연결로 공고를 변경해 동시 수정 순서를 확정한다.
+      await readAs(userId, async (tx) => {
+        const items = await tx.project.findMany({ where, select: { id: true } });
+        expect(items).toEqual([{ id }]);
+        await owner.browser.patch(path).send({ title: '변경된 공고' }).expect(200);
+        expect(await tx.project.count({ where })).toBe(items.length);
+      });
+      const next = await request(app).get('/api/v1/projects').query({ search: input.title }).expect(200);
+      expect(next.body).toEqual({ items: [], total: 0 });
+    },
+  );
 
   it('삭제한 공고의 원본과 북마크를 보존하되 검색·추천·지원·상세·수정에서 제외한다', async () => {
     const { id, path, input } = await published();

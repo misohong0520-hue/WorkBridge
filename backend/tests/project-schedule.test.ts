@@ -1,6 +1,6 @@
 /*
  * backend/tests는 서버의 업무 규칙과 API, DB, 외부 연동의 경계 조건을 검사한다.
- * 한국 시간의 모집 시작과 마감 경계, 마감일 검색 범위와 페이지 크기를 검사한다.
+ * 한국 시간의 모집 시작과 마감 경계, 마감일·예산 검색 범위와 페이지 크기를 검사한다.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -47,6 +47,14 @@ describe('한국 시간 기준 모집 예약', () => {
     expect(
       projectQuerySchema.safeParse({ deadlineFrom: '2031-05-02', deadlineTo: '2031-05-01' }).success,
     ).toBe(false);
+  });
+
+  it('공백으로 비운 예산은 제한하지 않고 직접 입력한 0원은 유지한다', () => {
+    const unbounded = projectQuerySchema.parse({ minBudget: ' ', maxBudget: '  ' });
+    expect(unbounded.minBudget).toBeUndefined();
+    expect(unbounded.maxBudget).toBeUndefined();
+    expect(projectQuerySchema.parse({ minBudget: '500', maxBudget: ' ' }).minBudget).toBe(500);
+    expect(projectQuerySchema.parse({ maxBudget: '0' }).maxBudget).toBe(0);
   });
 
   it('기본 페이지당 10건, 최대 10건으로 제한한다', () => {

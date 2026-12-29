@@ -1,6 +1,6 @@
 /*
  * modules/projects 폴더는 공고 작성과 게시, 모집 일정 관리, 검색·조회와 마감 처리를 담당한다.
- * 이 파일은 공개 목록과 상세, 내 공고에 필요한 조회 조건을 만들고 지원자 수·북마크 여부·계약 ID를 조회자에 맞게 표시한다.
+ * 이 파일은 공개 목록과 상세, 내 공고에 필요한 조건을 만들고 한 시점의 공고와 지원자 수·북마크 여부·계약 ID를 조회자에 맞게 표시한다.
  */
 
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -88,6 +88,11 @@ async function matchSkillTags(tx: Prisma.TransactionClient, keyword: string, exa
   return tags.map(({ tag }) => tag);
 }
 
+/** 영문 대소문자를 구분하지 않는 SQL 비교에서 %, 밑줄과 역슬래시가 패턴으로 해석되지 않도록 한다. */
+function escapeSearchText(text: string) {
+  return text.replace(/[\\%_]/g, '\\$&');
+}
+
 /** 삭제되지 않은 공고에 모집 상태·마감일·분야·예산·기술 조건을 적용한다. 검색어는 제목·설명·기술 중 한 곳에만 있어도 된다. */
 async function projectFilter(
   tx: Prisma.TransactionClient,
@@ -98,14 +103,13 @@ async function projectFilter(
   const where: Prisma.ProjectWhereInput = {
     deletedAt: null,
     AND: [recruitmentFilter(status, now), deadlineFilter(query)],
-    ...(category && { category: { equals: category, mode: 'insensitive' } }),
+    ...(category && { category: { equals: escapeSearchText(category), mode: 'insensitive' } }),
     budget: { gte: minBudget, lte: maxBudget },
   };
   if (skill) where.skills = { hasSome: await matchSkillTags(tx, skill, true) };
   if (search) {
-    // 검색어에 포함된 %, 밑줄, 역슬래시를 SQL 검색에서 문자 그대로 찾도록 처리한다.
-    const escaped = search.replace(/[\\%_]/g, '\\$&');
-    const match = { contains: escaped, mode: 'insensitive' } as const;
+    // 제목·설명은 패턴 비교를 사용하지만 기술 이름은 위치를 직접 찾으므로 원래 검색어를 전달한다.
+    const match = { contains: escapeSearchText(search), mode: 'insensitive' } as const;
     const tags = await matchSkillTags(tx, search, false);
     where.OR = [{ title: match }, { description: match }, { skills: { hasSome: tags } }];
   }
@@ -119,12 +123,14 @@ function sortProjects(sort: ProjectQuery['sort']): Prisma.ProjectOrderByWithRela
   return [{ createdAt: 'desc' }, { id: 'desc' }];
 }
 
-/** 로그인한 회원은 해당 회원의 DB 권한으로, 비회원은 사용자 정보를 설정하지 않은 트랜잭션으로 조회한다. */
+/** 로그인한 회원은 해당 회원의 DB 권한으로, 비회원은 회원 정보 없이 한 시점의 공고와 관련 기록을 조회한다. */
 export function readAs<T>(
   userId: string | undefined,
   read: (tx: Prisma.TransactionClient) => Promise<T>,
 ) {
-  return userId ? withActor(userId, read) : prisma.$transaction(read);
+  // 목록을 읽은 뒤 다른 사람이 공고를 수정·삭제해도 전체 건수와 지원자 수는 같은 시점을 기준으로 한다.
+  const options = { isolationLevel: 'RepeatableRead' } as const;
+  return userId ? withActor(userId, read, options) : prisma.$transaction(read, options);
 }
 
 /** 요청한 페이지의 공고와 같은 검색 조건에 맞는 전체 건수를 조회하고 공개 목록에 필요한 정보를 붙여 반환한다. */
@@ -162,7 +168,7 @@ export function getProject(id: string, userId?: string) {
 
 /** 삭제하지 않은 본인 공고를 초안까지 포함해 최근 수정순으로 읽고, 현재 시각에 맞는 모집 상태를 표시한다. */
 export function getMyProjects(ownerId: string) {
-  return withActor(ownerId, async (tx) => {
+  return readAs(ownerId, async (tx) => {
     const rows = await tx.project.findMany({
       where: { ownerId, deletedAt: null },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],

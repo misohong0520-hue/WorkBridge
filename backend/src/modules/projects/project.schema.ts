@@ -58,9 +58,9 @@ export const updateProjectSchema = createProjectSchema
     '수정할 내용을 입력해 주세요.',
   );
 
-// 검색창에서 비운 예산 조건은 숫자 0으로 변환되기 전에 제외한다.
+// 공백만 남은 예산 조건도 숫자 0으로 변환되기 전에 제외한다. 직접 입력한 0은 그대로 비교한다.
 const budgetFilter = z.preprocess(
-  (value) => (value === '' ? undefined : value),
+  (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
   z.coerce.number().int().min(0).max(MAX_BUDGET).optional(),
 );
 // 기본 목록은 모집 중인 공고를 최신순으로 최대 10건씩 보여 준다. 범위 양끝을 모두 입력하면 순서도 검사한다.

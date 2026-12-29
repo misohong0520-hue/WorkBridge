@@ -1,22 +1,24 @@
 /*
  * features/projects/hooks 폴더는 공고 탐색 화면의 URL과 목록 조회 조건을 동기화한다.
- * 이 파일은 검색과 정렬 조건을 URL에 남기고 공고 목록을 한 번에 10건씩 가져온다.
+ * 이 파일은 주소에서 읽은 예산 조건의 공백을 정리하고 검색과 정렬 조건에 맞는 공고를 10건씩 가져온다.
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { createParser, parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 
 import { apiClient, ApiError } from '@/lib/api';
 
 const text = parseAsString.withDefault('');
+// 공유 주소의 공백이 숫자 0으로 바뀌면 모든 유료 공고가 숨겨진다. 입력창과 요청 양쪽에 다듬은 값을 쓴다.
+const budget = createParser({ parse: (value) => value.trim(), serialize: String }).withDefault('');
 export const statusOptions = ['OPEN', 'SCHEDULED', 'CLOSED', 'ALL'] as const;
 // 주소창에서 읽은 값은 문자열이다. 허용된 상태와 정렬 값인지 검사하고 페이지는 숫자로 바꾼다. 값이 없으면 기본값을 쓴다.
 const params = {
   search: text,
   category: text,
   skill: text,
-  minBudget: text,
-  maxBudget: text,
+  minBudget: budget,
+  maxBudget: budget,
   status: parseAsStringLiteral(statusOptions).withDefault('OPEN'),
   deadlineFrom: text,
   deadlineTo: text,

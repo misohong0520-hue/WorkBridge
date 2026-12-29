@@ -1,6 +1,6 @@
 /*
  * frontend/e2e는 사용자의 화면 조작과 서버 응답을 Playwright로 함께 검증한다.
- * 임시 마켓에서 모바일 탐색과 포트폴리오를 확인한 뒤 두 회원이 지원부터 후기까지 진행한다.
+ * 임시 마켓에서 모바일 예산·분야 필터와 포트폴리오를 확인한 뒤 두 회원이 지원부터 후기까지 진행한다.
  */
 
 import { expect, type Page, test } from '@playwright/test';
@@ -20,10 +20,13 @@ async function checkMobileWidth(page: Page) {
   );
 }
 
-/** 모바일에서 두 공고를 확인한 뒤 분야를 바꿀 때마다 해당 공고만 남는지 검사한다. */
+/** 공유 주소의 0원과 공백을 구별하고 모바일에서 분야를 바꿀 때마다 해당 공고만 남는지 검사한다. */
 async function checkProjects(page: Page) {
-  await page.goto('/projects');
   const results = page.locator('#results');
+  await page.goto('/projects?maxBudget=0');
+  await expect(results.getByText('조건에 맞는 프로젝트가 없습니다')).toBeVisible();
+  await page.goto('/projects?maxBudget=%20%20');
+  await expect(results.getByRole('button', { name: '필터', exact: true })).toBeVisible();
   await expect(results.getByRole('heading', { name: /모집 중인 프로젝트\s*2/ })).toBeVisible();
   const links = results.locator('article a[href^="/projects/wb-market-project-"]');
   await expect(links).toHaveCount(2);

@@ -1,6 +1,6 @@
 /*
  * openapi는 API 입력과 응답을 문서화한다. 화면에서 쓰는 API 타입도 이 규격에서 만든다.
- * 공고 탐색부터 지원 결정과 알림까지 화면에서 필요한 마켓 API 규격을 정의한다.
+ * 공고 검색의 일치 조건부터 지원 결정과 마감 알림까지 화면에서 필요한 마켓 API 규격을 정의한다.
  */
 
 import { z } from 'zod';
@@ -97,6 +97,8 @@ function registerProjects() {
     ...projects,
     method: 'get',
     summary: '공개 공고 검색, 한국 시간 마감일 범위와 모집 상태별 최대 10건',
+    description:
+      '분야와 기술은 이름 전체를 비교합니다. 검색어는 제목·설명·기술의 일부와도 일치합니다. 대소문자를 구분하지 않고 특수 문자는 그대로 찾습니다. 공백 예산은 생략하고 0원은 적용합니다. 목록과 전체 건수는 같은 시점을 기준으로 합니다.',
     public: true,
     query: projectQuerySchema,
     result: projectPage,
@@ -140,7 +142,7 @@ function registerProjects() {
     ...detail,
     method: 'post',
     path: detail.path + '/close',
-    summary: '내 공고 마감 및 일괄 거절',
+    summary: '내 공고 마감, 대기 지원 거절 및 기존 거절자를 포함한 전체 지원자에게 알림',
     result: project,
   });
   endpoint({

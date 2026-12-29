@@ -265,10 +265,12 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 2. 검색어 받기 | [`ExploreProjects.tsx`](./frontend/src/features/projects/components/ExploreProjects.tsx) → [`ProjectHero.tsx`](./frontend/src/features/projects/components/ProjectHero.tsx) · [`ProjectFilter.tsx`](./frontend/src/features/projects/components/ProjectFilter.tsx) | 검색창과 필터가 `update`를 호출한다. 조건이 바뀌면 페이지를 1로 돌려놓는다. |
 | 3. 서버에 묻기 | [`useProjects.ts`](./frontend/src/features/projects/hooks/useProjects.ts) → [`api.ts`](./frontend/src/lib/api.ts) | `nuqs`가 검색 조건을 주소에 남긴다. `search`와 페이지 번호 등으로 조회하고, TanStack Query가 조건별 결과를 기억한다. 기본 상태는 모집 중(`OPEN`), 한 페이지는 10건이다. |
 | 4. 서버에서 길 찾기 | [`app.ts`](./backend/src/app.ts) → [`project.route.ts`](./backend/src/modules/projects/project.route.ts) → [`project.controller.ts`](./backend/src/modules/projects/project.controller.ts) | `/api/v1`에 연결된 `marketRouter`에서 `GET /projects`를 찾는다. `listProjects`가 검색 조건을 읽는다. |
-| 5. DB에서 고르기 | [`project.schema.ts`](./backend/src/modules/projects/project.schema.ts) → [`project.query.ts`](./backend/src/modules/projects/project.query.ts) → [`project.prisma`](./backend/prisma/schema/project.prisma) | `getProjects`에서 제목·설명·기술 조건과 정렬을 확인한다. `skip`은 건너뛸 수, `take`는 가져올 수다. |
+| 5. DB에서 고르기 | [`project.schema.ts`](./backend/src/modules/projects/project.schema.ts) → [`project.query.ts`](./backend/src/modules/projects/project.query.ts) → [`project.prisma`](./backend/prisma/schema/project.prisma) | `getProjects`는 제목·설명·기술에서 검색어를 찾고 분야는 이름 전체를 비교한다. 목록·전체 건수·지원자 수는 같은 시점의 자료를 쓴다. `skip`은 건너뛸 수, `take`는 가져올 수다. |
 | 6. 목록 그리기 | [`ExploreProjects.tsx`](./frontend/src/features/projects/components/ExploreProjects.tsx) → [`ProjectList.tsx`](./frontend/src/features/projects/components/ProjectList.tsx) → [`ProjectCard.tsx`](./frontend/src/features/projects/components/ProjectCard.tsx) | 응답의 `items` 배열을 목록에 넘긴다. 카드 하나가 공고의 제목, 예산과 지원자 수를 어떻게 표시하는지 본다. |
 
 검색 요청에서 일부 조건만 적으면 `GET /api/v1/projects?search=예약&page=1&pageSize=10`이다. `?` 뒤의 값은 검색 조건이다. **두 번째 페이지**라면 `skip = (2 - 1) × 10`이므로 앞의 10건을 건너뛰고 최대 10건을 가져온다.
+
+분야가 `API_100%`라면 밑줄과 퍼센트도 이름의 일부다. `APIs1000`은 검색 결과에 포함되지 않는다. 공유 주소에서 최소·최대 예산이 공백이면 제한을 두지 않는다. 반면 `maxBudget=0`은 0원 이하만 찾으므로 예산이 1원 이상인 공개 공고는 나오지 않는다.
 
 **경로를 찾는 요령** — [`api.ts`](./frontend/src/lib/api.ts)의 `apiClient.GET`에는 `/api/v1/projects`처럼 전체 API 경로를 넘긴다. `api<T>`는 `/projects`를 받으면 앞에 `/api/v1`을 붙인다. 같은 경로를 두 방식으로 검색해 보면 서버와 웹의 호출 지점을 모두 찾을 수 있다.
 
@@ -689,7 +691,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계, 신고, 회원 검색 조건 등을 화면 코드에서 검사한다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 공고 검색 조건, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -756,7 +758,7 @@ npm run test:e2e
 | [`components/ExploreProjects.tsx`](./frontend/src/features/projects/components/ExploreProjects.tsx) | 검색창, 분야 선택, 상세 필터와 공고 목록을 한 화면에 연결한다. |
 | [`components/ProjectHero.tsx`](./frontend/src/features/projects/components/ProjectHero.tsx) | 공고 탐색 화면 상단에 제목과 검색창을 배치해 키워드 검색을 시작한다. |
 | [`components/ProjectFilter.tsx`](./frontend/src/features/projects/components/ProjectFilter.tsx) | 모집 상태, 마감일 범위, 필요 기술과 예산을 고르는 필터 창을 제공한다. |
-| [`hooks/useProjects.ts`](./frontend/src/features/projects/hooks/useProjects.ts) | 검색과 정렬 조건을 URL에 남기고 공고 목록을 한 번에 10건씩 가져온다. |
+| [`hooks/useProjects.ts`](./frontend/src/features/projects/hooks/useProjects.ts) | 공유 주소의 공백 예산과 0원을 구분하고 검색·정렬 조건에 맞는 공고를 10건씩 가져온다. |
 | [`components/ProjectList.tsx`](./frontend/src/features/projects/components/ProjectList.tsx) | 탐색, 관심 목록과 추천 화면이 같은 카드 배치를 사용하도록 한다. |
 | [`components/ProjectCard.tsx`](./frontend/src/features/projects/components/ProjectCard.tsx) | 공고별 일정과 예산, 지원자 수, 추천 이유를 상세 링크와 함께 한 카드에 요약한다. |
 | [`components/ProjectStatusBadge.tsx`](./frontend/src/features/projects/components/ProjectStatusBadge.tsx) | 공고의 각 상태에 쓸 한국어 이름과 색상을 한곳에 정의한다. |
@@ -1009,8 +1011,8 @@ npm run test:e2e
 | --- | --- |
 | [`project.route.ts`](./backend/src/modules/projects/project.route.ts) | 비회원도 볼 수 있는 공고 조회와 기본 프로필이 필요한 공고 관리 경로를 구분한다. 지원·북마크·알림 라우터도 함께 연결한다. |
 | [`project.controller.ts`](./backend/src/modules/projects/project.controller.ts) | 경로와 검색 조건을 검사하고 세션의 회원 정보를 조회·작성 서비스에 전달한 뒤 공고 처리 결과를 응답한다. |
-| [`project.schema.ts`](./backend/src/modules/projects/project.schema.ts) | 공고 작성·수정과 목록 검색의 입력 형식을 정하고 시작일, 기술 이름, 숫자와 기간 조건을 정리한다. |
-| [`project.query.ts`](./backend/src/modules/projects/project.query.ts) | 공개 목록과 상세, 내 공고에 필요한 조회 조건을 만들고 지원자 수·북마크 여부·계약 ID를 조회자에 맞게 표시한다. |
+| [`project.schema.ts`](./backend/src/modules/projects/project.schema.ts) | 공고 작성·수정과 검색 입력을 검사한다. 시작일을 한국 날짜로 바꾸고 비어 있는 예산 필터를 제외한다. |
+| [`project.query.ts`](./backend/src/modules/projects/project.query.ts) | 분야의 특수 문자를 그대로 비교한다. 목록·상세·내 공고를 읽을 때 같은 시점의 지원자 수와 본인 북마크, 당사자에게만 보이는 계약 ID를 붙인다. |
 | [`project.service.ts`](./backend/src/modules/projects/project.service.ts) | 초안과 게시 상태를 관리한다. 지원 후 예산·마감일 변경과 삭제를 막고, 삭제가 허용되면 삭제 시각을 기록한다. |
 | [`project.permission.ts`](./backend/src/modules/projects/project.permission.ts) | 기본 프로필이 필요한 경로에 공통으로 적용할 Express 미들웨어를 제공한다. |
 | [`project.lock.ts`](./backend/src/modules/projects/project.lock.ts) | 공고 변경 전에 공통으로 사용할 행 잠금과 소유권·모집 상태·게시 가능 여부 검사를 제공한다. |
@@ -1231,7 +1233,7 @@ npm run test:e2e
 | [`index.ts`](./backend/src/openapi/index.ts) | 서비스 상태와 각 기능의 경로를 등록한 뒤 서버 문서 화면과 JSON 내보내기가 공유할 명세를 만든다. |
 | [`registry.ts`](./backend/src/openapi/registry.ts) | 각 경로의 요약과 선택 상세 설명, Zod 스키마를 공통 규칙에 따라 OpenAPI 문서 항목으로 변환한다. |
 | [`account.ts`](./backend/src/openapi/account.ts) | 인증 엔드포인트와 본인 전용 정보, 다른 회원에게 공개되는 프로필의 응답 범위를 구분한다. |
-| [`market.ts`](./backend/src/openapi/market.ts) | 공고 탐색부터 지원 결정과 알림까지 마켓 API 규격을 정의한다. 북마크와 추천의 프로필 조건, 추천 건수 제한도 여기서 정한다. |
+| [`market.ts`](./backend/src/openapi/market.ts) | 공고 검색어와 필터의 일치 기준, 북마크와 추천의 프로필 조건, 추천 건수, 지원 결정과 마감 알림을 명세에 담는다. |
 | [`invitations.ts`](./backend/src/openapi/invitations.ts) | 직접 의뢰 발송·응답과 목록, 방향·상태별 이력 조회, 공고 조건·만료 사유의 통신 규격을 정의한다. |
 | [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적 미리보기·생성·이력·상세·반영과 거래 API를 정의한다. 계약 상세의 결제 대조 표시, 서명·PDF와 검수 재요청의 처리 조건도 설명한다. |
 | [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 API 경로와 데이터 형식을 정의한다. |
@@ -1327,7 +1329,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저에서 모집부터 후기, 환불과 회원 관리, 권한 회수 후 검색란과 이력 숨김을 검사한다. 모의 견적의 재시도, 소계와 차액, 모바일 비교, 임시 DB 예산 반영을 확인한다. |
-| [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공고와 프리랜서를 찾고 포트폴리오를 연 뒤 두 계정으로 진행하는 거래를 검증한다. |
+| [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공백과 0원 예산, 분야별 검색을 구분하고 프리랜서와 포트폴리오를 찾은 뒤 두 계정의 거래를 검증한다. |
 | [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 선택과 다른 활동으로 공고를 수정하고 모바일에서 의뢰문 유지, 새 조건 확인, 실시간 수락과 계약 연결을 검사한다. |
 | [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 의뢰 알림의 첫 조회 지연과 화면 이동, 두 탭 읽음 동기화, 로그인 만료를 검사한다. 의뢰 목록 추가 조회와 거절·취소·만료도 확인한다. |
 | [`metrics.spec.ts`](./frontend/e2e/metrics.spec.ts) | 과거 기간의 첫 응답으로 월 변경을 재현한다. 같은 화면에서 다음 조회의 날짜 갱신과 권한 회수 후 결과 숨김, 날짜 오류, 윤년 비교, 조건 복원, 모바일 표시를 검사한다. |
@@ -1369,8 +1371,8 @@ npm run test:e2e
 | [`local-google.test.ts`](./backend/tests/local-google.test.ts) | 개발용 Google 설정이 다른 환경이나 DB 주소를 덮어쓰지 않고 로그인 상태 쿠키가 발급되는지 검사한다. |
 | [`market.test.ts`](./backend/tests/market.test.ts) | 공고와 지원 입력, 검색 조건을 검증하고 작성자나 게시 상태를 사용자가 지정하지 못하는지 확인한다. |
 | [`market-api.test.ts`](./backend/tests/market-api.test.ts) | DB와 인증을 대체한 Express 요청으로 지원 처리, 접근 제한과 커밋 이후의 알림 순서를 검사한다. |
-| [`project-protection-integration.test.ts`](./backend/tests/project-protection-integration.test.ts) | 공고가 삭제되거나 동시에 수정될 때 기존 거래 조건과 원본이 보존되는지 API와 DB 양쪽에서 확인한다. |
-| [`project-schedule.test.ts`](./backend/tests/project-schedule.test.ts) | 한국 시간의 모집 시작과 마감 경계, 마감일 검색 범위와 페이지 크기를 검사한다. |
+| [`project-protection-integration.test.ts`](./backend/tests/project-protection-integration.test.ts) | 특수 문자가 있는 분야 검색과 동시 수정 중 목록·전체 건수의 일치, 삭제와 지원 후 거래 조건 보존을 API와 DB 양쪽에서 확인한다. |
+| [`project-schedule.test.ts`](./backend/tests/project-schedule.test.ts) | 한국 시간의 모집 시작과 마감 경계, 마감일·예산 검색 범위와 페이지 크기를 검사한다. |
 | [`market-integration.test.ts`](./backend/tests/market-integration.test.ts) | 마켓 API와 DB 권한, 동시 선정과 자동 마감, 소켓 알림을 검사한다. 목록을 연 뒤 저장이 확정된 알림이 일괄 읽음에서 제외되는지 확인한다. |
 | [`market-socket.test.ts`](./backend/tests/market-socket.test.ts) | 실제 소켓 연결에서 비회원과 만료된 세션을 거절하고 해당 회원의 여러 탭에만 이벤트가 가는지 확인한다. |
 | [`invitations-integration.test.ts`](./backend/tests/invitations-integration.test.ts) | 당사자별 권한과 동시 발송·응답, 예약 게시·만료, 지원 거절과 철회, 같은 시각에 보낸 의뢰의 페이지 경계를 검증한다. |
@@ -1427,8 +1429,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 결제 대조와 환불 재시도, 신고 처리와 이력 공개 범위, 회원 검색·제한, 통계 비교, 직접 의뢰, 견적, 대화, 계약·PDF, 검수 등 API별 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 계약의 대조 필요 여부, 환불 요청·처리 가능 여부와 정산 대조, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅, 계약 검수 등 서버 명세에서 생성한 웹 타입의 원본이다. |
+| [`api.md`](./backend/docs/api.md) | 공고 검색과 마감 알림, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 공고 검색과 마감 알림, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
 | [`erd.md`](./backend/docs/erd.md) | 환불 재시도와 정산 불일치 이력, 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 
