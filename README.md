@@ -565,7 +565,7 @@ npm run build
 npm run test:e2e
 ```
 
-- 임시 DB는 프로젝트 밖에서 만든다. [`cleanRun`](./backend/scripts/test-trade.mjs)은 이번 검사에 사용한 경로와 DB 종료를 확인한 뒤 정리한다. 확인할 수 없을 때는 임시 폴더를 남긴다.
+- 임시 DB는 프로젝트 밖에서 만든다. [접속 검사](./backend/tests/trade-database.ts)는 PostgreSQL이 `postmaster.pid`에 남긴 프로세스 번호와 시작 시각, `ready` 상태를 확인하고 저장 경로·주소·포트를 대조한다. 서버가 시작 또는 종료 중이거나 파일이 불완전하면 연결을 거부한다. [`cleanRun`](./backend/scripts/test-trade.mjs)은 이번 검사에 사용한 경로와 DB 종료를 확인한 뒤 정리한다. 확인할 수 없을 때는 임시 폴더를 남긴다.
 - Playwright는 설치된 Chromium 또는 Chrome을 사용한다. 둘 다 없으면 `npx playwright install chromium`으로 설치한다. 테스트 전용 서버가 `localhost:3101`과 `localhost:4101`에 뜨며, 별도 테스트 DB에 임의 계정과 거래 기록을 만든다. 외부 AI와 실제 PG 호출은 비활성화한다.
 - [GitHub Actions 설정](./.github/workflows/verify.yml)은 Linux에서 API 명세 비교, 정적 검사, 기본 테스트와 거래 API 검사, 빌드와 일반 브라우저 검사를 실행하도록 되어 있다. 위 목록의 `test:market`과 AWS 자동 배포는 포함되지 않는다.
 - 빌드한 앱을 검사할 때는 빌드 전에 `WORKBRIDGE_E2E=1`, `NEXT_PUBLIC_API_URL=http://localhost:4101`, `API_INTERNAL_URL=http://127.0.0.1:4101`을 설정한다. `npm run build` 후 같은 셸에서 `E2E_USE_BUILD=1`로 `npm run test:e2e` 또는 `npm run test:market`을 실행한다. [Next.js 설정](./frontend/next.config.ts)에 따라 이때 쓰는 폴더는 `frontend/.next-e2e`다. 일반 빌드는 `frontend/.next`만 갱신한다.
@@ -1353,9 +1353,9 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`trade-flow.test.ts`](./backend/tests/trade-flow.test.ts) | 회원 가입부터 정산과 후기 또는 전액 환불까지 API, 가상 결제사와 임시 DB에 남은 결과를 대조한다. |
-| [`trade-database.ts`](./backend/tests/trade-database.ts) | 테스트 실행기가 시작한 PostgreSQL과 현재 접속 설정이 일치할 때만 거래 검사에 연결을 허용한다. |
+| [`trade-database.ts`](./backend/tests/trade-database.ts) | 임시 DB가 준비됐는지 확인하고 주소·포트·저장 경로와 역할이 검사 설정과 맞을 때만 연결 주소를 넘긴다. |
 | [`trade-gateway.ts`](./backend/tests/trade-gateway.ts) | 실제 결제망에 연결하지 않고 주문별 상태를 메모리에 보관해 웹훅과 별개로 조회 결과를 제공한다. |
-| [`trade-isolation.test.ts`](./backend/tests/trade-isolation.test.ts) | 가상 결제사의 외부 연결 차단과 임시 DB의 경로·포트 검증을 시험해 검사 대상이 다른 환경으로 바뀌지 않게 한다. |
+| [`trade-isolation.test.ts`](./backend/tests/trade-isolation.test.ts) | 가상 결제사의 외부 연결을 차단하고 임시 DB의 실행 정보가 누락되거나 다른 서버를 가리키면 경로를 드러내지 않고 거절하는지 검사한다. |
 | [`test-owner.ts`](./backend/tests/test-owner.ts) | 테스트 자료를 관리할 소유자 연결과 실제 접근 권한을 확인할 제한된 앱 연결을 분리한다. |
 | [`complete-profile.ts`](./backend/tests/complete-profile.ts) | 통합 검사에서 가입 직후 공통으로 필요한 프로필 저장 절차를 제공한다. |
 | [`market-browser.ts`](./backend/tests/market-browser.ts) | 브라우저 검사를 시작하기 전에 일회용 로그인 정보를 확인하고 아래 준비 함수를 호출한다. |
