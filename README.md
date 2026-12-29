@@ -355,7 +355,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 [실시간 연결](./backend/src/realtime/socket.ts)은 로그인 쿠키를 확인하기 시작할 때부터 수신 그룹에 들어가기 직전까지 로그아웃이나 이용 제한으로 해당 세션이 폐기됐는지 확인한다. 한 기기에서 로그아웃해도 같은 회원의 다른 유효한 로그인은 유지한다. 접속 후에는 세션 만료 시각과 30초 중 더 가까운 때에 다시 확인한다.
 
 1. 지원·직접 의뢰·계약 등에서 [`notify`](./backend/src/modules/notifications/notification.service.ts)를 호출한다. 같은 회원에게 두 업무가 동시에 알리면 [DB 함수](./backend/prisma/migrations/202612290002_notification_order/migration.sql)가 먼저 저장 중인 업무가 끝난 다음 새 알림 시각을 정한다. 저장이 확정되면 [소켓](./backend/src/realtime/notification.socket.ts)으로 수신자의 탭에 알림 ID만 보낸다.
-2. [헤더와 알림함](./frontend/src/features/notifications/useNotifications.ts)은 같은 회원의 목록과 미확인 수를 공유한다. 서버는 두 값을 같은 시점에 맞춰 돌려준다. 첫 조회 중에 새 알림이 오면 이전 요청을 취소하고 다시 조회한다. 개별·일괄 읽음 후에도 목록을 확인하고, 로그인 만료나 이용 제한으로 조회가 거절되면 기존 내용을 숨긴다.
+2. [헤더와 알림함](./frontend/src/features/notifications/useNotifications.ts)은 같은 회원의 목록과 미확인 수를 공유한다. 서버는 두 값을 같은 시점에 맞춰 돌려준다. 첫 응답을 기다리는 중 새 알림이 오면 [실시간 조회 함수](./frontend/src/lib/realtime-query.ts)가 이전 요청을 취소하고 다시 읽는다. 개별·일괄 읽음 뒤에도 목록을 확인한다. 로그인 만료나 이용 제한으로 조회가 거절되면 해당 목록을 비우고 회원 상태를 다시 확인한다.
 3. [알림함](./frontend/src/features/notifications/NotificationInbox.tsx)에서 한 건을 누르면 처음 읽은 시각을 기록하고 [허용된 화면](./frontend/src/features/notifications/notification.utils.ts)으로 이동한다. 직접 의뢰 도착·거절·취소는 의뢰 목록, 수락은 해당 계약으로 이어진다. 후기 알림은 이미 읽었어도 [읽음 응답](./frontend/src/features/notifications/notification.api.ts)의 최신 주소를 따른다. 후기를 받은 역할의 프로필이 닫혀 있다면 본인 계약 상세에서 후기를 본다.
 4. **모두 읽음**은 맨 위 알림의 ID를 [서버](./backend/src/modules/notifications/notification.controller.ts)에 보낸다. 이전 페이지까지 읽음 처리하되 그 뒤에 도착한 알림은 남긴다. 같은 회원의 다른 탭도 알림 수를 다시 확인한다.
 
@@ -371,7 +371,7 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 1. [문의 버튼](./frontend/src/features/chat/InquiryButton.tsx)이 공고·지원서·프리랜서 번호 중 하나를 [채팅 API](./frontend/src/features/chat/chat.api.ts)로 보낸다. 로그인과 기본 프로필이 필요하며 본인에게는 문의할 수 없다.
 2. [문의 서비스](./backend/src/modules/chat/inquiry.service.ts)가 상대와 권한을 확인하고 사용할 문의 번호를 반환한다. [대화 화면](./frontend/src/features/chat/ContractChat.tsx)이 열리며 첫 메시지나 첨부를 보내면 두 사람의 [메시지함](./frontend/src/features/chat/Inbox.tsx)에 표시된다. 상대방이 직접 답해야 답장이 온다.
-3. [전송 서비스](./backend/src/modules/chat/inquiry-message.service.ts)가 저장을 마친 뒤 Socket.IO로 변경을 알린다. [화면 갱신 코드](./frontend/src/features/notifications/useNotifications.ts)가 내 대화와 메시지함을 다시 조회한다. 연결이 끊겼다가 돌아와도 서버에 저장된 내용이 기준이다.
+3. [전송 서비스](./backend/src/modules/chat/inquiry-message.service.ts)가 저장을 마친 뒤 Socket.IO로 변경을 알린다. [화면 갱신 코드](./frontend/src/features/notifications/useNotifications.ts)가 내 대화와 메시지함을 다시 조회한다. 재접속하거나 첫 조회 중 변경이 도착하면 [해당 회원의 대화와 메시지함](./frontend/src/features/chat/useChat.ts)을 서버에서 다시 읽는다. 접근이 거절되면 해당 내역을 지우고, 일시적인 통신 오류에는 기존 대화와 작성 중인 내용을 유지한다.
 4. [메시지함 서비스](./backend/src/modules/chat/inbox.service.ts)가 공고 문의·프로필 문의·계약 대화에서 상대가 보낸 메시지 중 아직 읽지 않은 개수를 합산한다. 상단 말풍선 옆 숫자는 메시지 수다. 목록만 열면 그대로이고, [대화 끝이 화면에 보이면](./frontend/src/features/chat/useChat.ts) 해당 대화의 숫자만 줄어든다. 종 모양 알림의 읽음 상태는 따로 관리한다.
 5. 모집이 끝나면 그 공고의 문의 내역과 첨부는 읽을 수 있다. 선정된 두 사람은 계약 화면에서 대화와 조건 제안을 이어간다. 이전 문의는 계약 대화에 복사하지 않는다.
 
@@ -614,12 +614,12 @@ npm run test:e2e
 | --- | ---: | --- |
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
-| [프런트엔드](#프런트엔드-파일-안내) | 195 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
+| [프런트엔드](#프런트엔드-파일-안내) | 197 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
 | [백엔드](#백엔드-파일-안내) | 141 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 37 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
 | [테스트와 운영 도구](#테스트와-운영-도구) | 69 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **457개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 442개(`frontend` 211개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **459개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 444개(`frontend` 213개, `backend` 231개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -734,6 +734,8 @@ npm run test:e2e
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
 | [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버 명세에서 생성한 경로와 자료형이다. 상태 확인의 503 응답, 작업물 등록 방식, 후기의 `targetRole`과 태그, 공고 검색 조건, 개인 거래 승인·재조회 오류, 계약의 `needsCheck`, 결제 내역의 `canRequestRefund`와 `canProcessRefund`, 견적, 직접 의뢰, 통계 등을 화면 코드에서 검사한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
+| [`lib/realtime-query.ts`](./frontend/src/lib/realtime-query.ts) | 알림·메시지함·대화에서 첫 응답과 새 이벤트가 겹치면 다시 조회한다. 401·403·404 응답은 해당 조회의 이전 결과만 지우고 401·403이면 회원 상태도 확인한다. |
+| [`lib/realtime-query.test.ts`](./frontend/src/lib/realtime-query.test.ts) | 재접속과 지연된 응답, 계정별 자료 분리, 접근 거절과 일시적인 오류 뒤의 재시도를 검사한다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
 | [`stores/navigation.ts`](./frontend/src/stores/navigation.ts) | 상단 메뉴를 여는 버튼과 메뉴 안의 이동 링크가 모바일 메뉴 상태를 공유한다. |
@@ -875,7 +877,7 @@ npm run test:e2e
 | --- | --- |
 | [`NotificationBell.tsx`](./frontend/src/features/notifications/NotificationBell.tsx) | 로그인한 회원에게 알림함 링크와 읽지 않은 알림 수를 표시한다. |
 | [`NotificationInbox.tsx`](./frontend/src/features/notifications/NotificationInbox.tsx) | 읽음에 성공하면 응답에 있는 화면을 연다. 후기 알림은 다시 눌러도 최신 주소를 확인한다. 실패하면 목록과 로그인 상태를 다시 확인한다. |
-| [`useNotifications.ts`](./frontend/src/features/notifications/useNotifications.ts) | 알림과 채팅 이벤트를 구분하고 재접속 때 목록을 복구한다. 첫 응답보다 먼저 온 알림을 반영하고 접근 거절 시 로그인 상태를 다시 확인한다. |
+| [`useNotifications.ts`](./frontend/src/features/notifications/useNotifications.ts) | 알림과 채팅 이벤트를 구분하고 재접속 때 목록을 복구한다. 공통 조회 함수로 첫 응답보다 먼저 온 변경을 반영하고 접근이 거절된 목록을 비운다. |
 | [`notification.api.ts`](./frontend/src/features/notifications/notification.api.ts) | 알림 목록을 가져오고 개별·일괄 읽음을 요청한다. 개별 읽음은 최신 이동 주소를 포함한 알림 한 건을 반환한다. |
 | [`notification.utils.ts`](./frontend/src/features/notifications/notification.utils.ts) | 페이지 사이에 겹친 알림을 정리하고 직접 의뢰 목록 등 허용된 내부 경로를 판별한다. |
 | [`notification.utils.test.ts`](./frontend/src/features/notifications/notification.utils.test.ts) | 페이지 경계의 중복 제거, 의뢰 목록 이동과 임의 하위 경로·외부 주소 차단을 검증한다. |
@@ -907,7 +909,7 @@ npm run test:e2e
 | --- | --- |
 | [`InquiryButton.tsx`](./frontend/src/features/chat/InquiryButton.tsx) | 공고·프로필·지원자 세 화면에서 문의를 열고 로그인이나 프로필 등록이 필요하면 안내한다. |
 | [`Inbox.tsx`](./frontend/src/features/chat/Inbox.tsx) | 헤더의 메시지함 링크와 숫자, 상대방과 마지막 메시지를 보여 주는 대화 목록을 그린다. |
-| [`useChat.ts`](./frontend/src/features/chat/useChat.ts) | 회원과 대화별로 조회 결과를 구분하고, 이전 메시지를 불러오거나 화면에 보인 마지막 순번까지 읽음 처리한다. |
+| [`useChat.ts`](./frontend/src/features/chat/useChat.ts) | 회원별로 메시지함과 대화를 다시 읽고 화면에 보인 마지막 순번까지 읽음 처리한다. 접근이 거절된 대화는 표시하지 않는다. |
 | [`ContractChat.tsx`](./frontend/src/features/chat/ContractChat.tsx) | 문의와 계약 대화가 메시지 목록과 입력창을 공유한다. 계약 대화에서만 조건 제안을 연결한다. |
 | [`MessageForm.tsx`](./frontend/src/features/chat/MessageForm.tsx) | 문의 또는 계약 메시지와 첨부를 보내고, 같은 내용을 재전송할 때 요청 ID를 유지한다. |
 | [`MessageBubble.tsx`](./frontend/src/features/chat/MessageBubble.tsx) | 메시지와 첨부를 말풍선으로 표시한다. 읽음 상태와 계약 제안이 있으면 함께 보여 준다. |

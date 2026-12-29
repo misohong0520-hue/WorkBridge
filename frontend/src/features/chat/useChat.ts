@@ -7,23 +7,25 @@ import { type QueryClient, useInfiniteQuery, useQuery, useQueryClient } from '@t
 import { useEffect, useRef } from 'react';
 
 import { api } from '@/lib/api';
+import { readRealtimeQuery, realtimeQueryOptions, refreshRealtimeQuery } from '@/lib/realtime-query';
 
 import { type ChatKind, chatPath, getMessagePage, type InboxData, readThrough } from './chat.api';
 
 /** 헤더와 메시지함이 같은 목록에서 안 읽은 수를 가져온다. 소켓이 끊겨도 주기적으로 최신 상태를 확인한다. */
 export function useInbox(userId: string) {
   return useQuery({
+    ...realtimeQueryOptions,
     queryKey: ['inbox', userId],
-    queryFn: ({ signal }) => api<InboxData>('/inbox', { signal }),
-    refetchOnWindowFocus: 'always',
+    queryFn: (context) =>
+      readRealtimeQuery(context, api<InboxData>('/inbox', { signal: context.signal })),
     refetchInterval: 30000,
   });
 }
 
 /** 전송·읽음 결과나 실시간 이벤트가 오면 해당 회원이 보는 대화와 메시지함을 함께 다시 읽는다. */
 export function refreshChat(cache: QueryClient, userId: string, kind: ChatKind, id: string) {
-  void cache.invalidateQueries({ queryKey: [kind, userId, id] });
-  void cache.invalidateQueries({ queryKey: ['inbox', userId] });
+  void refreshRealtimeQuery(cache, [kind, userId, id]);
+  void refreshRealtimeQuery(cache, ['inbox', userId]);
 }
 
 /** 대화 끝의 표시가 열린 탭의 화면 안에 들어왔을 때만 새 읽음 순번을 보고한다. */
@@ -67,12 +69,13 @@ function useLastRead(kind: ChatKind, id: string, userId: string, latest: number,
 export function useChat(kind: ChatKind, id: string, userId: string) {
   const path = chatPath(kind, id);
   const query = useInfiniteQuery({
+    ...realtimeQueryOptions,
     queryKey: [kind, userId, id],
     // 이전 대화는 서버가 알려 준 순번보다 앞선 구간부터 읽는다. 화면을 떠나면 진행 중인 조회를 취소한다.
-    queryFn: ({ pageParam, signal }) => getMessagePage(path, pageParam, signal),
+    queryFn: (context) =>
+      readRealtimeQuery(context, getMessagePage(path, context.pageParam, context.signal)),
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.nextBefore,
-    refetchOnWindowFocus: 'always',
     refetchInterval: 30000,
   });
   const latest = query.data?.pages[0];
