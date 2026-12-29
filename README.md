@@ -11,7 +11,7 @@
 | 내 PC에서 시작하기 | [설치와 실행](#로컬에서-시작하기) · [데이터 위치](#데이터가-저장되는-곳) · [검증하기](#검증하기) |
 | 최상위 구성 살펴보기 | [폴더 8개](#최상위-폴더) · [파일 12개](#최상위-파일) · [실행 명령 따라가기](#최상위에서-두-앱으로-이어지는-순서) |
 | 소스 구조 이해하기 | [두 앱의 내부 구조](#두-앱의-내부-구조) · [파일 이름 읽기](#파일-이름-읽는-법) · [코드를 읽는 순서](#코드를-읽는-순서) |
-| 사용자 동작 따라가기 | [가입과 로그인](#로그인한-회원을-확인하는-과정) · [활동별 프로필](#활동별로-필요한-프로필) · [공고와 견적](#공고-작성과-견적-반영) · [계약 전 문의와 메시지함](#계약-전-문의와-메시지함) · [지원과 알림](#공고-지원-한-건을-따라-읽는-순서) · [직접 의뢰와 개인 거래](#지원과-직접-의뢰의-경로-구분) · [개인 거래의 결제](#개인-거래의-결제와-정산) · [계약부터 후기까지](#계약부터-결제와-후기까지) · [내역과 통계](#내-거래-내역과-관리자-통계) |
+| 사용자 동작 따라가기 | [가입과 로그인](#로그인한-회원을-확인하는-과정) · [활동별 프로필](#활동별로-필요한-프로필) · [공고와 견적](#공고-작성과-견적-반영) · [계약 전 문의와 메시지함](#계약-전-문의와-메시지함) · [지원과 알림](#공고-지원-한-건을-따라-읽는-순서) · [직접 의뢰와 개인 거래](#지원과-직접-의뢰의-경로-구분) · [개인 거래의 결제](#개인-거래의-결제와-정산) · [계약부터 후기까지](#계약부터-결제와-후기까지) · [내역과 통계](#내-거래-내역과-관리자-통계) · [신고와 회원 관리](#신고-처리와-회원-이용-제한) |
 | 파일 역할 찾아보기 | [전체 색인](#파일별-역할-색인) · [프런트엔드](#프런트엔드-파일-안내) · [백엔드](#백엔드-파일-안내) · [DB 구조와 변경 이력](#db-구조와-변경-이력) · [테스트와 운영 도구](#테스트와-운영-도구) |
 | 기능 사용해 보기 | [회원 간 거래](#회원-간-거래-확인) · [기존 거래 확인](#기존-거래-확인) · [AI 단가 분석](#codex-cli로-단가-분석하기) · [외부 연동](#선택-연동과-사용-범위) |
 
@@ -19,7 +19,7 @@
 
 기존 설치에서는 `project3`에서 `npm run dev`를 실행한다. 필요한 경우 로컬 PostgreSQL을 먼저 켠 뒤 웹과 API를 함께 시작한다. [웹 화면](http://localhost:3000)과 [API 상태](http://localhost:4000/api/v1/health)를 확인한다. `Ctrl+C`는 웹과 API를 종료한다. DB까지 종료하려면 두 앱이 멈춘 뒤 `npm run db:stop`을 실행한다.
 
-**기존 설치에서 메시지함을 처음 사용할 때**는 앱 시작 전에 [DB 설정](./backend/prisma.config.ts)의 마이그레이션 대상이 본인 로컬 DB인지 확인한다. `npm run db:start` → `npm run db:migrate` → `npm run db:generate` 순서로 실행한다. `db:migrate`는 미적용 변경을 모두 반영하므로 이전 버전의 적용 이력도 먼저 확인한다. [문의 변경 파일](./backend/prisma/migrations/202612280022_inquiries/migration.sql)은 새 테이블 3개와 접근 규칙을 추가한다. 회원과 공고를 다시 만들 필요가 없다.
+**기존 설치에서 DB 변경을 반영할 때**는 앱 시작 전에 [DB 설정](./backend/prisma.config.ts)의 대상이 본인 로컬 DB인지 확인한다. `npm run db:start` → `npm run db:migrate` → `npm run db:generate` 순서로 실행한다. `db:migrate`는 미적용 변경을 모두 반영하므로 이전 버전의 적용 이력도 먼저 확인한다. [메시지함 변경](./backend/prisma/migrations/202612280022_inquiries/migration.sql)은 테이블 3개와 접근 규칙을 추가한다. [신고·회원 이력 변경](./backend/prisma/migrations/202612290001_moderation_audit/migration.sql)은 기존 기록을 유지하고 담당자가 읽거나 쓸 수 있는 범위를 좁힌다. 회원과 공고를 다시 만들 필요가 없다.
 
 처음 설치하는 PC에서는 Node.js 22.23 이상을 준비한 뒤 다음 순서로 실행한다.
 
@@ -108,7 +108,7 @@ project3/
 | --- | --- | --- |
 | [`README.md`](./README.md) | 지금 읽고 있는 문서다. 설치·실행 절차와 현재 폴더 구조를 설명하고 실제 코드로 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
 | [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. 폴더별 책임, 한글 주석, README 갱신, 로컬 Git 커밋, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
-| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [관리자 통계](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
+| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
 | [`라이브러리-추천.md`](./라이브러리-추천.md) | 화면, 인증, 데이터 저장과 테스트 등에 어떤 도구를 선택했는지와 그 이유를 설명한다. | “로그인에 Better Auth를 쓰고 실시간 알림에 Socket.IO를 쓰는 이유는 무엇일까?” |
 
 **설치와 실행을 관리하는 파일 2개**
@@ -200,7 +200,7 @@ project3/
 | 한 회원이 혼자 진행하는 거래 | [practice](./frontend/src/features/practice) | [practice](./backend/src/modules/practice) |
 | 내 지출·수익과 관리자 정산 | [payments/ledger](./frontend/src/features/payments/ledger) · [개인 거래 목록](./frontend/src/features/practice/PracticeList.tsx) | [payments/ledger.route.ts](./backend/src/modules/payments/ledger.route.ts) · [practice](./backend/src/modules/practice) |
 | [관리자 통계와 직전 기간 비교](#내-거래-내역과-관리자-통계) | [metrics](./frontend/src/features/metrics) | [metrics](./backend/src/modules/metrics) |
-| 회원 관리와 신고 | [moderation](./frontend/src/features/moderation) | [moderation](./backend/src/modules/moderation) |
+| [신고 처리와 회원 이용 제한](#신고-처리와-회원-이용-제한) | [moderation](./frontend/src/features/moderation) | [moderation](./backend/src/modules/moderation) |
 
 ### 파일 이름 읽는 법
 
@@ -401,6 +401,19 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 2. [라우터](./backend/src/modules/metrics/metrics.route.ts)가 로그인과 통계 권한을 확인하면 [`showMetrics`](./backend/src/modules/metrics/metrics.controller.ts)가 [날짜와 조건](./backend/src/modules/metrics/metrics.schema.ts)을 검사한다. [`getMetrics`](./backend/src/modules/metrics/metrics.service.ts)는 비교가 필요할 때만 직전 기간을 계산한다.
 3. [`readMetrics`](./backend/src/modules/metrics/metrics.query.ts)가 [DB 함수](./backend/prisma/migrations/202612280018_metrics/migration.sql)로 두 기간을 한 번에 읽는다. 권한이 사라지면 결과를 반환하지 않는다. 고정 번호의 마켓 회원·공고는 각 기간에서 초기 등록 자료로 분류한다. [`MetricsSummary`](./frontend/src/features/metrics/MetricsSummary.tsx)는 계약 생성일과 승인·환불·정산 처리일을 구분해 보여 준다. 세부 기준은 [통계 API](./backend/docs/api.md#운영-통계와-직전-기간-비교)에 있다.
 
+### 신고 처리와 회원 이용 제한
+
+**신고 접수**　다른 회원의 프로필에서 [회원 신고](./frontend/src/features/moderation/ReportButton.tsx)를 열고 사유를 입력한다. [내 신고 내역](./frontend/src/app/me/reports/page.tsx)에서 상태를 선택하면 내가 접수한 신고만 보인다. 같은 회원에 대해 진행 중인 신고가 있으면 기존 내역으로 안내하고 종결 후에는 새로 접수할 수 있다.
+
+| 담당 업무 | 화면에서 하는 일 | 확인할 내용 |
+| --- | --- | --- |
+| [신고 관리](./frontend/src/app/admin/reports/page.tsx) · `REPORTS` | 접수 → 검토 시작 → 조치 완료 또는 기각 → 종결 | 조치·기각 때 적은 사유만 신고자에게 보인다. 검토·종결 메모는 담당자 이력에만 남는다. 본인이 신고자이거나 대상인 건은 다른 담당자가 처리한다. |
+| [회원 관리](./frontend/src/app/admin/members/page.tsx) · `MEMBERS` | 이름 일부 또는 정확한 회원 ID와 이용 상태로 검색 → 사유 입력 → 제한·해제 확인 | 신고 처리와 이용 제한은 별도다. 두 권한이 있으면 신고에서 해당 회원을 바로 찾을 수 있다. 제한하면 기존 로그인과 해당 실시간 연결이 종료된다. |
+
+1. [목록 화면](./frontend/src/features/moderation/ModerationList.tsx)과 [조회 훅](./frontend/src/features/moderation/useModeration.ts)이 검색 조건과 페이지를 주소에 남긴다. 목록은 20건씩 가져오고 화면을 보고 있는 동안 1분마다 다시 읽는다. 조회가 거절되면 이전 목록과 이력을 숨긴다.
+2. [라우터](./backend/src/modules/moderation/moderation.route.ts)가 로그인과 업무별 권한을 확인한다. [컨트롤러](./backend/src/modules/moderation/moderation.controller.ts)는 검증한 조건과 회원 번호를 [조회 함수](./backend/src/modules/moderation/moderation.query.ts)나 처리 서비스에 전달한다.
+3. [처리 화면](./frontend/src/features/moderation/ModerationAction.tsx)이 사유를 보낼 때 [신고 처리](./backend/src/modules/moderation/moderation.service.ts)는 화면에서 본 단계를, [제한·해제](./backend/src/modules/moderation/member.service.ts)는 대상 회원의 현재 상태를 확인한다. 다른 담당자가 먼저 같은 단계를 처리했다면 새 이력을 쓰지 않고 목록을 다시 읽는다. [처리 이력 보기](./frontend/src/features/moderation/ModerationHistory.tsx)에서 최근 100건까지 확인할 수 있다. 세부 권한과 응답은 [신고·회원 API](./backend/docs/api.md#8-신고와-회원-관리)에 있다.
+
 ### DB와 테스트로 확인하는 법
 
 1. **관계 읽기** — [`project.prisma`](./backend/prisma/schema/project.prisma)의 `Project.id` 한 개에 [`application.prisma`](./backend/prisma/schema/application.prisma)의 `Application.projectId` 여러 개가 연결된다. `Project.applications`의 `[]`는 목록이라는 뜻이다. 한 공고에 지원서는 여러 개여도 선정자는 한 명이라는 제약은 [초기 제약 SQL](./backend/prisma/migrations/202612280002_guards/migration.sql)에서 `one_selected`를 찾으면 된다.
@@ -506,8 +519,8 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 | --- | --- | --- |
 | 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
-| 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
-| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교를 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
+| 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 [신고·회원 이력 접근과 동시 처리](./backend/tests/moderation-integration.test.ts), [통계와 원본 거래 대조](./backend/tests/metrics-integration.test.ts), 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
+| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts), [직접 의뢰](./frontend/e2e/invitations.spec.ts)의 다음 페이지와 거절·취소·만료, [관리자 통계](./frontend/e2e/metrics.spec.ts)의 권한과 기간 비교, [신고 처리와 이용 제한](./frontend/e2e/admin.ts)을 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
 | 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/practice.spec.ts)를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
@@ -540,12 +553,12 @@ npm run test:e2e
 | --- | ---: | --- |
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
-| [프런트엔드](#프런트엔드-파일-안내) | 191 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
-| [백엔드](#백엔드-파일-안내) | 134 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
-| [DB 구조와 변경 이력](#db-구조와-변경-이력) | 35 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
+| [프런트엔드](#프런트엔드-파일-안내) | 194 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
+| [백엔드](#백엔드-파일-안내) | 138 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
+| [DB 구조와 변경 이력](#db-구조와-변경-이력) | 36 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
 | [테스트와 운영 도구](#테스트와-운영-도구) | 67 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **442개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 427개(`frontend` 208개, `backend` 219개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **450개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 435개(`frontend` 211개, `backend` 224개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -658,7 +671,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 생성한 경로와 자료형이다. 견적, 직접 의뢰, 운영 통계의 비교 조건과 기간별 응답 타입을 제공한다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 생성한 경로와 자료형이다. 견적, 직접 의뢰, 운영 통계 비교, 신고 상태와 회원 검색 조건 등을 화면 코드에서 검사한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -894,9 +907,12 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`ReportButton.tsx`](./frontend/src/features/moderation/ReportButton.tsx) | 다른 회원의 프로필에서 신고 사유를 받아 처리 내역으로 연결한다. |
-| [`ModerationList.tsx`](./frontend/src/features/moderation/ModerationList.tsx) | 회원 명단, 신고 처리 목록, 내 신고 내역의 조회와 페이지 이동을 공유한다. |
-| [`ModerationAction.tsx`](./frontend/src/features/moderation/ModerationAction.tsx) | 신고 단계나 회원 제한 여부에 맞는 조치와 사유를 저장하고 처리 이력을 보여 준다. |
+| [`ReportButton.tsx`](./frontend/src/features/moderation/ReportButton.tsx) | 타인 프로필에서 신고를 접수한다. 중복 신고도 내 신고 내역에서 확인하도록 안내한다. |
+| [`ModerationList.tsx`](./frontend/src/features/moderation/ModerationList.tsx) | 본인 신고·신고 관리·회원 관리 권한에 맞는 검색란과 목록, 페이지 이동을 표시한다. |
+| [`useModeration.ts`](./frontend/src/features/moderation/useModeration.ts) | 주소에서 검색 조건과 페이지를 복원한다. 회원과 경로에 따라 목록을 다시 읽고 마지막 페이지가 사라지면 앞쪽으로 이동한다. |
+| [`ModerationCard.tsx`](./frontend/src/features/moderation/ModerationCard.tsx) | 신고 사유와 공개 결과, 회원 이용 상태와 처리 시각을 표시한다. 권한에 따라 회원 관리로 연결한다. |
+| [`ModerationAction.tsx`](./frontend/src/features/moderation/ModerationAction.tsx) | 현재 신고 단계와 함께 처리 사유를 보낸다. 제한·해제 전에는 대상과 사유를 확인하고 다른 담당자가 먼저 처리하면 목록을 갱신한다. |
+| [`ModerationHistory.tsx`](./frontend/src/features/moderation/ModerationHistory.tsx) | 이력을 펼친 항목만 조회해 처리자·사유·시각을 표시한다. 갱신에 실패하면 이전 기록을 숨긴다. |
 
 ### 웹 설정과 이미지
 
@@ -1153,9 +1169,13 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`moderation.route.ts`](./backend/src/modules/moderation/moderation.route.ts) | 일반 회원의 신고 경로와 신고·회원 담당자의 관리 경로에 서로 다른 권한 검사를 연결한다. |
-| [`moderation.schema.ts`](./backend/src/modules/moderation/moderation.schema.ts) | 신고 사유와 목록 조회 조건을 검사하고 신고의 각 단계에서 허용하는 다음 상태를 정한다. |
-| [`moderation.service.ts`](./backend/src/modules/moderation/moderation.service.ts) | 신고 처리와 이용 제한 변경 시 당사자 관계를 확인하고 처리 사유를 감사 이력에 남긴다. |
+| [`moderation.route.ts`](./backend/src/modules/moderation/moderation.route.ts) | 회원·신고 경로별 로그인, 관리 권한과 본문 검사를 연결하고 응답 저장을 막는다. |
+| [`moderation.controller.ts`](./backend/src/modules/moderation/moderation.controller.ts) | 대상 ID와 목록 조건을 검사하고 세션 회원 번호를 조회·처리 함수에 전달한다. 접수 시 201을 반환한다. |
+| [`moderation.schema.ts`](./backend/src/modules/moderation/moderation.schema.ts) | 사유와 조회 조건을 검사하고 신고 단계별 조치와 사유 공개 범위를 정한다. |
+| [`moderation.access.ts`](./backend/src/modules/moderation/moderation.access.ts) | DB 작업을 시작할 때 관리 권한과 이용 상태를 다시 확인한다. 본인 관련 신고와 회원 조치를 제외하는 기준을 제공한다. |
+| [`moderation.query.ts`](./backend/src/modules/moderation/moderation.query.ts) | 본인 신고, 담당자 신고와 회원 명단의 목록·건수를 조회한다. 대상과 업무가 모두 맞는 이력만 반환한다. |
+| [`moderation.service.ts`](./backend/src/modules/moderation/moderation.service.ts) | 중복 신고를 구분하고 검토한 단계가 그대로일 때만 결정과 이력을 함께 저장한다. |
+| [`member.service.ts`](./backend/src/modules/moderation/member.service.ts) | 회원별로 제한·해제를 순서대로 처리하고 사유를 기록한다. 제한이 확정되면 폐기한 세션의 연결을 끊는다. |
 
 ### AI 실행과 응답 검사
 
@@ -1198,7 +1218,7 @@ npm run test:e2e
 | [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출과 수익, 관리자 정산 대조 및 토스 결제 이벤트를 다루는 API 규격을 정의한다. |
 | [`practice.ts`](./backend/src/openapi/practice.ts) | 한 회원이 진행하는 개인 거래를 일반 계약 API와 구분해 설명한다. |
 | [`metrics.ts`](./backend/src/openapi/metrics.ts) | 운영 통계의 권한과 기본 기간, `compare=previous` 요청 및 응답 형식을 명세에 연결한다. |
-| [`moderation.ts`](./backend/src/openapi/moderation.ts) | 회원이 제출하는 신고와 담당자의 회원 관리, 처리 이력 조회 규격을 관리한다. |
+| [`moderation.ts`](./backend/src/openapi/moderation.ts) | 신고 상태와 회원 검색 조건, 처리 단계 확인, 권한별 이력 조회와 충돌 응답을 명세에 연결한다. |
 
 ### 서버 설정
 
@@ -1267,13 +1287,14 @@ npm run test:e2e
 | [`202612280020_dual_practice/migration.sql`](./backend/prisma/migrations/202612280020_dual_practice/migration.sql) | 평가받는 역할을 기록하고 한 회원이 진행하는 거래를 `practice_trades`에 따로 저장한다. |
 | [`202612280021_invitations/migration.sql`](./backend/prisma/migrations/202612280021_invitations/migration.sql) | 직접 의뢰를 수락할 때 `wb_accept_invitation`이 대기 지원서를 찾거나 만들고, 선정·계약 생성·나머지 대기자 거절을 함께 처리한다. |
 | [`202612280022_inquiries/migration.sql`](./backend/prisma/migrations/202612280022_inquiries/migration.sql) | 문의·메시지·읽음 테이블과 중복 방지 조건, 참여자별 접근 정책을 추가한다. |
+| [`202612290001_moderation_audit/migration.sql`](./backend/prisma/migrations/202612290001_moderation_audit/migration.sql) | 신고·회원 감사 이력을 조회하거나 기록할 때 기존 정책에 더해 현재 담당 권한, 이용 제한 여부와 본인 관련 여부를 확인한다. |
 | [`migration_lock.toml`](./backend/prisma/migrations/migration_lock.toml) | 이 마이그레이션들이 PostgreSQL용임을 Prisma에 알려 준다. 실행할 SQL 목록은 위의 날짜별 폴더에서 찾는다. |
 
 [이 장의 목차](#db-구조와-변경-이력) · [읽는 순서](#코드를-읽는-순서) · [파일 색인 처음으로](#파일별-역할-색인)
 
 ## 테스트와 운영 도구
 
-웹 관련 파일 16개와 서버 관련 파일 50개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
+웹 관련 파일 17개와 서버 관련 파일 50개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
 
 - [브라우저에서 확인하는 동작](#브라우저에서-확인하는-동작) · [거래 검사에 쓰는 도구](#거래-검사에-쓰는-도구) · [회원과 마켓 검사](#회원과-마켓-검사) · [견적과 외부 연동 검사](#견적과-외부-연동-검사)
 - [거래와 운영 기능 검사](#거래와-운영-기능-검사) · [화면 안내와 브라우저 도구](#화면-안내와-브라우저-도구) · [백엔드 기술 문서](#백엔드-기술-문서) · [설치와 실행 도구](#설치와-실행-도구)
@@ -1284,7 +1305,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저에서 모집부터 후기, 환불과 회원 관리를 검사한다. 분석 응답을 모의로 준비해 실패 후 재시도, 소계와 차액, 모바일 비교, 임시 DB 예산 반영을 확인한다. |
+| [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저에서 모집부터 후기, 환불과 회원 관리, 권한 회수 후 검색란과 이력 숨김을 검사한다. 모의 견적의 재시도, 소계와 차액, 모바일 비교, 임시 DB 예산 반영을 확인한다. |
 | [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공고와 프리랜서를 찾고 포트폴리오를 연 뒤 두 계정으로 진행하는 거래를 검증한다. |
 | [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 선택과 다른 활동으로 공고를 수정하고 모바일에서 의뢰문 유지, 새 조건 확인, 실시간 수락과 계약 연결을 검사한다. |
 | [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 두 계정으로 다음 페이지를 읽고 거절·취소 후 목록 갱신, 필터 복원과 마감된 의뢰의 응답 차단을 검사한다. |
@@ -1295,7 +1316,7 @@ npm run test:e2e
 | [`portfolio.spec.ts`](./frontend/e2e/portfolio.spec.ts) | 브라우저에서 첨부 요청을 가로채 전송한 파일의 내용과 업로드 가능 여부에 따른 화면을 검사한다. |
 | [`toss.spec.ts`](./frontend/e2e/toss.spec.ts) | 결제사 응답을 모의로 처리해 토스 결제창 복귀 후 취소·실패·승인 대기와 결과 재조회가 화면에 어떻게 나타나는지 검사한다. |
 | [`commerce.ts`](./frontend/e2e/commerce.ts) | 두 브라우저로 조건을 조율하고 자필과 이름 서명을 나눠 입력한다. PDF에 그림이 포함됐는지부터 대금 보관, 검수와 후기까지 확인한다. |
-| [`admin.ts`](./frontend/e2e/admin.ts) | 관리자 화면 검사를 위한 권한을 준비하고 한 거래에서 환불, 신고와 회원 처리 기록을 따라간다. |
+| [`admin.ts`](./frontend/e2e/admin.ts) | 임시 권한으로 환불부터 중복 신고, 상태별 처리와 이력, 제한·해제 확인 창, 대상 회원의 실시간 연결 종료와 로그인 해제를 검사한다. |
 
 ### 거래 검사에 쓰는 도구
 
@@ -1364,7 +1385,7 @@ npm run test:e2e
 | [`reputation-integration.test.ts`](./backend/tests/reputation-integration.test.ts) | 완료한 계약을 기반으로 양측의 후기 작성 권한, 중복 방지와 프로필에 노출되는 평판을 검증한다. |
 | [`metrics.test.ts`](./backend/tests/metrics.test.ts) | 한국 자정, 연말과 윤일을 지나는 직전 기간 계산과 조회 조건 검증을 확인한다. |
 | [`metrics-integration.test.ts`](./backend/tests/metrics-integration.test.ts) | 통계와 원본 거래를 대조하고 기본 응답 유지, 승인·환불 날짜 경계, 비교 기간의 자료 구분과 권한 회수를 검사한다. |
-| [`moderation-integration.test.ts`](./backend/tests/moderation-integration.test.ts) | 신고를 등록한 회원과 처리 담당자를 나눠 처리 이력, 회원 제한과 관리자 권한 회수를 검사한다. |
+| [`moderation-integration.test.ts`](./backend/tests/moderation-integration.test.ts) | 신고·회원 목록 조건, 동시 처리와 세션 삭제를 확인한다. API와 DB에서 당사자·제한된 담당자·권한을 잃은 작성자의 이력 접근을 검사한다. |
 | [`legacy-migration.test.mjs`](./backend/tests/legacy-migration.test.mjs) | 과거 거래 11건의 내역·금액을 대조한다. 문의 기능 추가 전후에 가상 Google 계정 연결, 프로필과 기존 계약 대화·읽음 기록도 그대로인지 비교한다. |
 
 ### 화면 안내와 브라우저 도구
@@ -1385,9 +1406,9 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 통계의 기간 비교와 집계 기준, 직접 의뢰, 견적, 문의와 계약 대화, 서명과 PDF 다운로드, 검수 재요청 등 API별 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 기간별 통계와 비교 응답, 직접 의뢰, 견적, 채팅, 계약 서명과 검수 등 서버 명세에서 자동 생성한다. 웹의 API 타입을 만들 때 쓴다. |
-| [`erd.md`](./backend/docs/erd.md) | 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
+| [`api.md`](./backend/docs/api.md) | 신고 처리와 이력 공개 범위, 회원 검색·제한, 통계 비교, 직접 의뢰, 견적, 대화, 계약·PDF, 검수 등 API별 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 신고·회원 관리, 기간별 통계와 비교 응답, 직접 의뢰, 견적, 채팅, 계약 서명과 검수 등 서버 명세에서 자동 생성한다. 웹의 API 타입을 만들 때 쓴다. |
+| [`erd.md`](./backend/docs/erd.md) | 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 결제와 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 
 ### 설치와 실행 도구

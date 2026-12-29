@@ -319,17 +319,38 @@ HTTP 200으로 결제 처리가 끝났다고 판단하면 안 된다. `CONFIRMIN
 
 ## 8. 신고와 회원 관리
 
-[관리 업무](../src/modules/moderation/moderation.service.ts)의 사유는 5~1,000자다. 목록의 `page`는 1부터 시작하며 한 페이지에 최대 20건과 `total`을 돌려준다. 관리자 권한은 역할과 별도로 부여되며 만료·회수된 권한은 인정하지 않는다.
+[신고와 회원 관리 경로](../src/modules/moderation/moderation.route.ts)는 로그인이 필요하며 응답에 `Cache-Control: private, no-store`를 설정한다. [관리 권한](../src/modules/moderation/moderation.access.ts)은 활동 역할과 별개다. 요청을 받을 때와 관리 업무의 DB 작업을 시작할 때 권한과 이용 제한을 확인한다. 신고를 조치 완료로 바꿔도 회원 이용은 자동으로 제한되지 않는다.
+
+[입력 규칙](../src/modules/moderation/moderation.schema.ts)에 따라 `reason`은 앞뒤 공백을 뺀 5~1,000자다. [목록](../src/modules/moderation/moderation.query.ts)은 `page`(1~100,000, 기본 1)를 받아 생성일이 최신인 순서로 최대 20건을 `items`에, 같은 조건의 전체 건수를 `total`에 담는다. 상태를 생략하면 조회 권한이 있는 모든 상태를 포함한다.
 
 | 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
 | --- | --- | --- |
-| `POST /reports` | 로그인. `{targetId,reason}`, 프로필이 있는 다른 회원 ID | 201, 접수된 신고. 본인 신고는 거절한다. |
-| `GET /me/reports` | 로그인. `page?` | 본인이 접수한 신고의 대상·사유·상태·처리 결과. |
-| `GET /admin/reports` | `REPORTS`. `page?,status?` | 본인이 신고자 또는 대상자인 건을 제외한다. 신고자의 신원은 응답에 포함하지 않는다. |
-| `PATCH /admin/reports/:id` | `REPORTS`. `{status,reason}` | 변경된 신고와 감사 이력. `RECEIVED → REVIEWING → ACTIONED 또는 DISMISSED → CLOSED` 순서로 처리한다. 조치·기각 사유는 신고자가 볼 수 있다. |
-| `GET /admin/reports/:id/history` | `REPORTS`. 담당자 자신과 관련 없는 신고 ID | 최근 처리자 이름·행위·사유·일시 최대 100건. |
-| `GET /admin/members` | `MEMBERS`. `page?,search?`, 이름 또는 ID | 기본 회원 정보, 프로필 역할, 이용 제한 일시와 총건수. |
-| `PATCH /admin/members/:id/restriction` | `MEMBERS`. `{restricted,reason}`, 자기 자신은 제외 | `{restricted}`. 제한 시 대상의 세션을 폐기하고 연결된 소켓을 종료한다. 해제 후에는 다시 로그인해야 한다. 두 동작 모두 감사 기록을 남긴다. |
-| `GET /admin/members/:id/history` | `MEMBERS`. 회원 ID | 최근 제한·해제 처리자 이름·행위·사유·일시 최대 100건. |
+| `POST /reports` | 로그인. `{targetId,reason}`, 프로필이 있는 다른 회원 ID | 201과 접수된 신고. 처음에는 `status=RECEIVED`, `result=null`이다. |
+| `GET /me/reports` | 로그인. `page?,status?` | 본인이 제출한 신고의 대상·사유·상태·공개 결과를 반환한다. 담당자도 이 경로에서는 본인 신고만 본다. |
+| `GET /admin/reports` | `REPORTS`. `page?,status?` | 본인이 신고자 또는 대상자인 건을 제외한다. 신고자 ID를 반환하지 않는다. |
+| `PATCH /admin/reports/:id` | `REPORTS`. `{status,reason,expectedStatus?}` | 변경된 신고를 반환한다. 담당자와 처리 사유는 별도 이력에 기록한다. |
+| `GET /admin/reports/:id/history` | `REPORTS`. 담당자가 당사자가 아닌 신고 ID | 최근 처리자 이름·행위·사유·일시 최대 100건. |
+| `GET /admin/members` | `MEMBERS`. `page?,search?,state?` | 회원 ID·이름·가입일·프로필 역할과 이용 제한 일시를 반환한다. 이용 중이면 `restriction=null`이다. 이메일은 제외한다. |
+| `PATCH /admin/members/:id/restriction` | `MEMBERS`. 다른 회원 ID와 `{restricted,reason}` | `restricted`가 `true`면 제한, `false`면 해제한다. 사유를 기록하고 `{restricted}`를 반환한다. |
+| `GET /admin/members/:id/history` | `MEMBERS`. 다른 회원 ID | 최근 제한·해제 처리자 이름·행위·사유·일시 최대 100건. |
 
-신고의 조치 결정과 회원 제한은 별도 권한으로 실행한다. 신고 상태를 변경해도 회원의 이용이 자동으로 제한되지는 않는다.
+### 신고 단계와 처리 결과
+
+[신고 처리](../src/modules/moderation/moderation.service.ts)는 접수(`RECEIVED`) → 검토 중(`REVIEWING`) → 조치 완료(`ACTIONED`) 또는 기각(`DISMISSED`) → 종결(`CLOSED`) 순서다. 조치 완료·기각 사유만 신고자에게 `result`로 보여 준다. 검토 시작과 종결 사유는 담당자 이력에만 남기며 종결 후에도 기존 결과를 유지한다.
+
+검토 중인 신고를 기각할 때는 `{"expectedStatus":"REVIEWING","status":"DISMISSED","reason":"신고 내용을 확인할 자료가 부족합니다."}`처럼 조회한 상태와 다음 상태를 함께 보낸다. 기존 요청에서 `expectedStatus`를 생략해도 서버는 현재 단계에서 가능한 결정인지 확인한다.
+
+### 회원 검색과 이용 제한
+
+`GET /api/v1/admin/members?search=kim&state=RESTRICTED`는 이용 제한 중인 회원 가운데 이름에 ‘kim’이 들어가거나 ID가 정확히 ‘kim’인 회원을 찾는다. `search`는 앞뒤 공백을 제외하고 최대 128자다. 이름 검색은 대소문자를 구분하지 않으며 `%`, `_`, 역슬래시도 문자 그대로 찾는다. `state=ACTIVE`는 이용 중인 회원만 조회한다.
+
+[이용 제한](../src/modules/moderation/member.service.ts) 시 대상 회원의 기존 세션을 폐기하고 저장이 끝나면 해당 세션의 실시간 연결을 끊는다. 해제 후에는 다시 로그인해야 한다.
+
+[처리 이력 접근 정책](./erd.md#행-수준-보안과-api-권한)은 조회와 기록에 모두 적용된다. 담당자가 직접 남긴 이력도 해당 업무 권한을 잃거나 이용이 제한되면 조회할 수 없다.
+
+### 거절과 동시 요청
+
+- **400** · 본인 신고, 허용되지 않은 본문 필드나 목록 조건, 잘못된 상태 값 또는 사유를 거절한다.
+- **401·403** · 세션이 없으면 401이다. 이용 제한, 권한 부족·만료·회수, 담당자 본인의 제한 변경·회원 이력 조회는 403이다.
+- **404** · 대상이 없을 때 반환한다. 담당자가 신고자이거나 신고 대상이면 해당 건의 처리와 내부 이력 조회에도 404를 반환한다.
+- **409** · 같은 대상에게 본인이 접수한 미종결 신고가 있으면 `REPORT_PENDING`, 조회한 단계가 달라졌거나 다음 단계가 허용되지 않으면 `REPORT_CONFLICT`, 이미 같은 이용 상태면 `RESTRICTION_CONFLICT`다. 같은 단계에서 두 담당자가 동시에 결정하거나 동일한 제한·해제를 중복 요청해도 변경과 이력은 한 번만 저장한다. 다시 요청하기 전에 최신 목록과 이력을 확인한다.

@@ -312,6 +312,11 @@ test('별도 모의 거래에서 환불과 회원 신고를 처리하고 회수�
     await operator.goto('/admin/settlements');
     await expect(operator.getByText('정산 내역을 조회할 권한이 없습니다')).toBeVisible();
     await withTestPermissions(email, () => verifyAdmin({ client, freelancer, operator, title, id }));
+    // 권한을 회수한 상태에서 열려 있던 회원 목록만 다시 조회한다. 검색란과 펼친 내부 이력도 함께 사라져야 한다.
+    await operator.getByRole('main').getByRole('button', { name: '새로고침' }).click();
+    await expect(operator.getByRole('heading', { name: '접근 권한이 없습니다' })).toBeVisible();
+    await expect(operator.getByLabel('회원 검색')).toHaveCount(0);
+    await expect(operator.getByRole('article')).toHaveCount(0);
     await operator.goto('/admin/settlements');
     await expect(operator.getByText('정산 내역을 조회할 권한이 없습니다')).toBeVisible();
   } finally {

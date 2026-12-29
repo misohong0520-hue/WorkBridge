@@ -399,7 +399,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 회원 신고 접수 */
+        /**
+         * 회원 신고 접수
+         * @description 다른 회원의 프로필을 신고합니다. 같은 대상에 대해 종결되지 않은 본인 신고가 있으면 409를 반환합니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -449,11 +452,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 내 신고 내역 */
+        /**
+         * 내 신고 내역과 공개된 처리 결과
+         * @description 본인이 제출한 신고만 상태별로 한 페이지에 20건씩 조회합니다. 검토·종결 메모는 공개하지 않습니다.
+         */
         get: {
             parameters: {
                 query?: {
                     page?: number;
+                    status?: "RECEIVED" | "REVIEWING" | "ACTIONED" | "DISMISSED" | "CLOSED";
                 };
                 header?: never;
                 path?: never;
@@ -499,7 +506,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 신고 검토 목록 */
+        /**
+         * 신고 검토 목록
+         * @description REPORTS 권한이 필요합니다. 본인이 신고자 또는 대상인 건을 제외하고 한 페이지에 20건씩 조회합니다.
+         */
         get: {
             parameters: {
                 query?: {
@@ -556,7 +566,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** 신고 처리 및 종결 */
+        /**
+         * 신고 처리 및 종결
+         * @description REPORTS 권한이 필요합니다. 화면에서 확인한 expectedStatus가 바뀌었거나 단계가 맞지 않으면 409를 반환합니다. 조치·기각 사유만 신고자에게 공개합니다. 회원 이용 제한은 별개입니다.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -571,6 +584,8 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         status: "REVIEWING" | "ACTIONED" | "DISMISSED" | "CLOSED";
+                        /** @enum {string} */
+                        expectedStatus?: "RECEIVED" | "REVIEWING" | "ACTIONED" | "DISMISSED" | "CLOSED";
                         reason: string;
                     };
                 };
@@ -605,12 +620,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 회원 검색 */
+        /**
+         * 회원 이름 또는 ID와 이용 상태로 검색
+         * @description MEMBERS 권한이 필요합니다. 이름 일부 또는 정확한 ID로 검색하며 state는 ACTIVE(이용 중) 또는 RESTRICTED(이용 제한 중)입니다. 한 페이지에 20건씩 반환합니다.
+         */
         get: {
             parameters: {
                 query?: {
                     page?: number;
                     search?: string;
+                    state?: "ACTIVE" | "RESTRICTED";
                 };
                 header?: never;
                 path?: never;
@@ -662,7 +681,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** 회원 이용 제한 또는 해제 */
+        /**
+         * 회원 이용 제한 또는 해제
+         * @description MEMBERS 권한으로 다른 회원에게만 적용합니다. 같은 상태를 다시 요청하면 409를 반환합니다. 제한 시 기존 세션과 실시간 연결을 종료합니다.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -712,7 +734,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 최근 처리 기록 */
+        /**
+         * 신고 처리 이력
+         * @description REPORTS 권한으로 자신이 관련되지 않은 신고의 최근 조치 100건까지 조회합니다.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -759,7 +784,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 최근 처리 기록 */
+        /**
+         * 회원 이용 제한·해제 이력
+         * @description MEMBERS 권한으로 다른 회원의 최근 조치 100건까지 조회합니다.
+         */
         get: {
             parameters: {
                 query?: never;

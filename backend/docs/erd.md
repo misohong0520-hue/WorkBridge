@@ -425,6 +425,9 @@ erDiagram
 
 관리 권한은 역할과 별개다. 유효한 권한별로 통계·정산·환불·회원·신고 업무를 제한한다. [신고 정책](../prisma/migrations/202612280012_reports/migration.sql)은 자기 신고를 금지한다. 동일한 신고자와 대상 조합의 미종결 신고는 한 건까지만 허용한다. 처리 이력은 `action`에 따라 회원·신고·결제·환불 ID를 `target_id`로 사용한다.
 
+- [신고 처리](../src/modules/moderation/moderation.service.ts)는 조회한 `reports.status`가 저장 시점에도 같을 때만 단계를 변경한다. 조치·기각 사유는 신고자가 볼 수 있는 `reports.result`에 저장한다. 담당자가 단계별로 입력한 사유는 `audit_entries.reason`에 남기며 검토·종결 메모는 공개 결과에 넣지 않는다.
+- [회원 제한과 해제](../src/modules/moderation/member.service.ts)는 대상의 `users` 행을 먼저 잠근다. `member_restrictions`에 행이 있으면 제한 중이다. 제한을 바꿀 때만 `MEMBER:RESTRICT` 또는 `MEMBER:RESTORE` 이력을 함께 남긴다. 제한 시에는 같은 트랜잭션에서 대상의 `sessions` 행도 삭제한다.
+
 `audit_entries.target_id`와 `chat_messages.sender_id`, `chat_reads.user_id`, `inquiry_messages.sender_id`, `inquiry_reads.user_id`, `progress_entries.author_id`, `refunds.requested_by`는 직접적인 사용자 외래 키가 아니다. 업무 코드와 행 수준 정책에서 대상 또는 당사자를 대조한다.
 
 ## 행 수준 보안과 API 권한
@@ -449,7 +452,10 @@ erDiagram
 | `payments`, `refunds`, `payment_events`, `settlements` | 당사자 및 정산·환불 권한 보유자가 조회한다. 결제·정산 기록은 의뢰인 문맥에서 변경하며 별도 정책으로 담당자의 환불 처리 시작을 허용한다. | 관리 권한·본인 결제 처리 금지, 계약액과 PG 조회 결과, 중복 환불·정산을 검사한다.                                    |
 | `reviews`                                              | 공개 조회와 완료한 계약의 상대방에 대한 본인 작성만 허용한다.                                                                           | 작성자 역할별 허용 태그와 중복 후기를 검사한다.                                                                     |
 | `admin_grants`, `member_restrictions`                  | 실행 계정은 본인 권한만 읽을 수 있다. 회원 제한은 본인 또는 회원 담당자가 확인하며 담당자 본인의 제한 변경을 금한다.                    | 만료·회수 여부와 업무별 권한을 검사한다. 제한 시 세션을 폐기하고 관련 소켓을 끊는다.                                |
-| `reports`, `audit_entries`                             | 신고자는 본인 신고를 본다. 신고 담당자가 자신과 관련된 건을 처리하지 못한다. 이력은 담당자 본인과 업무별 권한을 대조한다.               | 신고 단계와 공개 결과를 구분하고 회원·신고 조치와 사유를 같은 트랜잭션으로 기록한다.                                |
+| `reports` | 신고자는 본인 신고를 읽는다. 신고 담당자는 본인이 대상인 신고를 읽을 수 없고 본인이 신고자이거나 대상이면 수정할 수 없다. | [관리 목록](../src/modules/moderation/moderation.query.ts)에서 두 경우 모두 제외한다. 다음 단계와 공개할 결과를 확인하고 상태와 이력을 함께 저장한다. |
+| `audit_entries` | [기존 이력 정책](../prisma/migrations/202612280005_profile/migration.sql)과 [신고·회원 이력 제한 정책](../prisma/migrations/202612290001_moderation_audit/migration.sql)을 모두 적용한다. | 해당 업무 권한과 대상의 존재를 확인한다. 본인이 당사자인 신고와 본인 회원 이력은 제외하고 대상 ID와 행위 종류를 함께 대조한다. |
+
+`moderation_audit_scope`는 앱 계정이 신고·회원 이력을 조회하거나 추가할 때 이용 제한과 현재 권한을 확인한다. 권한을 잃으면 자신이 작성한 이력도 읽을 수 없다. `REPORT:`로 시작하는 이력은 신고자와 신고 대상자를 제외한 신고 담당자만, `MEMBER:`로 시작하는 이력은 대상 회원을 제외한 회원 담당자만 접근할 수 있다. 결제·환불 등 다른 이력에는 기존 권한 기준을 유지한다.
 
 [통합 테스트](../tests/market-integration.test.ts)는 로컬 `workbridge_test`에서 계정 네 개를 생성한다. 타인의 북마크 조회·알림 변경과 사용자 컨텍스트 없는 조회가 차단되는지 확인한다. 같은 시각의 알림 24건을 커서로 복구하고 다른 계정의 커서를 거부하는지도 확인한다. 테스트 데이터는 생성한 계정 ID 범위에서 정리한다.
 
