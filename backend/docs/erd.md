@@ -2,23 +2,40 @@
 
 공고나 프리랜서 프로필에서 계약 전에 문의할 수 있다. 의뢰인은 공고별로 한 명을 선정한다. 협상이 끝난 뒤 재모집하면 이전 거래 기록을 보존하면서 새 지원서에 대한 계약을 만들 수 있다. 선정 이후의 대화·제안·서명·진행 기록·납품은 계약 단위로 분리한다. 테스트 대금은 검수 승인 후 모의 정산하거나 정산 전에 전액 환불한다.
 
-이 문서는 로컬 소스의 Prisma 모델과 PostgreSQL 마이그레이션 기준이다. AWS의 적용 현황과 운영 데이터는 별도 확인 대상이다.
+2026년 12월 30일 · v1.0 · 앱 `72dfbb2` 기준. 이 문서는 제출용 ERD의 편집 원본이다. Prisma 모델 35개와 PostgreSQL 마이그레이션 21건을 대조했다. 아래 수치는 로컬 소스 기준이며 AWS 적용 현황과 운영 데이터는 별도로 확인한다.
 
 [API 명세](./api.md) · [Prisma 모델](../prisma/schema) · [초기 테이블 정의](../prisma/migrations/202612280001_initial/migration.sql) · [전체 마이그레이션](../prisma/migrations) · [업무별 권한](../prisma/migrations/202612280007a_authorization/migration.sql)
 
 ## ERD 읽는 법
 
-모든 그림은 PostgreSQL의 실제 테이블명과 주요 열을 쓴다. 같은 이름은 같은 테이블이다. `||`는 반드시 하나, `o|`는 없거나 하나, `o{`는 0개 이상이다. PK는 기본 키, FK는 외래 키, UK는 해당 열의 단독 고유 제약이다. 여러 열이 같은 기본 키를 구성할 때 각 열에 PK를 표시한다.
+회원 간 거래에서는 공고(`projects`)에 낸 지원서(`applications`)가 선정되면 계약(`contracts`)이 생긴다. 직접 의뢰를 수락해도 지원서를 거쳐 같은 계약 절차로 합류한다. 서명과 결제(`payments`) 후 납품을 승인하면 정산(`settlements`)과 후기(`reviews`)로 이어진다. 예시 상대와 혼자 진행하는 거래는 `practice_trades` 한 곳에서 처리한다.
+
+| 업무별 관계도 | 테이블 | 외래 키 | RLS 정책 | 확인할 내용 |
+| --- | ---: | ---: | ---: | --- |
+| [회원, 인증과 프로필](#회원-인증과-프로필) | 7 | 5 | 7 | 회원과 프로필, 아바타, 포트폴리오 |
+| [공고와 지원](#공고와-지원) | 5 | 9 | 12 | 지원과 공고에서 계약으로 이어지는 두 외래 키 포함 |
+| [직접 의뢰와 개인 거래](#직접-의뢰와-개인-거래) | 2 | 5 | 4 | 회원 간 수락과 예시 거래의 경계 |
+| [협상, 계약 서명과 납품](#협상-계약-서명과-납품) | 6 | 10 | 14 | 계약 당사자, 제안·서명·납품 버전 |
+| [계약 전 문의와 메시지함](#계약-전-문의와-메시지함) | 3 | 5 | 7 | 공고·프로필 문의와 읽음 위치 |
+| [채팅, 제안과 첨부](#채팅-제안과-첨부) | 3 | 4 | 7 | 계약 대화와 파일, 제안 연결 |
+| [테스트 결제, 정산과 상호 평가](#테스트-결제-정산과-상호-평가) | 5 | 8 | 13 | 결제 복구, 환불, 정산, 후기 |
+| [관리 권한과 신고](#관리-권한과-신고) | 4 | 5 | 10 | 담당 권한, 회원 제한과 처리 이력 |
+| **합계** | **35** | **51** | **74** | **업무 테이블 31개에 RLS 적용, 인증 테이블 4개는 별도 관리** |
+
+- 같은 테이블이 여러 그림에 나와도 열을 정의한 그림에서만 테이블과 정책 수를 센다. 외래 키는 선을 그린 곳에서 한 번씩 센다. 각 선의 이름은 오른쪽 테이블의 외래 키 열이다.
+- `||`는 반드시 하나, `|o` 또는 `o|`는 없거나 하나, `o{`는 0개 이상이다. 예를 들어 `contracts |o--o| invitations`는 한 계약에 직접 의뢰가 최대 한 건이고 의뢰에도 연결된 계약이 최대 한 건이라는 뜻이다.
+- PostgreSQL의 실제 테이블명과 주요 열을 쓴다. PK는 기본 키, FK는 외래 키, UK는 단일 열 고유 제약이다. 여러 열로 구성된 기본 키는 각 열에 PK를 붙인다. 복합 고유 제약과 특정 조건에서만 중복을 막는 부분 고유 인덱스는 본문에서 설명한다.
+- 외래 키 51개 중 `inquiries.project_id`, `invitations.contract_id`, `chat_messages.offer_id` 세 열은 비워 둘 수 있다. 나머지 48개는 필수다. 부모 행 하나에 자식 행이 최대 하나인 관계는 10개다.
 
 ### 회원, 인증과 프로필
 
 ```mermaid
 erDiagram
-    users ||--o{ sessions : signs_in
-    users ||--o{ accounts : connects
-    users ||--o| profiles : completes
-    profiles ||--o{ portfolio_items : owns
-    profiles ||--o| profile_avatars : displays
+    users ||--o{ sessions : user_id
+    users ||--o{ accounts : user_id
+    users ||--o| profiles : user_id
+    profiles ||--o{ portfolio_items : user_id
+    profiles ||--o| profile_avatars : user_id
 
     users {
         text id PK
@@ -42,7 +59,7 @@ erDiagram
         text id PK
         text identifier
         text value
-        timestamptz expires_at
+        timestamp expires_at
     }
     profiles {
         text user_id PK, FK
@@ -78,15 +95,15 @@ Better Auth가 `users`, `accounts`, `sessions`, `verifications`를 관리한다.
 
 ```mermaid
 erDiagram
-    users ||--o{ projects : publishes
-    users ||--o{ applications : applies
-    users ||--o{ bookmarks : saves
-    users ||--o{ notifications : receives
-    projects ||--o{ bookmarks : bookmarked
-    projects ||--o{ applications : receives
-    projects ||--o{ estimates : estimates
-    applications ||--o| contracts : selected
-    projects ||--o{ contracts : records
+    users ||--o{ projects : owner_id
+    users ||--o{ applications : freelancer_id
+    users ||--o{ bookmarks : user_id
+    users ||--o{ notifications : recipient_id
+    projects ||--o{ bookmarks : project_id
+    projects ||--o{ applications : project_id
+    projects ||--o{ estimates : project_id
+    applications ||--o| contracts : application_id
+    projects ||--o{ contracts : project_id
 
     projects {
         text id PK
@@ -153,20 +170,72 @@ erDiagram
 
 `DRAFT → SCHEDULED → OPEN → MATCHED → IN_PROGRESS → COMPLETED`가 예약 공고의 정상 흐름이다. 즉시 모집 공고는 예약 단계를 건너뛴다. 모집 중 선정 없이 마감하면 `CLOSED`가 된다. 한 명을 선정할 때 그 지원서만 `ACCEPTED`로, 나머지 대기 지원서는 `REJECTED`로 바꾼다. 계약과 수신자별 알림까지 같은 트랜잭션에서 저장한 뒤에만 소켓으로 알린다.
 
+### 직접 의뢰와 개인 거래
+
+```mermaid
+erDiagram
+    projects ||--o{ invitations : project_id
+    users ||--o{ invitations : client_id
+    users ||--o{ invitations : freelancer_id
+    contracts |o--o| invitations : contract_id
+    users ||--o{ practice_trades : user_id
+
+    invitations {
+        text id PK
+        text project_id FK
+        text client_id FK
+        text freelancer_id FK
+        int project_version
+        text message
+        InvitationStatus status
+        text contract_id FK, UK
+        timestamptz created_at
+        timestamptz responded_at
+    }
+    practice_trades {
+        text id PK
+        text user_id FK
+        text kind
+        text target_id
+        text title
+        text counterpart
+        int amount
+        int duration
+        text scope
+        text status
+        int version
+        text signer
+        text order_id UK
+        text payment_key UK
+        boolean payment_pending
+        timestamptz paid_at
+        timestamptz settled_at
+        int fee
+        int net
+        int rating
+        int partner_rating
+    }
+```
+
+- [직접 의뢰](../prisma/migrations/202612280021_invitations/migration.sql)는 공고 작성자(`client_id`)와 수신자(`freelancer_id`)를 구분한다. `(project_id, freelancer_id, project_version)`이 고유해 같은 버전을 같은 사람에게 다시 보낼 수 없다. `invitations_one_pending_per_version`은 공고 버전마다 답변 대기 중인 의뢰를 최대 한 건으로 제한한다.
+- [수락 처리](../src/modules/direct-invitations/invitation.service.ts)는 기존 대기 지원서를 사용하거나 새로 만들고 계약을 연결한다. `ACCEPTED`일 때만 `contract_id`가 필수이고 나머지 상태에서는 비워 둔다. 일반 지원에서 시작한 계약에는 의뢰가 없어도 된다.
+- [개인 거래](../prisma/migrations/202612280020_dual_practice/migration.sql)의 유일한 외래 키는 소유 회원 `user_id`다. `target_id`는 지원(`APPLY`)한 공고 또는 직접 의뢰(`DIRECT`)한 프리랜서의 식별자다. [거래 시작](../src/modules/practice-trades/practice.service.ts) 때 대상을 확인하고 제목과 상대방 이름을 복사한다. 원본 공고, 상대 계정과 회원 간 계약에는 쓰지 않는다.
+- `practice_trades_open_target`은 `(user_id, kind, target_id)`별로 후기 작성 전(`status <> 'REVIEWED'`) 거래를 하나만 허용한다. 정산을 마쳐도 후기를 쓰기 전에는 기존 거래를 다시 연다. 주문 번호와 결제 키는 값이 있을 때 각각 고유하다. 예시 상대의 후기는 공개 평점에 합산하지 않는다.
+
 ### 협상, 계약 서명과 납품
 
 ```mermaid
 erDiagram
-    users ||--o{ contracts : client
-    users ||--o{ contracts : freelancer
-    contracts ||--o{ offers : negotiates
-    contracts ||--o{ signatures : signs
-    contracts ||--o{ deliveries : receives
-    contracts ||--o{ progress_entries : tracks
-    deliveries ||--o| revision_requests : revises
-    users ||--o{ offers : proposes
-    users ||--o{ signatures : signs
-    users ||--o{ deliveries : delivers
+    users ||--o{ contracts : client_id
+    users ||--o{ contracts : freelancer_id
+    contracts ||--o{ offers : contract_id
+    contracts ||--o{ signatures : contract_id
+    contracts ||--o{ deliveries : contract_id
+    contracts ||--o{ progress_entries : contract_id
+    deliveries ||--o| revision_requests : delivery_id
+    users ||--o{ offers : author_id
+    users ||--o{ signatures : signer_id
+    users ||--o{ deliveries : author_id
 
     contracts {
         text id PK
@@ -236,11 +305,11 @@ erDiagram
 
 ```mermaid
 erDiagram
-    users ||--o{ inquiries : hosts
-    users ||--o{ inquiries : joins
-    projects |o--o{ inquiries : concerns
-    inquiries ||--o{ inquiry_messages : stores
-    inquiries ||--o{ inquiry_reads : tracks
+    users ||--o{ inquiries : host_id
+    users ||--o{ inquiries : member_id
+    projects |o--o{ inquiries : project_id
+    inquiries ||--o{ inquiry_messages : inquiry_id
+    inquiries ||--o{ inquiry_reads : inquiry_id
 
     inquiries {
         text id PK
@@ -281,10 +350,10 @@ erDiagram
 
 ```mermaid
 erDiagram
-    contracts ||--o{ chat_messages : stores
-    contracts ||--o{ chat_reads : tracks
-    offers |o--o| chat_messages : references
-    chat_messages ||--o| chat_attachments : contains
+    contracts ||--o{ chat_messages : contract_id
+    contracts ||--o{ chat_reads : contract_id
+    offers |o--o| chat_messages : offer_id
+    chat_messages ||--o| chat_attachments : message_id
 
     chat_messages {
         text id PK
@@ -316,14 +385,14 @@ erDiagram
 
 ```mermaid
 erDiagram
-    contracts ||--o{ payments : attempts
-    contracts ||--o| settlements : settles
-    payments ||--o| settlements : funds
-    payments ||--o{ payment_events : reconciles
-    payments ||--o{ refunds : requests
-    contracts ||--o{ reviews : receives
-    users ||--o{ reviews : writes
-    users ||--o{ reviews : rated
+    contracts ||--o{ payments : contract_id
+    contracts ||--o| settlements : contract_id
+    payments ||--o| settlements : payment_id
+    payments ||--o{ payment_events : payment_id
+    payments ||--o{ refunds : payment_id
+    contracts ||--o{ reviews : contract_id
+    users ||--o{ reviews : author_id
+    users ||--o{ reviews : target_id
 
     payments {
         text id PK
@@ -369,6 +438,7 @@ erDiagram
         text contract_id FK
         text author_id FK
         text target_id FK
+        Role target_role
         int rating
         text comment
         text[] tags
@@ -384,6 +454,8 @@ erDiagram
 | 외부 대조   | 주문 번호와 결제 키가 일치해야 서버가 토스 상태를 재조회한다. 동기화 이벤트 식별자는 결제 ID·상태·마지막 거래 키를 조합한다. 환불 처리 이벤트는 환불 ID로 구분한다. 동일 ID 중복 삽입은 건너뛴다.                                                                     |
 | 상호 리뷰   | 서버가 계약 상대방을 대상으로 정한다. `(contract_id, author_id)`가 고유하고, 자기 평가와 범위를 벗어난 별점은 DB에서 차단한다. 허용 별점은 정수 1~5다.                                                                                                                |
 
+[후기 작성](../src/modules/contract-reviews/review.service.ts) 때 서버가 계약에서 상대방의 역할을 확인해 `reviews.target_role`을 기록한다. [역할별 후기 집계](../src/modules/profile/profile.service.ts)는 이 값이 없는 기존 후기에만 대상 회원의 최초 프로필 역할을 사용한다.
+
 [환불 처리](../src/modules/payments/refund.process.ts)는 토스에 취소를 요청하기 전에 기존 `payments` 행의 상태·확인 사유·수정 시각(`updated_at`)과 해당 환불의 처리 상태를 대조한다. 조건이 맞는 한 요청만 `check_reason`을 `CANCEL_IN_PROGRESS`로 바꾸고 `retry_at`에 1분 뒤 시각을 기록한다. 이후 서버가 중단되면 이 시각부터 같은 환불 ID로 결과를 다시 확인할 수 있다. [DB 제약](../prisma/migrations/202612280019_payment_check/migration.sql)은 확인 사유와 재시도 시각을 함께 기록하거나 함께 비우도록 한다.
 
 [결제 대조](../src/modules/payments/payment-sync.service.ts)에서 정산 후 전액 취소가 확인되면 `settlements`를 유지하고 `payment_events.result`에 `MISMATCH`를 남긴다. 일시적인 조회 오류가 풀려도 이 기록은 남는다. 계약 상세의 `needsCheck`와 거래 내역의 `canRequestRefund`, `canProcessRefund`는 조회할 때 계산하므로 별도 열에 저장하지 않는다.
@@ -392,11 +464,11 @@ erDiagram
 
 ```mermaid
 erDiagram
-    users ||--o{ admin_grants : receives
-    users ||--o| member_restrictions : restricted
-    users ||--o{ reports : files
-    users ||--o{ reports : reported
-    users ||--o{ audit_entries : acts
+    users ||--o{ admin_grants : user_id
+    users ||--o| member_restrictions : user_id
+    users ||--o{ reports : reporter_id
+    users ||--o{ reports : target_id
+    users ||--o{ audit_entries : actor_id
 
     admin_grants {
         text user_id PK, FK
@@ -437,17 +509,21 @@ erDiagram
 
 ## 행 수준 보안과 API 권한
 
+행 수준 보안(RLS)은 같은 쿼리를 실행해도 현재 요청자가 접근할 수 있는 행만 허용한다. 업무 테이블 31개의 정책 74개는 최종 마이그레이션까지의 `CREATE POLICY`를 세고 `ALTER POLICY`는 기존 정책의 변경으로 처리한 수다. 인증 테이블 4개는 [Better Auth 설정](../src/lib/auth.ts)과 [세션 검사](../src/middleware/auth.middleware.ts)를 거친다. [앱 계정의 SQL 권한](../prisma/migrations/202612280002_guards/migration.sql) 자체는 이 네 테이블을 회원별로 나누지 않는다.
+
 [실행 계정 설정](../src/lib/prisma.ts)에서 `withActor`는 인증된 ID를 `set_config('app.user_id', …, true)`로 현재 트랜잭션에만 넣는다. 업무 권한 검사는 마이그레이션 소유자와 분리한 `workbridge_app` 계정으로 수행한다. 테이블 소유자·슈퍼유저·RLS 우회 권한을 가진 계정은 이 검증에 사용하지 않는다.
 
 | 테이블                                                 | PostgreSQL 정책                                                                                                                         | Express가 추가로 검사하는 내용                                                                                      |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `bookmarks`                                            | `own_bookmarks`가 기존 행과 변경 후 행의 `user_id`를 모두 현재 사용자와 대조한다.                                                       | 세션의 프리랜서만 이용한다. 초안과 삭제한 공고는 저장할 수 없다.                                                    |
+| `bookmarks`                                            | [`own_bookmarks`](../prisma/migrations/202612280020_dual_practice/migration.sql)는 본인과 프로필 존재를 확인하고 저장할 공고가 초안이거나 삭제된 경우를 제외한다.                                                       | [기본 프로필이 있는 로그인 회원](../src/modules/bookmarks/bookmark.route.ts)이 이용한다. [저장 시](../src/modules/bookmarks/bookmark.service.ts) 본인 공고는 403, 초안·삭제한 공고는 404로 거절한다.                                                    |
 | `notifications`                                        | `read_notifications`와 `update_notifications`는 수신자 본인에게만 적용한다. 실행 계정은 `read_at`만 갱신할 수 있고 삭제 권한이 없다.    | 첫 읽음 시각만 기록한다. 커서도 수신자 소유인지 확인한다.                                                           |
 | `notifications` 생성                                   | `insert_notifications`는 다른 사람에게 생성할 수 있도록 `WITH CHECK (true)`다. 서버가 ID를 정하고 `createMany`로 반환 행 없이 저장한다. | 외부용 알림 생성 경로는 없다. 업무 서비스가 수신자·이벤트 키를 결정한다. 실행 계정의 연결 정보는 서버에만 보관한다. |
 | `users`, `accounts`, `sessions`, `verifications`       | Better Auth 관리 영역이다. 업무 테이블의 사용자별 RLS가 적용되지 않는다.                                                                | 세션 유효성, 회원 제한, 공개·관리 응답에 필요한 필드만 선택한다.                                                    |
 | `profiles`, `profile_avatars`, `portfolio_items`       | 프로필·사진은 조회 허용, 포트폴리오는 공개 또는 본인만 조회한다. 본인만 수정하며 역할 수정 권한은 없다.                                 | 공개 필드, 작업별 필수 항목, 파일 접근을 검사한다.                                                             |
 | `projects`, `estimates`                                | 비삭제 공개 공고 또는 소유자에게 조회를 허용한다. 견적은 소유자만 접근한다. 협상 결렬 직전에는 선정자에게 재모집·마감 전환을 허용한다.  | 삭제한 공고·견적을 제외하고 버전·모집 기간·기존 지원을 확인한다.                                                    |
 | `applications`                                         | 지원자와 공고 작성자가 조회한다. 본인 지원만 생성한다. 선정자의 협상 종료 시 수락 상태를 거절로 바꾸는 예외가 있다.                     | 프리랜서 프로필과 중복·마감·선정 여부를 확인한다.                                                                   |
+| `invitations` | 발신·수신자만 조회한다. 공고 작성자는 발송·철회하고 수신자는 거절할 수 있다. 수락은 `wb_accept_invitation`에서 따로 처리한다. | 발송 대상, 필수 프로필과 기존 지원 이력을 검사한다. 응답 전 공고를 잠그고 모집 기한과 버전을 확인한다. |
+| `practice_trades` | `practice_owner`가 본인 행만 허용한다. 실행 계정에는 조회·추가와 지정한 열의 수정만 허용한다. | 소유자와 거래 단계·버전·결제 확인 여부를 검사한다. |
 | `contracts`, `offers`, `signatures`                    | 계약 당사자와 정산·환불 권한 보유자가 계약을 읽는다. 제안·서명은 당사자 전용이며 제안자는 자기 제안에 응답할 수 없다.                   | 계약 상세·PDF와 제안·서명에는 당사자 조건과 현재 버전을 확인한다.                                                   |
 | `inquiries` | 조회·생성 정책 2개. 두 참여자만 조회한다. 공고 작성자가 먼저 문의할 때는 모집 중인 본인 공고의 검토 중인 지원서가 필요하다. 프로필 문의는 공개 프리랜서를 대상으로 한다. | 로그인·기본 프로필·상대방과 대상의 상태를 확인한다. 본인에게는 문의할 수 없다. |
 | `inquiry_messages` | 조회·발송 정책 2개. 참여자가 본인 명의로만 보낸다. 공고 문의는 모집 중에만 발송할 수 있다. | 메시지 순번과 중복을 검사한다. 원본과 미리보기를 열기 전에 해당 대화 참여 여부를 다시 확인한다. |
@@ -455,7 +531,7 @@ erDiagram
 | `chat_messages`, `chat_attachments`, `chat_reads`      | 당사자만 대화를 읽으며 첨부는 해당 메시지에 귀속한다. 읽음 위치는 본인만 변경한다.                                                      | 종료 후 발송 차단, 파일 형식·용량, 순번·요청 ID와 읽음 위치를 확인한다.                                             |
 | `progress_entries`, `deliveries`, `revision_requests`  | 당사자만 조회한다. 수행자가 진행률과 납품을 등록하고 의뢰인이 수정을 요청한다.                                                          | 보관 상태, 최신 납품과 중복 요청을 확인한다.                                                                        |
 | `payments`, `refunds`, `payment_events`, `settlements` | 당사자 및 정산·환불 권한 보유자가 조회한다. 결제·정산 기록은 의뢰인 문맥에서 변경하며 별도 정책으로 담당자의 환불 처리 시작을 허용한다. | 관리 권한·본인 결제 처리 금지, 계약액과 PG 조회 결과, 중복 환불·정산을 검사한다.                                    |
-| `reviews`                                              | 공개 조회와 완료한 계약의 상대방에 대한 본인 작성만 허용한다.                                                                           | 작성자 역할별 허용 태그와 중복 후기를 검사한다.                                                                     |
+| `reviews`                                              | 공개 조회와 완료한 계약의 상대방에 대한 본인 작성만 허용한다.                                                                           | 작성자 역할별 허용 태그와 중복 후기를 검사하고 평가 대상의 계약상 역할을 서버가 정한다.                                                                     |
 | `admin_grants`, `member_restrictions`                  | 실행 계정은 본인 권한만 읽을 수 있다. 회원 제한은 본인 또는 회원 담당자가 확인하며 담당자 본인의 제한 변경을 금한다.                    | 만료·회수 여부와 업무별 권한을 검사한다. 제한 시 세션을 폐기하고 관련 소켓을 끊는다.                                |
 | `reports` | 신고자는 본인 신고를 읽는다. 신고 담당자는 본인이 대상인 신고를 읽을 수 없고 본인이 신고자이거나 대상이면 수정할 수 없다. | [관리 목록](../src/modules/moderation/moderation.query.ts)에서 두 경우 모두 제외한다. 다음 단계와 공개할 결과를 확인하고 상태와 이력을 함께 저장한다. |
 | `audit_entries` | [기존 이력 정책](../prisma/migrations/202612280005_profile/migration.sql)과 [신고·회원 이력 제한 정책](../prisma/migrations/202612290001_moderation_audit/migration.sql)을 모두 적용한다. | 해당 업무 권한과 대상의 존재를 확인한다. 본인이 당사자인 신고와 본인 회원 이력은 제외하고 대상 ID와 행위 종류를 함께 대조한다. |
@@ -488,10 +564,4 @@ erDiagram
 
 ## 검증 범위
 
-[공고 보존](../tests/project-protection-integration.test.ts), [계약 전 문의와 메시지함](../tests/inquiry-integration.test.ts), [계약 채팅](../tests/chat-integration.test.ts), [거래](../tests/commerce-integration.test.ts), [회원·신고](../tests/moderation-integration.test.ts), [통계](../tests/metrics-integration.test.ts) 통합 테스트에서 역할별 API 접근과 주요 저장 결과를 확인할 수 있다. 테스트 준비와 정리는 격리된 DB의 소유자 권한을 사용하고 업무 요청은 앱 권한으로 수행한다. 그림은 마이그레이션을 설명하는 Mermaid 원본이며 운영 DB에 해당 마이그레이션을 적용했다는 증빙이나 제출용 PDF는 별도로 확인해야 한다.
-
-## 통합 회원 확장
-
-- `invitations`는 공고와 발신 회원, 수신 회원을 연결한다. 같은 공고 버전에 대기 중인 의뢰는 하나다. 두 당사자만 읽을 수 있고 수락 시 하나의 계약에 연결한다.
-- `practice_trades`는 본인만 접근하는 개인 거래다. 예시 공고나 프로필에서 받은 조건을 저장하고 상대방의 계정에는 쓰지 않는다. 한 회원과 대상의 같은 유형에 미완료 거래는 하나다.
-- `reviews.target_role`은 상대방이 거래에서 맡은 역할이다. 기존 후기의 값이 비어 있으면 최초 프로필을 기준으로 집계한다. 개인 거래의 자동 후기는 이 집계에 포함하지 않는다.
+[공고 보존](../tests/project-protection-integration.test.ts), [직접 의뢰](../tests/invitations-integration.test.ts), [개인 거래 격리](../tests/market-demo.test.ts), [계약 전 문의와 메시지함](../tests/inquiry-integration.test.ts), [계약 채팅](../tests/chat-integration.test.ts), [거래](../tests/commerce-integration.test.ts), [회원·신고](../tests/moderation-integration.test.ts), [통계](../tests/metrics-integration.test.ts) 통합 테스트에서 역할별 API 접근과 주요 저장 결과를 확인할 수 있다. 테스트 준비와 정리는 격리된 DB의 소유자 권한을 사용하고 업무 요청은 앱 권한으로 수행한다.

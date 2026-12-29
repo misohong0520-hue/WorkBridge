@@ -1,10 +1,185 @@
 # WorkBridge 서버 인터페이스 명세
 
-이 문서는 격리 개발본의 [OpenAPI 명세](./openapi.json)와 Express 구현을 기준으로 한다. 현재 명세에는 94개 경로가 있으며, 같은 경로의 조회와 등록을 각각 세면 105개 작업이다. AWS에서 검증한 시점과 범위는 [운영 검증 기록](../../README.md#이전-운영-검증-기록-읽기)에서 별도로 확인한다.
+이 문서는 [서버 명세 원본](../src/openapi)과 Express 구현을 기준으로 한다. 먼저 작업별 권한과 처리 결과를 확인하고, 기능별 설명에서 입력 필드와 응답 형식, 실패 시 처리 방법을 찾는다. AWS에서 검증한 시점과 범위는 [운영 검증 기록](../../README.md#이전-운영-검증-기록-읽기)에서 별도로 확인한다.
 
 **로컬 API 서버는 `http://localhost:4000`이다.** 인증은 `/api/auth`, 업무 API는 `/api/v1`, 실시간 알림과 대화는 `/socket.io/`를 사용한다. 예를 들어 아래 표의 `GET /projects`는 `GET http://localhost:4000/api/v1/projects`다. 운영 호스트는 [workbridge.hongsik.blog](https://workbridge.hongsik.blog)다.
 
 [Express 진입점](../src/app.ts) · [인증 설정](../src/lib/auth.ts) · [오류 처리](../src/middleware/error.middleware.ts) · [테이블과 RLS](./erd.md)
+
+## HTTP 작업별 권한과 처리 결과
+
+[OpenAPI](./openapi.json)에 등록한 **94개 경로, 105개 작업**을 메서드별로 표시했다. WorkBridge 화면에서 쓰는 Better Auth 인증 6개와 Express 업무 API 99개를 구분한다. [요청 예시](#요청-예시)에서 각 작업의 본문과 쿼리를 확인할 수 있다. 실시간 이벤트 6개는 [별도 표](#실시간-이벤트와-재연결)에서 다룬다.
+
+- **경로** · `{id}`와 상세 설명의 `:id`는 같은 자리다. 실제 호출에는 해당 리소스의 ID를 넣는다. `/api/v1` 아래의 업무는 [Express 진입점](../src/app.ts)에서 해당 라우터로 전달된다.
+- **권한** · 공개와 세션 불필요로 표시한 업무 외에는 로그인해야 한다. 기본 프로필은 첫 활동을 등록한 상태다. 의뢰인과 프리랜서는 각 거래에서 맡은 역할이며, 관리 권한은 [유효한 별도 부여 기록](../src/middleware/admin.middleware.ts)으로 확인한다.
+- **실패** · 주요 상태만 표시했다. 로그인 필수 경로의 세션 누락은 401, 이용 제한이나 허용하지 않은 출처는 403이다. 공통 오류와 요청 제한은 [요청과 응답 규칙](#요청과-응답-규칙)을 따른다. OAuth의 302는 이동을 뜻하므로 복귀 주소에서 성공 여부를 구분한다.
+
+[의뢰·체험](#통합-회원의-거래) · [로그인](#1-로그인과-온보딩) · [프로필](#2-사용자와-포트폴리오) · [공고](#3-프로젝트와-북마크) · [지원·알림](#4-지원과-실시간-알림) · [견적·계약](#5-견적-제안과-양측-서명) · [결제·납품](#6-테스트-결제-납품과-상호-평가) · [환불·정산](#7-결제-상태-동기화와-전액-테스트-환불) · [신고·회원](#8-신고와-회원-관리)
+
+### 서비스 상태와 회원 인증
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/health` | 공개 | DB에 질의하고 연동 설정과 기능 상태를 반환 | 503 |
+| `POST /api/auth/sign-up/email` | 공개 | 회원·이메일 계정 생성 후 세션 쿠키 발급 | 400·422 |
+| `POST /api/auth/sign-in/email` | 공개 | 비밀번호 확인 후 세션 생성과 쿠키 발급 | 400·401 |
+| `POST /api/auth/sign-in/social` | 공개 · Google 설정 필요 | 인증 요청 상태를 저장하고 Google 이동 주소 반환 | 400·403·404 |
+| `GET /api/auth/callback/google` | Google 복귀 · 상태 검증 | 코드 교환 후 계정 확인, 세션 설정 및 화면 이동 | 302 오류 복귀 |
+| `GET /api/auth/get-session` | 공개 · 본인 쿠키 | 세션과 회원 또는 null 반환, 필요시 쿠키 갱신 | 429 |
+| `POST /api/auth/sign-out` | 현재 세션 | 쿠키 해제, 세션 삭제 시 해당 소켓 종료 | 403·429 |
+
+### 신고 처리와 회원 관리
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `POST /api/v1/reports` | 로그인 · 타인 신고 | 접수 상태로 신고 저장, 이용 제한은 별도 처리 | 400·404·409 |
+| `GET /api/v1/me/reports` | 로그인 · 본인 | 신고 내역과 신고자에게 공개한 결과 조회 | 400 |
+| `GET /api/v1/admin/reports` | REPORTS · 비당사자 | 본인 관련 건과 신고자 ID를 뺀 검토 목록 조회 | 400·403 |
+| `PATCH /api/v1/admin/reports/{id}` | REPORTS · 비당사자 | 허용된 다음 단계로 변경하고 처리 사유·이력 기록 | 400·403·404·409 |
+| `GET /api/v1/admin/members` | MEMBERS | 회원 검색, 이메일을 제외한 활동·제한 정보 조회 | 400·403 |
+| `PATCH /api/v1/admin/members/{id}/restriction` | MEMBERS · 타인 | 제한·해제와 이력 기록, 제한 시 세션·소켓 종료 | 400·403·404·409 |
+| `GET /api/v1/admin/reports/{id}/history` | REPORTS · 비당사자 | 신고 담당자와 조치 사유 등 이력 최대 100건 조회 | 403·404 |
+| `GET /api/v1/admin/members/{id}/history` | MEMBERS · 타인 | 회원의 이용 제한·해제 이력 최대 100건 조회 | 403·404 |
+
+### 본인 정보와 공개 프로필
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/me` | 로그인 · 본인 | 비공개 작업물, 활동별 누락 항목과 관리 권한 조회 | 401·403 |
+| `POST /api/v1/me/profile` | 로그인 · 본인 | 첫 활동과 기본 프로필 등록 | 400·409 |
+| `PATCH /api/v1/me/profile` | 본인 프로필 | 첫 활동을 유지하고 양쪽 활동 정보 수정 | 400·404 |
+| `POST /api/v1/me/avatar` | 기본 프로필 · 본인 | 이미지 검증·저장 후 공개 사진 주소 갱신 | 400·403·429·503 |
+| `GET /api/v1/avatars/{id}` | 공개 | 현재 사진 또는 S3 단기 주소로 이동 | 400·404·503 |
+| `GET /api/v1/clients/{id}` | 공개 · 공개 기준 충족 시 | 의뢰인 회사 정보와 받은 후기·평점 조회 | 400·404 |
+| `GET /api/v1/freelancers` | 공개 | 프리랜서 검색 결과와 전체 건수 조회 | 400 |
+| `GET /api/v1/freelancers/{id}` | 공개 · 공개 기준 충족 시 | 프리랜서 경력, 공개 작업물과 받은 후기·평점 조회 | 400·404 |
+| `POST /api/v1/me/portfolio` | 기본 프로필 · 본인 | HTTPS 링크 또는 파일 한 건 저장, 기본 비공개 | 400·403·429·503 |
+| `PATCH /api/v1/me/portfolio/{id}` | 기본 프로필 · 소유자 | 작업물 공개 여부 변경, 기존 서명 주소는 만료까지 유효 | 400·403·404·429 |
+| `GET /api/v1/portfolio/{id}/file` | 공개 항목 또는 소유자 | 첨부 파일 반환 또는 90초 유효한 S3 주소로 이동 | 400·404·503 |
+
+### 공고와 북마크 추천
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/projects` | 공개 | 조건별 공고 최대 10건과 전체 건수 조회 | 400 |
+| `POST /api/v1/projects` | 기본 프로필 | 본인 명의의 비공개 초안 생성 | 400·403 |
+| `GET /api/v1/projects/{id}` | 공개 · 초안은 작성자 | 공고 상세 조회, 연결된 계약 ID는 당사자에게만 제공 | 400·404 |
+| `PATCH /api/v1/projects/{id}` | 기본 프로필 · 작성자 | 허용된 조건 수정 후 버전 증가, 지원 후 예산·마감 고정 | 400·403·404·409 |
+| `DELETE /api/v1/projects/{id}` | 기본 프로필 · 작성자 | 지원 이력 없는 공고에 삭제 시각 기록, 노출 중단 | 403·404·409 |
+| `POST /api/v1/projects/{id}/publish` | 초안 작성자 · 의뢰인 정보 완비 | 모집 시작 또는 예약으로 전환하고 버전 증가 | 400·403·404·409 |
+| `POST /api/v1/projects/{id}/close` | 기본 프로필 · 작성자 | 모집 마감, 대기 지원 거절, 의뢰인과 전체 지원자 알림 | 403·404·409 |
+| `GET /api/v1/me/projects` | 기본 프로필 · 본인 | 초안을 포함한 내 공고를 최근 수정순으로 조회 | 401·403 |
+| `PUT /api/v1/bookmarks/{projectId}` | 기본 프로필 · 타인 공고 | 공개 공고 북마크 저장, 중복 요청은 기존 상태 유지 | 400·403·404 |
+| `DELETE /api/v1/bookmarks/{projectId}` | 기본 프로필 · 본인 | 내 북마크 해제, 이미 해제한 경우에도 같은 결과 반환 | 400·403 |
+| `GET /api/v1/me/bookmarks` | 기본 프로필 · 본인 | 삭제된 공고와 초안을 제외하고 최근 저장순 조회 | 401·403 |
+| `GET /api/v1/me/recommendations` | 기본 프로필 · 본인 | 본인 공고와 이미 지원한 공고를 뺀 추천 최대 10건 조회 | 401·403 |
+| `GET /api/v1/projects/{id}/related` | 공개 공고 | 분야나 기술이 겹치는 모집 공고 최대 3건과 추천 이유 조회 | 400·404 |
+
+### 지원과 알림 및 운영 통계
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/projects/{id}/applications` | 기본 프로필 · 공고 작성자 | 해당 공고의 지원서와 지원자 정보 조회 | 403·404 |
+| `POST /api/v1/projects/{id}/applications` | 프리랜서 정보 완비 · 타인 공고 | 대기 지원서 저장 후 공고 작성자에게 알림 | 400·403·404·409 |
+| `GET /api/v1/me/applications` | 기본 프로필 · 본인 | 본인 지원서와 처리 상태, 연결된 계약 번호 조회 | 401·403 |
+| `POST /api/v1/applications/{id}/accept` | 기본 프로필 · 공고 작성자 | 한 명 선정, 다른 대기자 거절, 계약 생성과 결과 알림 | 403·404·409 |
+| `POST /api/v1/applications/{id}/reject` | 기본 프로필 · 공고 작성자 | 거절과 사유 기록, 해당 대기 의뢰도 철회하고 알림 | 400·403·404·409 |
+| `GET /api/v1/notifications` | 로그인 · 수신자 | 알림 최대 20건과 미확인 수, 다음 커서 조회 | 400·401 |
+| `PATCH /api/v1/notifications/read-all` | 로그인 · 수신자 | 기준까지 읽음 기록, 변경 시 다른 탭에도 한 번 전송 | 400·404 |
+| `PATCH /api/v1/notifications/{id}/read` | 로그인 · 수신자 | 최초 읽음 시각 유지, 변경 시 해당 회원에게만 전송 | 400·404 |
+| `GET /api/v1/admin/metrics` | METRICS | 기간·자료별 집계와 선택한 직전 기간 비교 반환 | 400·403·500 |
+
+### 진행 기록과 견적
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `POST /api/v1/contracts/{id}/progress` | 계약 프리랜서 | 진행률·메모 저장 후 의뢰인 알림, 100%도 정산은 별도 | 400·403·404·409 |
+| `GET /api/v1/contracts/{id}/progress` | 계약 당사자 | 최신순으로 진행 이력 조회 | 404 |
+| `POST /api/v1/deliveries/{id}/revisions` | 계약 의뢰인 | 최신 납품에 수정 요청 저장, 단계 변경과 상대방 알림 | 400·403·404·409 |
+| `GET /api/v1/projects/{id}/estimate-scope` | 기본 프로필 · 초안 작성자 | 분석 후보와 수량 확인 목록 조회, 외부 호출 없음 | 404·422 |
+| `POST /api/v1/projects/{id}/estimates` | 기본 프로필 · 초안 작성자 | Codex 분석과 합계 검증 후 견적 저장 또는 재사용 | 404·409·422·429·502·503·504 |
+| `GET /api/v1/projects/{id}/estimates` | 기본 프로필 · 공고 작성자 | 최신 견적 요약 10건과 다음 커서 조회 | 400·404 |
+| `GET /api/v1/estimates/{id}` | 기본 프로필 · 공고 작성자 | 저장된 항목과 합계를 검증해 견적 상세 반환 | 404·422 |
+| `POST /api/v1/estimates/{id}/apply` | 기본 프로필 · 초안 작성자 | 해당 버전의 예산 갱신, 버전 증가와 적용 시각 기록 | 404·409·422 |
+
+### 협상과 계약 이행
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `POST /api/v1/offers/{id}/reject` | 최신 제안 수신자 | 거절 시각 기록과 제안자 알림, 협상은 유지 | 403·404·409 |
+| `POST /api/v1/contracts/{id}/end-negotiation` | 체결 전 계약 당사자 | 협상 종료와 선정 취소, 재모집 또는 마감 후 양측 알림 | 400·404·409 |
+| `POST /api/v1/projects/{id}/cancel` | 체결 전 공고 작성자 | 사유 기록, 공고 취소와 대기 지원 거절 또는 협상 종료, 당사자 알림 | 400·403·404·409 |
+| `GET /api/v1/contracts/{id}/pdf` | 계약 당사자 · 양측 서명 완료 | 양측 서명과 계약 문안을 담은 PDF 생성 | 401·404·409 |
+| `GET /api/v1/contracts` | 로그인 · 당사자 | 본인이 참여한 계약 목록 조회 | 401·403 |
+| `GET /api/v1/contracts/{id}` | 계약 당사자 | 제안·서명 정보와 납품·결제·후기 조회, 자필 그림 제외 | 404 |
+| `POST /api/v1/contracts/{id}/offers` | 협상·서명 중인 당사자 | 버전 증가와 합의 초기화, 새 제안·대화 저장 및 알림 | 400·404·409 |
+| `POST /api/v1/offers/{id}/accept` | 최신 제안 수신자 | 수락 기록, 계약 문안 생성과 서명 단계 전환, 제안자 알림 | 403·404·409 |
+| `POST /api/v1/contracts/{id}/signatures` | 계약 당사자 | 현재 버전에 서명, 첫 서명은 상대에게, 체결 시 양측에 알림 | 400·404·409 |
+| `POST /api/v1/contracts/{id}/deliveries` | 계약 프리랜서 | 납품 이력 추가, 검수 대기로 전환하고 의뢰인 알림 | 400·403·404·409 |
+| `POST /api/v1/contracts/{id}/complete` | 계약 의뢰인 | 최신 납품 승인, 계약·공고 완료와 모의 정산 및 알림을 한 번 처리 | 400·403·404·409 |
+| `POST /api/v1/contracts/{id}/reviews` | 완료 계약의 당사자 | 상대 역할별 후기 한 번 저장, 평점 반영과 상대방 알림 | 400·404·409 |
+
+### 테스트 주문과 승인
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `POST /api/v1/contracts/{id}/orders` | 체결 계약의 의뢰인 | 전액 주문 발급 또는 재사용, 만료된 토스 주문은 조회 후 교체 | 403·404·409·502·503 |
+| `GET /api/v1/payments/{orderId}` | 주문 의뢰인 | 결제 키를 제외한 주문 상태 조회, 외부 호출 없음 | 400·404 |
+| `POST /api/v1/payments/confirm` | 주문 의뢰인 | 중복 승인 차단, 보관 확정 시 거래 진행과 양측 알림 | 400·404·409·503 |
+| `POST /api/v1/payments/{orderId}/reconcile` | 주문 의뢰인 | 미확정 주문 조회, 보관 확정 시 거래 진행과 양측 알림 | 400·404·409·503 |
+
+### 메시지함과 대화
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/inbox` | 로그인 · 참여자 | 문의·계약 대화와 안 읽은 상대 메시지 수 조회, 읽음은 유지 | 401·403 |
+| `POST /api/v1/inquiries` | 기본 프로필 · 타인에게 문의 | 공고·프로필·지원서의 문의 개설 또는 재개, 거래 생성 없음 | 400·403·404·409 |
+| `GET /api/v1/contracts/{id}/messages` | 계약 당사자 | 대화 최대 40건과 양측 읽음 위치, 읽기 전용 여부 조회 | 400·404 |
+| `POST /api/v1/contracts/{id}/messages` | 계약 당사자 · 쓰기 가능 | 새 메시지 저장 후 양측에 변경 전송, 같은 요청은 재사용 | 400·404·409 |
+| `PATCH /api/v1/contracts/{id}/messages/read` | 계약 당사자 | 확인 순번을 앞으로 옮긴 경우에만 양측에 전송 | 400·404 |
+| `POST /api/v1/contracts/{id}/attachments` | 계약 당사자 · 쓰기 가능 | 파일 검증·저장과 메시지 등록, 새 메시지만 양측에 전송 | 400·404·409·429·503 |
+| `GET /api/v1/attachments/{id}/file` | 계약 당사자 | 첨부 또는 이미지 미리보기 반환, S3는 단기 주소로 이동 | 400·404·503 |
+| `GET /api/v1/inquiries/{id}/messages` | 기본 프로필 · 문의 참여자 | 대화 최대 40건과 읽음 위치, 상대와 공고 정보 조회 | 400·403·404 |
+| `POST /api/v1/inquiries/{id}/messages` | 기본 프로필 · 열린 문의 참여자 | 새 메시지 저장 후 양측에 변경 전송, 같은 요청은 재사용 | 400·403·404·409 |
+| `PATCH /api/v1/inquiries/{id}/messages/read` | 기본 프로필 · 문의 참여자 | 확인 순번이 커질 때만 기록하고 양측에 전송 | 400·403·404 |
+| `POST /api/v1/inquiries/{id}/attachments` | 기본 프로필 · 열린 문의 참여자 | 파일과 메시지 저장 후 양측에 전송, 재전송은 파일 내용도 대조 | 400·403·404·409·429·503 |
+| `GET /api/v1/inquiry-attachments/{id}/file` | 기본 프로필 · 문의 참여자 | 첨부 또는 이미지 미리보기 반환, S3는 단기 주소로 이동 | 400·403·404·503 |
+
+### 거래 원장과 환불 및 결제 통지
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/me/payments` | 로그인 · 본인 의뢰 거래 | 승인액·환불액·순지출과 주문별 내역 조회 | 400·401 |
+| `GET /api/v1/me/earnings` | 로그인 · 본인 수행 거래 | 보관액·환불과 모의 정산액·수수료·순지급액 조회 | 400·401 |
+| `GET /api/v1/admin/settlements` | SETTLEMENTS 또는 REFUNDS | 주문 대조 결과와 환불 처리 이력, 불일치 내역 조회 | 400·403 |
+| `POST /api/v1/payments/{orderId}/refunds` | 주문 의뢰인 · 정산 전 | 전액 환불 요청 저장과 양측 알림, 납품·정산 보류 | 400·404·409·503 |
+| `POST /api/v1/admin/refunds/{id}/process` | REFUNDS · 타인 주문 | 감사 기록, 전액 취소 처리와 결과 확인 후 양측 알림 | 403·404·409·502·503 |
+| `POST /api/v1/admin/settlements/{orderId}/reconcile` | SETTLEMENTS | 사유와 담당자 기록, 토스 재조회 후 승인·환불 상태 대조 | 400·403·404·409·502·503 |
+| `POST /api/v1/webhooks/toss` | 세션 불필요 · 주문과 키 대조 | 일치 시 토스 재조회, 승인·취소 상태 반영과 중복 알림 차단 | 400·429·502·503 |
+
+### 직접 의뢰
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/me/invitations` | 로그인 · 의뢰 당사자 | 본인이 주고받은 직접 의뢰 전체 조회 | 401·403 |
+| `GET /api/v1/me/invitations/history` | 로그인 · 의뢰 당사자 | 방향·상태별 직접 의뢰 최대 10건과 다음 커서 조회 | 400·401 |
+| `POST /api/v1/invitations` | 공고 작성자 · 의뢰인 정보 완비 | 모집 중인 본인 공고의 의뢰 저장과 수신자 알림 | 400·403·404·409 |
+| `POST /api/v1/invitations/{id}/accept` | 의뢰 수신자 · 프리랜서 정보 완비 | 선정과 계약 생성, 다른 대기자 거절, 발신자와 탈락자 알림 | 403·404·409 |
+| `POST /api/v1/invitations/{id}/decline` | 기본 프로필 · 의뢰 수신자 | 대기 의뢰를 거절하고 발신자에게 알림, 계약 생성 없음 | 403·404·409 |
+| `POST /api/v1/invitations/{id}/withdraw` | 기본 프로필 · 의뢰 발신자 | 대기 의뢰를 철회하고 수신자에게 알림, 계약 생성 없음 | 403·404·409 |
+
+### 개인 체험 거래
+
+| 메서드와 전체 경로 | 권한 | 처리 결과와 부수 효과 | 주요 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/practice` | 로그인 · 본인 | 본인 체험 거래만 최근 수정순으로 조회 | 401·403 |
+| `POST /api/v1/practice` | 로그인 · 예시 대상 한정 | 개인 거래 시작 또는 같은 방식의 진행 건 재개 | 400·404·409·429 |
+| `GET /api/v1/practice/{id}` | 로그인 · 본인 | 본인의 체험 거래 상세 조회, 결제 키 제외 | 401·404 |
+| `GET /api/v1/practice/{id}/pdf` | 본인 · 체험 계약 서명 완료 | 본인 이름과 예시 상대의 자동 서명을 구분해 PDF 생성 | 401·404·409 |
+| `POST /api/v1/practice/{id}/actions` | 로그인 · 본인 | 단계별 서명·모의 결제·납품·검수·후기 중 하나 기록, 버전 증가 | 400·404·409 |
+| `POST /api/v1/practice/{id}/order` | 본인 · 체험 계약 서명 완료 | 토스 테스트 주문 번호·시각 저장 또는 유효 주문 재사용 | 400·404·409·429·503 |
+| `POST /api/v1/practice/{id}/confirm` | 체험 주문 소유자 | 금액 대조 후 토스 승인, 미확정이면 새 결제 보류 | 400·404·409·429·503 |
+| `POST /api/v1/practice/{id}/reconcile` | 체험 주문 소유자 | 토스 승인 결과만 재조회, 성공 시 진행·거절 확정 시 주문 해제 | 404·409·429·503 |
 
 ## 통합 회원의 거래
 
@@ -15,12 +190,18 @@
 | `POST /invitations` | 내 모집 공고의 `projectId`, 확인한 `projectVersion`, 수신자 `freelancerId`, 앞뒤 공백을 뺀 `message`(1~1,000자)를 받는다. 의뢰와 수신자 알림을 저장하고 201과 `{id}`를 반환한다. |
 | `GET /me/invitations` | 기존 클라이언트용으로 본인이 주고받은 내역 전체를 배열로 반환한다. 각 항목은 아래 이력 조회와 같은 정보를 담는다. |
 | `GET /me/invitations/history` | `direction?`, `status?`, `cursor?`로 내 의뢰를 조회한다. 응답은 `{items, nextCursor}`이며 한 번에 최대 10건이다. |
-| `POST /invitations/:id/accept`, `decline`, `withdraw` | 수신자는 수락·거절, 발신자는 취소할 수 있다. 수락하면 `{contractId}`를, 나머지 두 요청에는 `{contractId: null}`을 반환한다. |
-| `POST /practice` | 기존 예시 공고(01~24번) 지원과 예시 프로필(01~20번) 직접 의뢰에 한해 본인 기록을 만든다. 같은 대상에 같은 방식으로 진행 중인 건이 있으면 해당 건을 반환한다. 새 거래를 시작할 때 대상이 DB에 없으면 404를 반환한다. |
-| `GET /practice`, `GET /practice/:id` | 본인 목록 또는 상세만 반환한다. 결제 키는 응답에 포함하지 않는다. |
+| `POST /invitations/:id/accept` | 프리랜서 필수 정보를 채운 수신자가 수락한다. 공고 선정과 계약 생성을 함께 처리하고 `{contractId}`를 반환한다. |
+| `POST /invitations/:id/decline` | 수신자가 거절한다. `DECLINED`와 응답 시각 기록 후 발신자에게 알리고 `{contractId:null}`을 반환한다. |
+| `POST /invitations/:id/withdraw` | 발신자가 철회한다. `WITHDRAWN`과 응답 시각 기록 후 수신자에게 알리고 `{contractId:null}`을 반환한다. |
+| `POST /practice` | `{kind,targetId,amount,duration,scope}`로 예시 공고(01~24번)에 지원(`APPLY`)하거나 예시 프로필(01~20번)에 직접 의뢰(`DIRECT`, `title` 추가)한다. 같은 대상·방식으로 진행 중인 건을 재사용한다. 새 건의 대상이 없거나 본인이면 404다. |
+| `GET /practice`, `GET /practice/:id` | 본인 목록 또는 상세만 반환한다. [개인 거래 응답](../src/modules/practice-trades/practice.schema.ts)은 `status,version,paymentPending,delivery,fee,net` 등을 담는다. 결제 키는 제외한다. |
 | `GET /practice/:id/pdf` | 서명을 마친 본인만 [개인 거래 계약서](../src/modules/practice-trades/practice.pdf.ts)를 `WorkBridge-practice-contract.pdf`로 내려받는다. 계약 번호·제목·금액·기간·업무 범위와 양측 역할을 담고 본인이 입력한 서명자 이름과 예시 상대의 자동 서명을 구분한다. 서명 시각은 따로 저장하지 않아 표시하지 않는다. 결제 전부터 후기 작성 후까지 가능하다. 비회원은 401, 타인 또는 없는 거래는 404, 미서명은 409다. 응답은 `application/pdf`이며 `Cache-Control: private, no-store`를 지정한다. |
-| `POST /practice/:id/actions` | 버전과 현재 단계를 대조해 서명, 테스트 결제, 납품 또는 승인, 후기 순서로 진행한다. 수수료는 10%다. |
-| `POST /practice/:id/order`, `confirm`, `reconcile` | 서명 후 현재 `version`으로 토스 테스트 주문을 발급한다. 승인 시 `orderId`, `amount`, `paymentKey`를 확인한다. 개인 거래는 일반 결제 Webhook과 관리자 원장에 합치지 않는다. |
+| `POST /practice/:id/actions` | `{version,action}`으로 현재 단계를 확인한다. `SIGN`은 `name,consent:true`, `PAY`는 모의 결제, `DELIVER`는 지원자의 `message`, `APPROVE`는 의뢰인의 검수, `REVIEW`는 `rating,comment`를 사용한다. 갱신된 거래를 반환한다. |
+| `POST /practice/:id/order` | 서명 후 `{version}`으로 유효한 토스 테스트 주문을 재사용하거나 발급한다. 응답은 `{orderId,amount}`다. |
+| `POST /practice/:id/confirm` | `{orderId,amount,paymentKey}`를 검증한 뒤 토스에 승인을 요청하고 거래를 반환한다. 금액이나 주문 불일치는 400이다. |
+| `POST /practice/:id/reconcile` | 본문 없이 미확정 건을 재조회해 거래를 반환한다. 새 승인을 요청하지 않는다. |
+
+[개인 거래](../src/modules/practice-trades/practice.service.ts)는 결제 후 지원자라면 납품으로, 의뢰인이라면 예시 상대가 납품한 결과물의 검수로 넘어간다. 납품 또는 승인 시 수수료 10%와 순지급액을 계산한다. 거래와 후기는 본인 기록에만 남고 회원 간 거래의 Webhook이나 관리자 원장에는 합치지 않는다.
 
 같은 카드 승인 요청이 겹치면 먼저 접수한 요청만 결제사로 보낸다. `paymentPending: true`이면 새 주문과 바로 결제가 차단된다. `POST /practice/:id/reconcile`로 기존 주문을 확인한다. 실패가 확정되면 주문 정보를 해제하고 버전을 올린 뒤 409 `PAYMENT_DECLINED`를 반환한다. 이때 최신 거래를 열어 다시 결제할 수 있다. 응답을 기다리는 동안 주문이 바뀌면 409 `STAGE_CHANGED`를 반환하고 현재 주문을 유지한다.
 
@@ -53,18 +234,30 @@
 
 ## 1. 로그인과 온보딩
 
-이 표에만 인증 접두사를 포함한 전체 경로를 썼다. Better Auth가 인증 응답과 쿠키를 관리한다. 가입 뒤 역할을 선택하지 않은 사용자에게는 프로필 등록 화면을 보여 준다.
+Better Auth가 `/api/auth`의 인증 응답과 쿠키를 관리한다. 가입 뒤 첫 활동을 선택하지 않은 사용자에게는 프로필 등록 화면을 보여 준다.
 
 | 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
 | --- | --- | --- |
-| `POST /api/auth/sign-up/email` | 비회원. `{name,email,password}`. 비밀번호 8~128자 | 사용자·로그인 계정을 만들고 세션 쿠키를 설정한다. 이미 등록한 이메일은 다시 가입할 수 없다. |
-| `POST /api/auth/sign-in/email` | `{email,password}` | 인증된 사용자 정보와 세션 쿠키. 인증 실패 시 입장할 수 없다. |
-| `POST /api/auth/sign-in/social` | `{provider:"google",callbackURL}`. Google 자격증명이 설정된 서버만 허용 | Google 인증을 시작할 URL을 받는다. |
-| `GET /api/auth/callback/google` | Google이 보낸 `code`, `state` 또는 오류 | Better Auth가 요청 상태와 응답을 확인해 세션을 설정하고 콜백 주소로 이동시킨다. 잘못된 상태로 로그인할 수 없다. |
-| `GET /api/auth/get-session` | 현재 쿠키 | 사용자와 세션 정보 또는 `null`. |
-| `POST /api/auth/sign-out` | 로그인 세션 | 현재 세션과 쿠키를 해제한다. 해당 세션의 소켓만 종료한다. |
+| `POST /api/auth/sign-up/email` | 비회원. `{name,email,password}`. 비밀번호 8~128자 | `{user,token}`과 세션 쿠키. 사용자와 로그인 계정을 만든다. 이메일 중복은 422다. |
+| `POST /api/auth/sign-in/email` | `{email,password}` | `{user,token,redirect,url?}`과 세션 쿠키. 로그인 정보 불일치는 401이다. |
+| `POST /api/auth/sign-in/social` | `{provider:"google",callbackURL,errorCallbackURL?}`. Google 설정 필요 | `{redirect,url}`을 받으면 브라우저가 Google 인증을 시작한다. |
+| `GET /api/auth/callback/google` | Google이 보낸 `state`와 `code` 또는 `error` | 검증 후 302로 복귀한다. 성공하면 세션 쿠키를 설정한다. |
+| `GET /api/auth/get-session` | 현재 쿠키 | `{user,session}` 또는 `null`. |
+| `POST /api/auth/sign-out` | 현재 세션 쿠키 | `{success:true}`. 쿠키를 해제하고 삭제한 세션에 속한 소켓을 끊는다. |
 
 Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거친다. OAuth 토큰을 암호화해 저장하며 동일 이메일만으로 계정을 자동 연결하지 않는다. 이용 제한 중에는 세션 생성과 인증이 필요한 업무 요청을 차단한다.
+
+### Google 로그인 복귀 경로
+
+Google에 등록하는 운영 콜백은 `https://workbridge.hongsik.blog/api/auth/callback/google`이다. [가입·로그인 화면](../../frontend/src/features/auth/AuthForm.tsx)이 지정하는 `callbackURL`은 이 처리가 끝난 뒤 브라우저가 열 주소다. [복귀 경로 검사](../../frontend/src/features/auth/redirect.ts)를 통과한 내부 주소만 `next`에 담는다.
+
+| 콜백 입력 | 서버 처리와 화면 이동 |
+| --- | --- |
+| 유효한 `state`와 `code` | Google과 코드를 교환해 사용자 정보를 확인한다. 세션을 생성하면 `/onboarding`으로 이동한다. 예를 들어 `?next=%2Fcontracts`가 있으면 온보딩을 마친 뒤 계약 목록으로 돌아간다. |
+| 유효한 `state`와 `error=access_denied` | 동의 취소다. 화면이 지정한 `errorCallbackURL`에 따라 시작한 `/sign-in` 또는 `/sign-up`으로 돌아가 재시도 방법을 안내한다. |
+| `state` 누락 또는 검증 실패 | 새 세션을 만들지 않는다. 상태가 없으면 기본 오류 주소 `/sign-in?error=state_not_found`로 돌아간다. 계정 자동 연결이 차단된 경우의 `account_not_linked`와 구분한다. |
+
+콜백의 302 응답만으로 로그인 성공을 판단하지 않는다. 복귀 후 세션 조회로 회원을 확인한다. 검증 기록에는 토큰·쿠키·인증 코드와 전체 콜백 URL을 남기지 않는다.
 
 ## 2. 사용자와 포트폴리오
 
@@ -73,7 +266,7 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
 | --- | --- | --- |
 | `GET /health` | 공개 | DB 확인에 실패하면 503 `DATABASE_UNAVAILABLE`을 반환한다. 성공하면 `status: "ok"`, `aiProvider`, 설정 여부 `googleEnabled`, `aiEnabled`, `s3Enabled`, `tossEnabled`, 동작 가능 여부 `estimateEnabled`, `uploadEnabled`, `mockPaymentsEnabled`를 반환한다. 토스 설정 시 공개 테스트 키 `tossClientKey`를 포함한다. CLI나 외부 API를 호출하지 않는다. |
-| `GET /me` | 로그인 | `{id,name,image,email,profile,missingFields,permissions}`. 프로필에는 본인의 비공개 항목도 포함한다. 온보딩 전에는 `profile: null`이다. |
+| `GET /me` | 로그인 | `{id,name,image,email,profile,missingFields,missingClientFields,missingFreelancerFields,permissions}`. 첫 활동과 각 역할별로 빠진 항목을 구분한다. 프로필에는 본인의 비공개 작업물도 포함한다. 온보딩 전에는 `profile: null`이다. |
 | `POST /me/profile` | 로그인. `role`과 선택 프로필 필드 | 201, 새 프로필. 역할은 `CLIENT` 또는 `FREELANCER`다. 중복 생성은 409다. |
 | `PATCH /me/profile` | 본인. 아래 역할별 필드 중 하나 이상 | 수정된 프로필. 역할은 변경할 수 없다. |
 | `POST /me/avatar` | 프로필을 만든 본인. `file`로 PNG·JPEG·WebP 한 개, 최대 5 MiB | 공개 사진을 등록하거나 교체하고 캐시 갱신용 버전이 포함된 `{image}`를 돌려준다. |
@@ -120,8 +313,8 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | `GET /projects` | 공개. 아래 검색 조건 참조 | `{items: 공고[], total}`. 초안과 소프트 삭제한 공고를 제외하고 목록·전체 건수·지원자 수를 한 시점의 자료로 반환한다. |
 | `GET /projects/:id` | 공개. 초안은 작성자만 | 공고 한 건. 비공개 초안은 404다. |
 | `GET /projects/:id/related` | 비회원도 공개 공고로 조회 가능 | 일반 공고는 일반 공고끼리, 마켓 공고는 마켓 공고끼리 같은 분야 또는 공통 기술이 있는 모집 공고 최대 3건과 `recommendationReasons`를 반환한다. 현재 공고는 제외한다. |
-| `GET /me/projects` | 의뢰인 | 초안을 포함한 본인 공고 배열. 최근 수정순이다. |
-| `POST /projects` | 의뢰인. 위 공고 입력, `skills`는 선택 | 201, `DRAFT` 공고를 만든다. |
+| `GET /me/projects` | 기본 프로필을 등록한 회원 | 초안을 포함한 본인 공고 배열. 최근 수정순이다. |
+| `POST /projects` | 기본 프로필을 등록한 회원. 위 공고 입력, `skills`는 선택 | 201, `DRAFT` 공고를 만든다. 의뢰인 필수 정보는 게시할 때 검사한다. |
 | `PATCH /projects/:id` | 작성자. 공고 필드 한 개 이상과 `version?` | 초안·예약·모집 중 공고를 수정하고 버전을 올린다. 버전 불일치, 모집 시작 후 시작일 변경, 지원 이력이 있는 공고의 예산·마감 시각 변경은 409다. |
 | `POST /projects/:id/publish` | 작성자. 본문 없음 | 미래 시작일이면 `SCHEDULED`, 그 외에는 `OPEN`으로 바꾼다. 예산이 없거나 마감 시각이 지났으면 400이다. |
 | `POST /projects/:id/close` | 작성자. 본문 없음 | `CLOSED` 공고. 남은 대기 지원서를 일괄 거절하고 의뢰인과 기존 거절자를 포함한 지원자 전원에게 알린다. 기존 거절 사유는 유지한다. 예약·모집 중인 공고만 처리한다. |
@@ -151,9 +344,9 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 
 | 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
 | --- | --- | --- |
-| `POST /projects/:id/applications` | 프리랜서. `{amount,duration,message}`, 1~10억 원, 1~3,650일, 제안 1~5,000자 | 201, 대기 지원서. 의뢰인에게 알림을 보낸다. 중복·마감 후 지원은 409다. |
+| `POST /projects/:id/applications` | 프리랜서 필수 정보를 채운 회원. `{amount,duration,message}`, 1원~10억 원, 1~3,650일, 제안 1~5,000자 | 201, 대기 지원서. 의뢰인에게 알림을 보낸다. 본인 공고나 일반 회원의 예시 공고 지원은 403, 중복·마감 후 지원은 409다. |
 | `GET /projects/:id/applications` | 공고 작성자 | 해당 공고 지원서 배열. 다른 의뢰인의 접근은 403이다. |
-| `GET /me/applications` | 프리랜서 | 본인의 지원서 배열. |
+| `GET /me/applications` | 기본 프로필을 등록한 회원 | 본인의 지원서 배열. |
 | `POST /applications/:id/accept` | 공고 작성자 | `{contractId}`. 선택한 지원서를 수락하고 대기자 자동 거절·계약 생성·알림 기록을 함께 커밋한다. 중복 선정은 409다. |
 | `POST /applications/:id/reject` | 공고 작성자. `{reason?}`, 사유 최대 500자 | 거절된 지원서와 사유. 당사자에게 알린다. 처리한 지원서는 409다. |
 | `GET /notifications` | 로그인. `cursor?`는 직전 응답의 `nextCursor` | `{items,unreadCount,nextCursor}`. 목록 최대 20건과 전체 미확인 수는 같은 시점을 기준으로 한다. 마지막 커서는 `null`이다. 다른 사용자의 커서는 400이다. |
@@ -166,7 +359,11 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 
 `REVIEW_CREATED`는 목록과 개별 읽음 응답에서 수신자가 후기를 받은 역할의 공개 조건을 확인한다. 공개된 경우에는 해당 프로필의 `#reviews`, 공개되지 않으면 당사자 전용 `/contracts/:id`로 연결한다. 이미 읽은 후기도 클릭하면 개별 읽음 응답의 최신 `link`로 이동한다. 최초 읽음 시각은 바뀌지 않는다.
 
-[Socket.IO 서버](../src/realtime/socket.ts)는 연결 시 쿠키로 세션을 검증한다. 서버가 `user:{userId}`와 `session:{sessionId}` 룸을 지정한다. 브라우저가 수신자를 지정하거나 알림을 직접 생성하는 경로는 없다.
+### 실시간 이벤트와 재연결
+
+[Socket.IO 서버](../src/realtime/socket.ts)는 `/socket.io/` 연결 시 출처와 세션 쿠키를 확인한다. `Origin`이 있으면 웹 주소와 같아야 하며, 없으면 `Sec-Fetch-Site: cross-site` 요청을 거부한다. 세션을 연장하지 않고 만료·폐기·이용 제한 여부를 확인한 뒤 서버가 `user:{userId}`와 `session:{sessionId}` 룸을 지정한다. 브라우저가 수신자를 지정하거나 알림을 직접 생성하는 경로는 없다.
+
+아래 여섯 이벤트는 모두 [서버에서 브라우저로](../src/realtime/notification.socket.ts) 보낸다. 원문·파일·상대 개인정보는 실어 보내지 않는다. 예를 들어 `chat:changed`로 `{"contractId":"contract_1","sequence":7}`을 받으면 해당 계약의 메시지를 HTTP로 다시 읽는다.
 
 | 이벤트 | 수신 대상과 내용 | 복구와 갱신 |
 | --- | --- | --- |
@@ -177,7 +374,8 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | `chat:changed` | 두 계약 당사자에게 `{contractId,sequence}` | 메시지·첨부·제안 저장 후 메시지함과 대화, 관련 계약을 다시 조회한다. |
 | `chat:read` | 두 계약 당사자에게 `{contractId,sequence}` | 읽음 순번이 앞으로 이동하면 메시지함과 두 사람의 읽음 위치를 다시 조회한다. |
 
-현재 단일 서버에서 로그아웃이나 회원 이용 제한으로 세션을 폐기하면 연결 중인 해당 세션을 끊는다. 인증을 진행 중인 연결도 수신 그룹에 넣기 전까지 폐기와 만료를 확인한다. 같은 계정의 다른 유효한 로그인은 유지한다. 접속 중에도 최대 30초 간격으로 만료·세션 삭제·회원 제한을 재확인한다. 연결이 끊겨도 알림은 DB에 남는다. 재접속 시 목록과 미확인 수를 다시 요청하고 필요하면 다음 커서로 이어서 조회한다.
+- **전송과 복구** · 전송에 실패해도 이미 저장한 결과는 유지한다. [브라우저 구독](../../frontend/src/features/notifications/useNotifications.ts)은 연결 때마다 `GET /notifications`와 `GET /inbox`, 열린 대화와 거래 목록을 다시 조회한다. 같은 이벤트가 반복돼도 미확인 수를 직접 더하지 않는다. 새 알림 안내는 알림 ID로 구분한다.
+- **연결 종료** · 현재 단일 서버에서 로그아웃은 해당 세션만, 회원 제한은 그 회원의 모든 세션을 폐기한다. 수신 그룹에 들어가기 직전까지 폐기와 만료를 확인하며 연결 후에는 최대 30초 간격으로 세션과 제한을 재확인한다. 서버가 연결을 끊으면 브라우저가 해당 회원의 알림·대화 캐시를 비우고 로그인 상태를 다시 조회한다.
 
 ### 메시지함과 계약 전 문의
 
@@ -263,6 +461,8 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | `GET /attachments/:id/file` | 해당 계약 당사자. 이미지에 `preview=1`을 주면 인라인 표시 | 다운로드 파일 또는 S3 서명 URL로 302 이동한다. 제3자는 404다. |
 | `PATCH /contracts/:id/messages/read` | 당사자. `{sequence}`, 실제 메시지의 양수 순번 | `{readThrough}`. 본인이 읽은 위치를 앞으로만 갱신한다. |
 
+계약 대화에서 같은 작성자가 같은 `requestId`를 다시 쓰면 본문과 첨부 **유무**를 비교한다. 둘이 같으면 이전 메시지를 반환하고, 다르면 409다. 문의와 달리 계약 대화에서는 파일 내용까지 비교하지 않으므로 다른 첨부를 보내려면 새 `requestId`가 필요하다. [첨부 처리](../src/modules/chat/attachment.service.ts)는 DB 저장이 실패하거나 중복으로 판정되면 방금 업로드한 파일을 정리한다.
+
 ## 6. 테스트 결제, 납품과 상호 평가
 
 **실제 결제와 송금은 처리하지 않는다.** 주문 응답은 `{orderId,amount,provider,status,contractId}`다. `provider`는 토스페이먼츠 테스트 환경의 `TOSS` 또는 개발·테스트 환경에서 명시적으로 허용한 `MOCK`이다. PG 비밀키와 승인 키는 주문 응답에서 제외한다.
@@ -294,12 +494,19 @@ HTTP 200으로 결제 처리가 끝났다고 판단하면 안 된다. `CONFIRMIN
 
 | 메서드와 경로 | 입력과 권한 | 성공 결과와 부수 효과 |
 | --- | --- | --- |
-| `POST /webhooks/toss` | 세션 불필요. `{eventType:"PAYMENT_STATUS_CHANGED",data:{orderId,paymentKey}}` | `{received:true}`. 저장된 토스 주문과 결제 키가 일치할 때만 서버가 토스에 조회한다. 일치하는 주문이 없어도 같은 응답을 보낸다. |
+| `POST /webhooks/toss` | 세션 불필요. `{eventType:"PAYMENT_STATUS_CHANGED",data:{orderId,paymentKey}}` | 토스 모드에서 저장된 주문과 결제 키가 일치해야 토스에 조회한다. 대조가 끝났거나 일치하는 주문이 없으면 200과 `{"received":true}`를 보낸다. |
 | `POST /payments/:orderId/refunds` | 주문 의뢰인. `{reason}` 2~200자 | 201, `{status}`. 정산 전 보관 중인 전액을 요청해 주문은 `REFUND_PENDING`, 환불은 `REQUESTED`로 전환한다. 처리 중이거나 환불이 완료된 요청은 기존 상태를 반환한다. |
 | `POST /admin/refunds/:id/process` | `REFUNDS` 권한. 환불 ID. 본인의 결제는 직접 처리할 수 없다. | `{status}`. 처리 이력에 담당자와 사유를 남긴다. 모의 주문은 즉시 환불한다. 토스에는 환불 ID를 중복 방지 키로 보내며 재처리 전에 기존 결과를 조회한다. |
 | `POST /admin/settlements/:orderId/reconcile` | `SETTLEMENTS` 권한. `{reason}` 2~200자 | 감사 이력 저장 후 토스 주문을 대조한다. 성공 시 `{status:"CHECKED"}`를 반환한다. |
 
-[웹훅과 정산 재조회](../src/modules/payments/payment-sync.service.ts)는 서버가 토스에서 받은 주문번호·결제 키·통화·금액과 잔액을 대조한다. 승인 응답과 부분 취소 통지가 겹치면 승인 확정 전에는 `UNKNOWN`으로 보류하고, 이미 보관했다면 `HELD`를 유지하되 납품과 정산을 중단한다. 두 경우 모두 새 조회 결과가 일치해야 거래를 계속할 수 있다. 전액 취소가 확인되면 조회하는 동안 승인이 확정된 주문에도 취소 결과를 반영한다.
+### 토스 Webhook의 수신과 대조
+
+1. [입력 검사](../src/modules/payments/ledger.schema.ts)는 사건 종류와 주문번호·결제 키를 확인한다. 주문번호는 영문·숫자·밑줄·하이픈 6~64자, 결제 키는 공백 제거 후 1~200자다. 형식 오류는 400, IP별 분당 90회 초과는 429다.
+2. [처리 서비스](../src/modules/payments/payment-sync.service.ts)는 토스 결제를 사용할 수 없으면 503을 반환한다. 저장된 토스 주문과 결제 키가 함께 일치하지 않으면 DB 변경이나 외부 조회 없이 끝낸다. 따라서 `received:true`만으로 승인·환불을 확정할 수 없다.
+3. 일치하는 주문이면 토스에 다시 조회해 주문번호·결제 키·통화·금액과 잔액을 대조한다. 조회 실패나 불일치는 확인 사유를 기록하고 502를 반환한다. 서버가 승인 처리 중이거나 결과 미확정인 주문을 대조한 뒤에도 `UNKNOWN`이면 503이다.
+4. 같은 주문·상태·토스 최종 거래 키에 동일한 처리 이력 ID를 부여한다. 중복 이력 저장을 건너뛰고 계약을 잠근 뒤 현재 상태를 다시 읽어, 늦게 도착한 응답이 이미 확정된 처리를 반복하지 않도록 한다.
+
+승인 응답과 부분 취소 통지가 겹치면 승인 확정 전에는 `UNKNOWN`으로 보류하고, 이미 보관했다면 `HELD`를 유지하되 납품과 정산을 중단한다. 두 경우 모두 새 조회 결과가 일치해야 거래를 계속할 수 있다. 전액 취소가 확인되면 조회하는 동안 승인이 확정된 주문에도 취소 결과를 반영한다.
 
 보관 중인 거래의 전액 취소가 확인되면 주문·계약·공고를 `REFUNDED`로 바꾸고 양측에 알린다. 이미 환불했다면 같은 취소 통지로 처리 이력이나 알림을 추가하지 않는다. 정산 후 확인한 전액 취소는 정산을 유지하고 `MISMATCH` 이력으로 남긴다. 이후 정상 대조로 일시적인 조회 오류가 해소돼도 이 이력은 보존한다.
 
@@ -391,3 +598,95 @@ HTTP 200으로 결제 처리가 끝났다고 판단하면 안 된다. `CONFIRMIN
 - **401·403** · 세션이 없으면 401이다. 이용 제한, 권한 부족·만료·회수, 담당자 본인의 제한 변경·회원 이력 조회는 403이다.
 - **404** · 대상이 없을 때 반환한다. 담당자가 신고자이거나 신고 대상이면 해당 건의 처리와 내부 이력 조회에도 404를 반환한다.
 - **409** · 같은 대상에게 본인이 접수한 미종결 신고가 있으면 `REPORT_PENDING`, 조회한 단계가 달라졌거나 다음 단계가 허용되지 않으면 `REPORT_CONFLICT`, 이미 같은 이용 상태면 `RESTRICTION_CONFLICT`다. 같은 단계에서 두 담당자가 동시에 결정하거나 동일한 제한·해제를 중복 요청해도 변경과 이력은 한 번만 저장한다. 다시 요청하기 전에 최신 목록과 이력을 확인한다.
+
+## 요청 예시
+
+[전체 경로 표](#http-작업별-권한과-처리-결과)의 각 작업에 넣을 본문과 쿼리다. 표에서는 업무 경로의 `/api/v1`을 생략했다. `?`는 주소 뒤에 붙일 쿼리다. `multipart`는 파일과 각 필드를 나누어 보내며, 중괄호로 감싼 본문은 JSON이다. 각 예시는 독립적인 요청으로, 같은 거래에서 순서대로 실행하는 절차는 [거래 시연](../../산출물-구현계획서.md#8분-시연-순서)을 참조한다.
+
+- ID·버전·커서 등은 예시다. 실제로는 직전 응답의 값을 사용한다. `requestId`는 새 메시지마다 다른 UUID v4를 쓰고 같은 발송을 재시도할 때만 재사용한다.
+- 비밀번호·결제 키는 자리 표시자로 대체했다. Google 콜백의 상태값은 브라우저에서 새로 만드는 값이 아니며, Google이 돌려준 값을 서버에서 검증한다.
+- 아래 입력이 없는 작업은 경로와 필요한 세션만으로 호출한다. 예를 들어 `GET /api/v1/contracts/contract_1/pdf`는 계약 번호를, `POST /api/v1/payments/wb_example/reconcile`은 주문번호를 주소에 넣는다. 브라우저의 변경 요청은 [출처 조건](#요청과-응답-규칙)도 충족해야 한다.
+
+### 인증과 회원 입력 예시
+
+| 요청 | 쿼리 또는 본문 |
+| --- | --- |
+| `POST /api/auth/sign-up/email` | `{"name":"예시회원","email":"member@example.com","password":"<가입 비밀번호>"}` |
+| `POST /api/auth/sign-in/email` | `{"email":"member@example.com","password":"<가입 비밀번호>"}` |
+| `POST /api/auth/sign-in/social` | `{"provider":"google","callbackURL":"http://localhost:3000/onboarding","errorCallbackURL":"http://localhost:3000/sign-in"}` |
+| `GET /api/auth/callback/google` | `?state=example_state&error=access_denied` |
+| `POST /reports` | `{"targetId":"member_2","reason":"계약 관련 허위 정보를 확인해 주세요."}` |
+| `GET /me/reports` | `?page=1&status=RECEIVED` |
+| `GET /admin/reports` | `?page=1&status=REVIEWING` |
+| `PATCH /admin/reports/{id}` | `{"expectedStatus":"RECEIVED","status":"REVIEWING","reason":"첨부 자료 검토를 시작합니다."}` |
+| `GET /admin/members` | `?page=1&state=ACTIVE` |
+| `PATCH /admin/members/{id}/restriction` | `{"restricted":true,"reason":"반복된 이용 규칙 위반을 확인했습니다."}` |
+| `POST /me/profile` | `{"role":"CLIENT"}` |
+| `PATCH /me/profile` | `{"bio":"서비스를 운영합니다.","industry":"교육","companyName":"예시 회사"}` |
+| `POST /me/avatar` | `multipart · file=avatar.png` |
+| `GET /freelancers` | `?skill=React&page=1&pageSize=10` |
+| `POST /me/portfolio` | `{"title":"검색 화면","url":"https://example.com/work","isPublic":false}` |
+| `PATCH /me/portfolio/{id}` | `{"isPublic":true}` |
+
+### 공고와 지원 입력 예시
+
+| 요청 | 쿼리 또는 본문 |
+| --- | --- |
+| `GET /projects` | `?skill=React&minBudget=1000&sort=latest` |
+| `POST /projects` | `{"title":"검색 화면","description":"상품 검색과 필터를 구현합니다.","category":"웹 개발","budget":1500000,"duration":21,"deadline":"2030-04-30T23:59:59+09:00"}` |
+| `PATCH /projects/{id}` | `{"version":1,"skills":["React"]}` |
+| `POST /projects/{id}/applications` | `{"amount":1500000,"duration":21,"message":"검색과 필터를 구현하겠습니다."}` |
+| `POST /applications/{id}/reject` | `{"reason":"일정이 맞지 않습니다."}` |
+| `GET /notifications` | `?cursor=notice_20` |
+| `PATCH /notifications/read-all` | `{"throughId":"notice_21"}` |
+
+### 통계와 계약 입력 예시
+
+| 요청 | 쿼리 또는 본문 |
+| --- | --- |
+| `GET /admin/metrics` | `?from=2026-12-01&to=2026-12-10&scope=TEST&compare=previous` |
+| `POST /contracts/{id}/progress` | `{"percent":75,"note":"검색과 필터 구현을 마쳤습니다."}` |
+| `POST /deliveries/{id}/revisions` | `{"reason":"모바일에서도 필터를 표시해 주세요."}` |
+| `POST /projects/{id}/estimates` | `{"version":2}` |
+| `GET /projects/{id}/estimates` | `?cursor=estimate_10` |
+| `POST /contracts/{id}/end-negotiation` | `{"version":2,"reason":"납품 일정 협의가 어렵습니다."}` |
+| `POST /projects/{id}/cancel` | `{"version":3,"reason":"프로젝트 일정이 변경되었습니다."}` |
+| `POST /contracts/{id}/offers` | `{"version":0,"amount":1500000,"duration":21,"scope":"검색과 기술별 필터 구현"}` |
+| `POST /contracts/{id}/signatures` | `{"version":1,"name":"예시회원","consent":true}` |
+| `POST /contracts/{id}/deliveries` | `{"message":"수정한 화면입니다.","previousVersion":1,"url":"https://example.com/work/v2"}` |
+| `POST /contracts/{id}/complete` | `{"version":2}` |
+| `POST /contracts/{id}/reviews` | `{"rating":5,"comment":"합의한 범위를 잘 구현했습니다.","tags":["품질"]}` |
+| `POST /payments/confirm` | `{"orderId":"wb_example","amount":1500000,"paymentKey":"<결제창에서 받은 키>"}` |
+
+### 대화와 파일 입력 예시
+
+| 요청 | 쿼리 또는 본문 |
+| --- | --- |
+| `POST /inquiries` | `{"projectId":"project_1"}` |
+| `GET /contracts/{id}/messages` | `?before=41` |
+| `POST /contracts/{id}/messages` | `{"requestId":"cf0dc99e-7bdf-4ca5-a7fa-77b7fd5ffa14","text":"첫 시안을 보냅니다."}` |
+| `PATCH /contracts/{id}/messages/read` | `{"sequence":7}` |
+| `POST /contracts/{id}/attachments` | `multipart · requestId=688d30e2-90ae-42e8-a3a5-cf1319e20d4a, file=screen.png` |
+| `GET /attachments/{id}/file` | `?preview=1` |
+| `GET /inquiries/{id}/messages` | `?before=41` |
+| `POST /inquiries/{id}/messages` | `{"requestId":"8656a626-d85e-4c42-a419-12ec3630e67b","text":"모바일 화면도 포함되나요?"}` |
+| `PATCH /inquiries/{id}/messages/read` | `{"sequence":3}` |
+| `POST /inquiries/{id}/attachments` | `multipart · requestId=d89a8d55-545c-4f4d-8fc9-ca069b10aa22, file=scope.pdf` |
+| `GET /inquiry-attachments/{id}/file` | `?preview=1` |
+
+### 내역과 직접 의뢰 및 체험 입력 예시
+
+| 요청 | 쿼리 또는 본문 |
+| --- | --- |
+| `GET /me/payments` | `?contractId=contract_1&status=HELD` |
+| `GET /me/earnings` | `?from=2026-12-01&to=2026-12-29` |
+| `GET /admin/settlements` | `?mismatch=1` |
+| `POST /payments/{orderId}/refunds` | `{"reason":"거래 취소에 합의했습니다."}` |
+| `POST /admin/settlements/{orderId}/reconcile` | `{"reason":"주문의 잔액을 재확인합니다."}` |
+| `POST /webhooks/toss` | `{"eventType":"PAYMENT_STATUS_CHANGED","data":{"orderId":"wb_example","paymentKey":"<저장된 결제 키>"}}` |
+| `GET /me/invitations/history` | `?direction=received&status=PENDING` |
+| `POST /invitations` | `{"projectId":"project_1","projectVersion":3,"freelancerId":"member_2","message":"검색 화면을 의뢰드립니다."}` |
+| `POST /practice` | `{"kind":"APPLY","targetId":"wb-market-project-01","amount":1000,"duration":7,"scope":"검색 화면 구현"}` |
+| `POST /practice/{id}/actions` | `{"version":0,"action":"SIGN","name":"예시회원","consent":true}` |
+| `POST /practice/{id}/order` | `{"version":1}` |
+| `POST /practice/{id}/confirm` | `{"orderId":"practice_example","amount":1000,"paymentKey":"<결제창에서 받은 키>"}` |

@@ -65,7 +65,12 @@ export function registerAuth() {
     ...auth,
     path: '/sign-in/social',
     summary: 'Google 로그인 시작',
-    body: z.object({ provider: z.literal('google'), callbackURL: z.string() }),
+    // 로그인에 실패하거나 동의를 취소하면 시작한 가입·로그인 화면으로 돌아갈 수 있다.
+    body: z.object({
+      provider: z.literal('google'),
+      callbackURL: z.string(),
+      errorCallbackURL: z.string().optional(),
+    }),
     result: z.object({ redirect: z.boolean(), url: z.string() }),
   });
   endpoint({

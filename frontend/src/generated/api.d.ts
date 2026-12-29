@@ -202,6 +202,7 @@ export interface paths {
                         /** @enum {string} */
                         provider: "google";
                         callbackURL: string;
+                        errorCallbackURL?: string;
                     };
                 };
             };
