@@ -1,12 +1,12 @@
 # WorkBridge 기술 요건 검증서
 
-2026년 12월 30일 · v1.0 · 배포 앱 `72dfbb2` · [산출물 구현계획서](../../산출물-구현계획서.md#workbridge에서-제시할-자료)
+2026년 12월 30일 · v1.1 · 배포 앱 `72dfbb2` · [비공개 GitHub 저장소](https://github.com/misohong0520-hue/WorkBridge) · [산출물 구현계획서](../../산출물-구현계획서.md#workbridge에서-제시할-자료)
 
 [배포·HTTPS](#1-aws-배포와-https) · [DB·접근 정책·시드](#2-postgresql-구조와-재현-절차) · [인증·파일·실시간](#3-인증과-파일-접근-실시간-알림) · [서버 명세](#4-express-요청과-처리-결과)
 
 ## 1. AWS 배포와 HTTPS
 
-[운영 서비스](https://workbridge.hongsik.blog)에서 Nginx가 웹 요청은 Next.js로, API와 실시간 연결은 Express와 Socket.IO로 전달한다. EC2의 두 앱은 별도 서비스로 실행한다. 이번 작업은 명세와 검사를 보완했으며 운영 앱과 DB를 변경하지 않았다.
+WorkBridge는 개발자 1명이 Codex를 활용해 설계·구현·검증·배포한 개인 프로젝트다. [운영 서비스](https://workbridge.hongsik.blog)는 AWS EC2에서 Next.js와 Express를 각각 실행한다. Nginx가 웹 요청은 Next.js로, API 요청은 Express로, 실시간 연결은 Socket.IO로 전달한다. 이번 문서 개정으로 운영 앱과 DB는 변경되지 않았다.
 
 ### 운영 응답 기록
 
@@ -29,7 +29,7 @@
 | `npm run build` | Prisma Client 7.10.1 생성과 Express 컴파일에 성공했다. Next.js 16.5.3은 정적 페이지 30개를 생성했다. |
 | [빌드한 화면 검사](../../README.md#검증하기) | `WORKBRIDGE_E2E=1`로 만든 빌드를 사용했다. `E2E_USE_BUILD=1`로 일반 브라우저 26건과 마켓 3건을 통과했다. |
 
-> [기술 대체 기준](../../산출물-구현계획서.md#workbridge에서-제시할-자료) · 가이드의 Vercel과 Supabase에 대응하는 AWS 구성과 검증 근거를 제시한다. 교육기관의 대체 인정 여부는 미확인이다.
+> [기술 스택 대체 인정](../../산출물-구현계획서.md#workbridge에서-제시할-자료) · 사용자 확인에 따라 기존 AWS 기반 구성을 대체 인정으로 반영했다. Vercel의 배포 역할은 EC2가 맡는다. Supabase의 DB·권한·인증·저장소·실시간 기능은 PostgreSQL과 행 수준 보안(RLS), Better Auth, 비공개 S3, Socket.IO로 구현했다. Server Actions와 Route Handlers에 해당하는 요청 처리는 Express가 담당한다.
 
 ## 2. PostgreSQL 구조와 재현 절차
 
