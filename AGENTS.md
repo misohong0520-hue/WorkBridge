@@ -61,7 +61,7 @@ WorkBridge는 한 계정으로 공고 등록·지원·직접 의뢰와 계약·�
 | 조회·생성·수정·삭제 | `getProjects`, `createProject`, `updateProject`, `deleteProject` |
 | 상태·보유 여부·행동 가능 여부 | `isPaymentCompleted`, `hasPortfolio`, `canAcceptApplication` |
 | 검증·계산·표시 변환 | `validatePaymentAmount`, `calculateProjectBudget`, `formatCurrency` |
-| UI 이벤트·React Hook | `handleAcceptApplication`, `useProjects`, `useCreateProject` |
+| UI 이벤트·React Hook | `handleAcceptApplication`, `useProjects`, `useProjectForm` |
 
 `data`, `item`, `res`, `flag`는 `projects`, `application`, `paymentResponse`, `isPaymentCompleted`처럼 구체화한다. `checkUser`는 `isProjectOwner`로 구체화하고 `completeContract`, `sendNotification`처럼 동작의 결과를 밝힌다. 컴포넌트·타입은 PascalCase, 함수·변수는 camelCase로 쓴다.
 
@@ -116,7 +116,7 @@ WorkBridge는 한 계정으로 공고 등록·지원·직접 의뢰와 계약·�
 | --- | --- |
 | 로그인과 세션 | Better Auth |
 | 서버 데이터와 캐시 | TanStack Query |
-| 공유 UI / 컴포넌트 내부 | Zustand / React `useState` |
+| 모바일 메뉴처럼 공유하는 UI / 공고 작성 단계처럼 화면 내부에서 쓰는 상태 | Zustand / React `useState` |
 | 폼 입력 / 검증 | React Hook Form / Zod |
 | 검색·필터·페이지 | `nuqs`로 URL과 동기화 |
 | 알림·대화·읽음·협상 변경 | Socket.IO 이벤트 수신 후 TanStack Query로 권한에 맞게 갱신 |
@@ -201,7 +201,7 @@ WorkBridge는 한 계정으로 공고 등록·지원·직접 의뢰와 계약·�
 - 지원·수락·거절·마감을 프로젝트별로 직렬화한다. 단일 선정·나머지 자동 거절·계약 생성·알림 기록은 한 트랜잭션에서 처리하고 중복 요청과 마감 경계를 테스트한다.
 - **Socket.IO**는 Better Auth 세션 검증 후 서버가 `user:{userId}` 룸을 지정한다. 커밋 후에만 `notification:created`, `notification:read`를 전송한다. 재접속 시 REST로 목록·미확인 수를 복구하고 로그아웃·세션 만료 시 연결과 계정 캐시를 정리한다. 채팅은 문의별·계약별로 격리하고 메시지와 읽음 변경은 저장 후 참여자에게만 알린다. 권한 회수·이용 제한·재접속 시 자격을 재확인한다.
 - `resolveAIProvider`는 개발 환경에서 웹과 인증 주소가 모두 로컬일 때 `AI_PROVIDER=codex`를, 운영에서 `AI_PROVIDER=codex-private`을 허용한다. 설정을 생략하거나 `disabled`로 두면 예산을 직접 입력한다. 두 모드 모두 ChatGPT 로그인만 쓰고 새 견적 출처는 `CODEX`로 기록한다. CLI에 서버 비밀값을 넘기지 않는다. 자동 테스트는 모의 응답으로, [실제 연동](./backend/docs/external-services.md#2-codex-cli-단가-분석)은 별도로 검사한다.
-- 초안 소유자와 버전을 확인한다. [작업 목록](./backend/docs/external-services.md#분석-범위와-예산-반영)을 받으면 선택한 기능명과 수량·단위, 인식한 기술명만 전달한다. 운영 [비공개 워커](./backend/docs/external-services.md#aws-비공개-워커)는 목록을 생략해도 허용된 기능명·기술명만 받는다. 인식한 기능이 없으면 워커 호출 전에 422로 종료한다. 수량과 단위는 허용 범위를 검증하고 캐시 키에 반영한다. 원문·임의 명령을 워커에 전달하지 않는다. `workbridge-ai` 워커에는 `workbridge` 소유 `/run/workbridge-codex.sock`(`0600`)으로만 연결한다. 웹 프로세스의 워커 로그인 정보 접근을 막는다.
+- 초안 소유자와 버전을 확인한다. [작업 목록](./backend/docs/external-services.md#분석-범위와-예산-반영)이 없으면 서버에서 후보를 추린다. 로컬 CLI와 운영 [비공개 워커](./backend/docs/external-services.md#aws-비공개-워커) 모두 검증된 기능명·수량·단위와 인식한 기술명만 받는다. 인식한 기능이 없으면 워커 호출 전에 422로 종료한다. 수량과 단위는 허용 범위를 검증하고 캐시 키에 반영한다. 원문·임의 명령을 워커에 전달하지 않는다. `workbridge-ai` 워커에는 `workbridge` 소유 `/run/workbridge-codex.sock`(`0600`)으로만 연결한다. 웹 프로세스의 워커 로그인 정보 접근을 막는다.
 - AI 응답은 Zod로 검증하고 합계는 서버에서 다시 계산한다. 사용자 확인 후 동일 버전 초안에만 반영한다. CLI·외부 API 호출 중 DB 잠금을 유지하지 않는다.
 - 계약 결과물과 문서는 당사자만 열 수 있다. 비공개 S3 파일은 크기·형식·열람 권한과 서명 URL 만료를 검증한다.
 
@@ -223,7 +223,7 @@ WorkBridge는 한 계정으로 공고 등록·지원·직접 의뢰와 계약·�
 - 최초 설치에만 `npm run setup`을 사용한다. 변경 범위에 맞게 루트 `package.json`을 기준으로 `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:e2e`를 실행한다.
 - API·이벤트 변경 시 `backend/src/openapi/`와 [API 명세](./backend/docs/api.md)를 갱신한다. JSON과 프런트 타입은 `npm run api:generate`로 생성하고 직접 수정하지 않는다.
 - ESLint·Prettier와 `eslint-plugin-simple-import-sort`, `prettier-plugin-tailwindcss`로 import·Tailwind 클래스 순서를 정돈한다. 패키지를 설치할 때 Git 훅을 자동 설정하지 않는다. `project3`가 독립된 Git 루트이고 Husky가 연결된 경우에만 커밋 전 훅에서 `lint-staged`로 검사한다.
-- Vitest는 업무 함수·경계 조건, Supertest는 인증·검증·오류 등 Express 응답을 검사한다. 리뷰에서는 책임 분리, 이름·조건의 가독성, 중복 상태, 오류 처리, 주석의 근거를 확인한다.
+- Vitest는 업무 함수·경계 조건을 검사한다. 웹은 `*.test.ts`·`*.test.tsx`, 서버는 `*.test.ts`·`*.test.mjs`를 사용한다. Supertest는 인증·검증·오류 등 Express 응답을 검사한다. 리뷰에서는 책임 분리, 이름·조건의 가독성, 중복 상태, 오류 처리, 주석의 근거를 확인한다.
 - 모델 변경 시 Prisma 스키마를 검증하고 클라이언트를 생성한다. 빈 테스트 DB에 마이그레이션을 적용한 뒤 각 검사에 필요한 자료만 만들어 제약과 권한을 확인한다.
 - Playwright의 독립된 의뢰인·프리랜서 세션으로 비인가 접근·동시 수락·소켓 재접속·중복 이벤트·금액 변조·승인 실패·중복 리뷰를 검증한다.
 - [이전 검증](./구현계획서.md#점검-당시의-근거)의 정적 검사·두 앱 빌드 성공, 207건 통과·실제 Codex 1건 제외, 브라우저 11건 통과와 PostgreSQL 동시 쿼리 경고는 당시 기록으로만 인용한다. 실제 호출과 모의 검사를 구분하고 실환경 키·시연 계정 정보는 기록하지 않는다.
