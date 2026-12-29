@@ -1,6 +1,6 @@
 /*
  * frontend/e2e는 사용자의 화면 조작과 서버 응답을 Playwright로 함께 검증한다.
- * 가입 시 첫 활동과 관계없이 같은 회원이 공고 등록과 프리랜서 활동을 이어갈 수 있는지 검사한다.
+ * 가입 시 첫 활동에 관계없이 같은 회원이 양쪽 활동을 할 수 있는지와 직접 의뢰의 조건 검토·응답·계약 연결을 확인한다.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -82,6 +82,97 @@ async function publish(page: Page, title: string) {
   return new URL(page.url()).pathname.split('/').pop()!;
 }
 
+/** 목록 새로고침 전후에 메시지가 남고 공고가 바뀌었을 때는 다시 골라야만 발송할 수 있는지 확인한다. */
+async function sendUpdatedInvitation(client: Page, projectId: string, message: string) {
+  const project = client.getByLabel('모집 중인 프로젝트');
+  const contents = client.getByLabel('의뢰 내용');
+  const refresh = client.getByRole('button', { name: '공고 목록 새로고침' });
+  const send = client.getByRole('button', { name: '의뢰 보내기', exact: true });
+  await project.selectOption(projectId);
+  await expect(client.getByText('예산 300,000원 · 작업 기간 7일')).toBeVisible();
+  await contents.fill('   ');
+  await expect(send).toBeDisabled();
+  await expect(client.getByText('공백 외에 의뢰 내용을 입력해 주세요.')).toBeVisible();
+  await contents.fill(message);
+  await expect(client.getByText(message.length + ' / 1,000자')).toBeVisible();
+
+  // 조건이 그대로면 같은 공고를 다시 고를 필요가 없다. 목록 응답에서 실제로 본 버전을 얻는다.
+  const refreshed = client.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === '/api/v1/me/projects',
+  );
+  await refresh.click();
+  const rows: { id: string; version: number }[] = await (await refreshed).json();
+  const original = rows.find((row) => row.id === projectId);
+  if (!original) throw new Error('직접 의뢰할 공고가 목록에서 사라졌습니다.');
+  await expect(send).toBeEnabled();
+  await expect(project).toHaveValue(projectId);
+  await expect(contents).toHaveValue(message);
+
+  // 다른 탭에서 예산과 기간을 수정한 상황을 같은 회원의 세션과 임시 서버로 재현한다.
+  const updated = await client.request.patch('http://localhost:4101/api/v1/projects/' + projectId, {
+    headers: { Origin: 'http://localhost:3101' },
+    data: { version: original.version, budget: 345000, duration: 9 },
+  });
+  await expect(updated).toBeOK();
+  const { version } = await updated.json();
+  expect(version).toBeGreaterThan(original.version);
+  await refresh.click();
+  await expect(
+    client.getByText('선택한 공고의 조건이 바뀌었거나 모집이 끝났어요. 공고를 다시 선택해 주세요.'),
+  ).toBeVisible();
+  await expect(project).toHaveValue('');
+  await expect(contents).toHaveValue(message);
+  await expect(send).toBeDisabled();
+  await project.selectOption(projectId);
+  await expect(client.getByText('예산 345,000원 · 작업 기간 9일')).toBeVisible();
+  await expect(contents).toHaveValue(message);
+
+  // 화면에서 재확인한 버전과 작성한 문구로 발송한 뒤 의뢰 내역을 연다.
+  const sent = client.waitForRequest(
+    (request) =>
+      request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/invitations',
+  );
+  await send.click();
+  expect((await sent).postDataJSON()).toMatchObject({ projectId, projectVersion: version, message });
+  await expect(client).toHaveURL('/invitations');
+}
+
+/** 발신자와 수신자 각각에서 반대 방향과 처리 완료 필터는 비어 있고, 대기 중에는 새 조건이 보이는지 확인한다. */
+async function checkPendingInvitation(
+  page: Page,
+  direction: '받은 의뢰' | '보낸 의뢰',
+  message: string,
+) {
+  const opposite = direction === '받은 의뢰' ? '보낸 의뢰' : '받은 의뢰';
+  const selected = page.getByRole('button', { name: direction, exact: true });
+  const status = page.getByLabel('의뢰 상태');
+  const empty = page.getByText('조건에 맞는 의뢰가 없습니다.');
+  const row = page.getByRole('listitem').filter({ hasText: message });
+  await expect(page.getByRole('button', { name: '전체', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: opposite, exact: true }).click();
+  await expect(empty).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await selected.click();
+  await expect(selected).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toContainText(direction);
+  await status.selectOption('ACCEPTED');
+  await expect(empty).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await status.selectOption('PENDING');
+  await expect(row).toContainText('답변 대기');
+  await expect(row).toContainText('345,000원');
+  await expect(row).toContainText('9일');
+  // 모바일에서 필터와 공고 조건을 확인할 때 가로 스크롤이 생기지 않아야 한다.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+}
+
 test('첫 선택과 관계없이 서로 직접 의뢰하고 수락해 같은 계약에서 협의를 시작한다', async ({
   page: client,
   browser,
@@ -112,24 +203,34 @@ test('첫 선택과 관계없이 서로 직접 의뢰하고 수락해 같은 계
     // 상대방이 먼저 목록을 열어 둔 상황에서 새로고침 없이 의뢰가 도착하는지 확인한다.
     await worker.goto('/invitations');
     await expect(worker.getByText('아직 주고받은 의뢰가 없습니다')).toBeVisible();
+    await client.setViewportSize({ width: 390, height: 844 });
     await client.goto(profile!);
     await client.getByRole('button', { name: '직접 의뢰하기', exact: true }).click();
-    await client.getByLabel('모집 중인 프로젝트').selectOption(projectId);
     const request = '강의 예약 화면을 제작해 주실 수 있나요?';
-    await client.getByLabel('의뢰 내용').fill(request);
-    await client.getByRole('button', { name: '의뢰 보내기', exact: true }).click();
-    await expect(client).toHaveURL('/invitations');
+    await sendUpdatedInvitation(client, projectId, request);
 
     await expect(worker.getByText(request, { exact: true })).toBeVisible({ timeout: 10_000 });
+    await checkPendingInvitation(worker, '받은 의뢰', request);
+    await checkPendingInvitation(client, '보낸 의뢰', request);
     await worker.getByRole('button', { name: '의뢰 수락', exact: true }).click();
     await worker.getByRole('button', { name: '수락하고 협의하기', exact: true }).click();
     await expect(worker).toHaveURL(/\/contracts\/[a-zA-Z0-9_-]+$/);
     await expect(worker.getByRole('button', { name: '제안 보내기', exact: true })).toBeVisible();
-    await expect(client.getByText('수락 완료', { exact: true })).toBeVisible({ timeout: 10_000 });
+    // 새로고침하지 않아도 대기 목록에서 사라지고 처리 완료 목록에 같은 계약 링크가 나타난다.
+    await expect(client.getByText('조건에 맞는 의뢰가 없습니다.')).toBeVisible({ timeout: 10_000 });
+    await client.getByLabel('의뢰 상태').selectOption('ACCEPTED');
+    const accepted = client.getByRole('listitem').filter({ hasText: request });
+    await expect(accepted).toContainText('수락 완료');
+    await expect(accepted.getByRole('link', { name: '계약 보기' })).toHaveAttribute(
+      'href',
+      new URL(worker.url()).pathname,
+    );
+    await expect(accepted.getByRole('button', { name: '의뢰 취소' })).toHaveCount(0);
     await client.goto('/contracts');
     await client.getByRole('link', { name: new RegExp(title) }).click();
     await expect(client).toHaveURL(worker.url());
-    await expect(client.getByLabel('계약 금액 (원)')).toHaveValue('300000');
+    await expect(client.getByLabel('계약 금액 (원)')).toHaveValue('345000');
+    await expect(client.getByLabel('작업 기간 (일)')).toHaveValue('9');
     await expect(client.getByRole('link', { name: '결제하기' })).toHaveCount(0);
   } finally {
     await worker.close();

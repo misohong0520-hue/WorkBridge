@@ -4730,6 +4730,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/invitations/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 보낸 의뢰와 받은 의뢰를 상태별로 최신순 10건씩 조회
+         * @description 대기 중인 유효한 의뢰에만 공고 조건을 제공합니다. 같은 방향에서 받은 nextCursor로 다음 페이지를 요청합니다.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    direction?: "sent" | "received";
+                    status?: "PENDING" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "EXPIRED";
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 성공 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvitationHistory"];
+                    };
+                };
+                /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations": {
         parameters: {
             query?: never;
@@ -5979,6 +6031,8 @@ export interface components {
         Invitation: {
             id: string;
             projectId: string;
+            projectVersion: number;
+            projectAvailable: boolean;
             title: string;
             clientId: string;
             freelancerId: string;
@@ -5986,10 +6040,24 @@ export interface components {
             freelancerName: string;
             message: string;
             /** @enum {string} */
-            status: "PENDING" | "ACCEPTED" | "WITHDRAWN" | "DECLINED" | "EXPIRED";
+            status: "PENDING" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "EXPIRED";
+            /** @enum {string|null} */
+            expirationReason: "PROJECT_UNAVAILABLE" | "PROJECT_CHANGED" | "RECRUITMENT_ENDED" | "APPLICATION_REJECTED" | null;
+            terms: {
+                budget: number;
+                duration: number;
+                /** Format: date-time */
+                deadline: string;
+            } | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            respondedAt: string | null;
             contractId: string | null;
+        };
+        InvitationHistory: {
+            items: components["schemas"]["Invitation"][];
+            nextCursor: string | null;
         };
         Practice: {
             id: string;

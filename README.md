@@ -108,7 +108,7 @@ project3/
 | --- | --- | --- |
 | [`README.md`](./README.md) | 지금 읽고 있는 문서다. 설치·실행 절차와 현재 폴더 구조를 설명하고 실제 코드로 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
 | [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. 폴더별 책임, 한글 주석, README 갱신, 로컬 Git 커밋, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
-| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [계약 전 문의의 범위](./구현계획서.md#계약-전-문의와-메시지함) 같은 세부 결정은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
+| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함)와 [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
 | [`라이브러리-추천.md`](./라이브러리-추천.md) | 화면, 인증, 데이터 저장과 테스트 등에 어떤 도구를 선택했는지와 그 이유를 설명한다. | “로그인에 Better Auth를 쓰고 실시간 알림에 Socket.IO를 쓰는 이유는 무엇일까?” |
 
 **설치와 실행을 관리하는 파일 2개**
@@ -150,7 +150,7 @@ project3/
 │  │  │  ├─ clients/             의뢰인 공개 프로필
 │  │  │  ├─ sign-in/ · sign-up/ · onboarding/   로그인, 가입, 첫 활동
 │  │  │  ├─ me/                  내 프로필, 공고, 지원, 수익과 지출 등
-│  │  │  ├─ notifications/ · invitations/       알림과 직접 의뢰
+│  │  │  ├─ notifications/ · invitations/       알림과 직접 의뢰 내역·응답
 │  │  │  ├─ messages/            내 메시지함과 문의별 대화 화면
 │  │  │  ├─ contracts/ · payments/              거래 상세와 결제 결과
 │  │  │  ├─ guide/ · samples/    이용 안내와 포트폴리오 예시
@@ -193,7 +193,7 @@ project3/
 | 로그인과 회원 정보 | [auth](./frontend/src/features/auth) · [profile](./frontend/src/features/profile) | [Better Auth 설정](./backend/src/lib/auth.ts) · [profile](./backend/src/modules/profile) |
 | 공고 검색·등록·북마크·추천 | [projects](./frontend/src/features/projects) | [projects](./backend/src/modules/projects) · [bookmarks](./backend/src/modules/bookmarks) |
 | AI 단가 분석·견적 비교·예산 반영 | [estimates](./frontend/src/features/estimates) | [estimates](./backend/src/modules/estimates) · [AI 연동](./backend/src/integrations/ai) |
-| 지원과 직접 의뢰 | [applications](./frontend/src/features/applications) · [invitations](./frontend/src/features/invitations) | [applications](./backend/src/modules/applications) · [invitations](./backend/src/modules/invitations) |
+| 지원·직접 의뢰와 답변 | [applications](./frontend/src/features/applications) · [invitations](./frontend/src/features/invitations) | [applications](./backend/src/modules/applications) · [invitations](./backend/src/modules/invitations) |
 | 알림·문의·계약 대화 | [메시지함](./frontend/src/app/messages) · [notifications](./frontend/src/features/notifications) · [chat](./frontend/src/features/chat) | [notifications](./backend/src/modules/notifications) · [chat](./backend/src/modules/chat) · [realtime](./backend/src/realtime) |
 | 협상·서명·납품·정산 | [contracts](./frontend/src/features/contracts) | [contracts](./backend/src/modules/contracts) |
 | 결제·환불과 후기 | [payments](./frontend/src/features/payments) · [reviews](./frontend/src/features/reviews) | [payments](./backend/src/modules/payments) · [reviews](./backend/src/modules/reviews) |
@@ -337,11 +337,19 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 | 시작점 | 웹에서 확인 | 서버와 저장 위치 |
 | --- | --- | --- |
 | 다른 회원이 모집하는 공고에 지원 | [`ProjectDetail.tsx`](./frontend/src/features/projects/manage/ProjectDetail.tsx) → [`ApplicationForm.tsx`](./frontend/src/features/applications/ApplicationForm.tsx) | [`application.service.ts`](./backend/src/modules/applications/application.service.ts) → [`Application`](./backend/prisma/schema/application.prisma). 선정되면 [`Contract`](./backend/prisma/schema/contract.prisma)로 이어진다. |
-| 다른 회원의 프로필에서 직접 의뢰 | [`FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx) → [`DirectInviteButton.tsx`](./frontend/src/features/invitations/DirectInviteButton.tsx)에서 내가 모집 중인 공고 선택 → [`InvitationList.tsx`](./frontend/src/features/invitations/InvitationList.tsx) | `POST /api/v1/invitations` → [`invitation.route.ts`](./backend/src/modules/invitations/invitation.route.ts) → [`invitation.service.ts`](./backend/src/modules/invitations/invitation.service.ts)의 `sendInvitation`과 `respondToInvitation`. [`Invitation`](./backend/prisma/schema/invitation.prisma)과 [수락 시 실행하는 DB 함수](./backend/prisma/migrations/202612280021_invitations/migration.sql)를 확인한다. |
+| 다른 회원의 프로필에서 직접 의뢰 | [`FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx) → [`DirectInviteButton.tsx`](./frontend/src/features/invitations/DirectInviteButton.tsx)에서 내가 모집 중인 공고 선택 → [`InvitationList.tsx`](./frontend/src/features/invitations/InvitationList.tsx) | `POST /api/v1/invitations` → [`invitation.route.ts`](./backend/src/modules/invitations/invitation.route.ts) → [`invitation.controller.ts`](./backend/src/modules/invitations/invitation.controller.ts) → [`invitation.service.ts`](./backend/src/modules/invitations/invitation.service.ts)의 `sendInvitation`과 `respondToInvitation`. [`Invitation`](./backend/prisma/schema/invitation.prisma)과 [수락 시 실행하는 DB 함수](./backend/prisma/migrations/202612280021_invitations/migration.sql)를 확인한다. |
 | 기존 마켓의 예시 공고나 프리랜서로 개인 거래 시작 | [`PracticeStart.tsx`](./frontend/src/features/practice/PracticeStart.tsx)에서 공고 지원은 `APPLY`, 직접 의뢰는 `DIRECT`로 나눈다. | `POST /api/v1/practice` → [`practice.route.ts`](./backend/src/modules/practice/practice.route.ts) → [`practice.service.ts`](./backend/src/modules/practice/practice.service.ts)의 `start` → [`PracticeTrade`](./backend/prisma/schema/practice.prisma). 같은 회원·방식·대상에 진행 중인 거래가 있으면 이어 간다. |
 
 - **분기 조건** — [`ProjectDetail.tsx`](./frontend/src/features/projects/manage/ProjectDetail.tsx)에서 `paired`, 모집 여부, 계약 유무, 소유자와 기존 예시 공고 번호(01~24)를 확인한다. `?paired=1`은 [마켓 계정 판별](./frontend/src/utils/demo.ts)을 통과한 경우에만 두 계정 경로에 사용된다. [`FreelancerProfile.tsx`](./frontend/src/features/profile/components/FreelancerProfile.tsx)에서 대상이 마켓 프로필인지 확인하고 [`PracticeStart.tsx`](./frontend/src/features/practice/PracticeStart.tsx)가 직접 의뢰 대상 번호(01~20)를 확인한다.
 - **다시 열 때** — 회원 간 계약은 [`/contracts/[id]`](./frontend/src/app/contracts/%5Bid%5D/page.tsx) → [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx), 개인 거래는 [`/contracts/orders/[id]`](./frontend/src/app/contracts/orders/%5Bid%5D/page.tsx) → [`PracticeDetails.tsx`](./frontend/src/features/practice/PracticeDetails.tsx) → [`PracticeActions.tsx`](./frontend/src/features/practice/PracticeActions.tsx) 순서다.
+
+#### 회원 간 직접 의뢰를 따라 읽는 순서
+
+1. **공고 선택** — [발송 화면](./frontend/src/features/invitations/DirectInviteButton.tsx)의 `InviteForm`이 공고 번호와 버전을 기억한다. 작성 도중 예산이나 기간이 달라지면 공고를 다시 선택해야 한다. 목록을 새로고침하거나 작성창을 접어도 의뢰문은 남는다.
+2. **발송** — `sendInvitation`이 공고를 잠그고 소유자·버전·모집 기간을 확인한다. 시작 시각이 지났는데 예약 상태라면 [게시 함수](./backend/src/modules/projects/project.schedule.ts)가 버전을 한 번 올린다. 같은 버전에는 한 명의 답변만 기다릴 수 있고 거절·취소 뒤에도 같은 사람에게 다시 보낼 수 없다.
+3. **조회** — [내 의뢰](./frontend/src/features/invitations/InvitationList.tsx)의 `useInvitationHistory` → `GET /api/v1/me/invitations/history` → [조회 코드](./backend/src/modules/invitations/invitation.query.ts)의 `getInvitationHistory` 순이다. 받은 의뢰와 보낸 의뢰를 상태별로 10건씩 읽는다. **의뢰 더 보기**는 직전 응답의 마지막 의뢰 번호부터 이어서 요청한다. 예시 회원과의 개인 거래는 필터를 지정하지 않은 전체 목록에서 볼 수 있다.
+4. **응답** — [의뢰 카드](./frontend/src/features/invitations/InvitationCard.tsx)의 `Decision`에서 [공고 조건](./frontend/src/features/invitations/InvitationTerms.tsx)을 확인한다. 수신자는 수락·거절, 발신자는 취소할 수 있다. 수락하면 기존 대기 지원서가 있는 경우 그 제안을 유지하고, 없으면 공고 조건으로 지원서를 만든 뒤 계약 협상으로 이동한다.
+5. **지원 거절과 만료** — 같은 공고의 지원서를 직접 거절하면 [철회 함수](./backend/src/modules/invitations/invitation.withdrawal.ts)가 해당 회원의 대기 의뢰도 취소한다. 이전에 거절된 지원자의 의뢰가 남아 있으면 만료로 표시하고 다음 발송 때 처리한다. 공고가 바뀌거나 모집이 끝난 건은 [만료 사유](./backend/docs/api.md#직접-의뢰의-조회와-응답)만 안내하고 응답 버튼을 숨긴다. 확정된 변경은 [알림 수신 코드](./frontend/src/features/notifications/useNotifications.ts)가 상대방의 목록에 반영한다.
 
 ### 개인 거래의 결제와 정산
 
@@ -492,8 +500,8 @@ WorkBridge의 자동 견적은 Codex CLI만 사용한다. [서버 설정 예시]
 | --- | --- | --- |
 | 함수와 입력 조건 | `npm test` | [Vitest 설정](./vitest.config.ts)에 맞는 기본 검사를 실행한다. 별도 환경을 요구하는 통합 검사는 기본 실행에서 건너뛴다. |
 | 가입부터 거래 완료·환불까지 | `npm run test:trade` | `test:trade:api`가 성공하면 `test:trade:ui`를 실행한다. [거래 시나리오](./backend/tests/trade-flow.test.ts)에서 1,000원 승인 후 900원을 정산하는 경우와 전액을 환불하는 경우를 별도 주문으로 확인한다. |
-| 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
-| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts)에서는 세 화면에서 대화를 시작하고 모바일에서 읽지 않은 수가 줄어드는지 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
+| 서버와 DB | `npm run test:trade:api` | 실제 앱과 임시 DB로 직접 의뢰의 중복 발송·동시 수락, 문의 참여 권한과 메시지 중복 방지, 이전 버전의 데이터 보존, 견적 생성과 예산 반영, 계약, 결제, Webhook, 환불·정산, 상호 후기를 검사한다. Google·Codex·결제사 응답은 모의로 처리한다. |
+| 일반 브라우저 동작 | `npm run test:e2e` 또는 `npm run test:trade:ui` | 두 명령 모두 같은 Playwright 검사를 실행한다. [두 회원의 채팅](./frontend/e2e/inquiry.spec.ts)에서는 세 화면에서 대화를 시작하고 모바일에서 읽지 않은 수가 줄어드는지 확인한다. [직접 의뢰](./frontend/e2e/invitations.spec.ts)는 두 계정에서 다음 페이지와 거절·취소·만료 처리를 확인한다. 마켓 전용 화면 검사 두 개는 건너뛴다. |
 | 마켓과 개인 거래 | `npm run test:market` | [마켓 API](./backend/tests/market-demo.test.ts)와 브라우저 검사가 각각 빈 임시 DB에 [회원 3명과 공고 2건](./backend/tests/market-fixture.ts)을 먼저 준비한다. API 검사에서 문의 전후의 공개 데이터가 같은지 대조하고 공고를 추가해 추천 범위와 10건 제한을 확인한다. 브라우저로 [회원 간 거래](./frontend/e2e/market.spec.ts)와 [추천부터 북마크, 개인 지원과 직접 의뢰](./frontend/e2e/practice.spec.ts)를 확인한다. |
 
 **외부 인증 범위** — 자동 검사는 실제 Google 계정 동의, 카드사 본인 인증, 토스가 인터넷을 통해 보낸 Webhook의 도착, 외부 결제사에서의 환불 완료까지 확인하지 않는다. [실제 Codex 분석 검사](./backend/docs/external-services.md#로컬-개발)는 로그인한 계정의 사용량을 쓰므로 별도로 실행한다.
@@ -526,12 +534,12 @@ npm run test:e2e
 | --- | ---: | --- |
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
-| [프런트엔드](#프런트엔드-파일-안내) | 188 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
-| [백엔드](#백엔드-파일-안내) | 129 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
+| [프런트엔드](#프런트엔드-파일-안내) | 190 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
+| [백엔드](#백엔드-파일-안내) | 132 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 35 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
-| [테스트와 운영 도구](#테스트와-운영-도구) | 65 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
+| [테스트와 운영 도구](#테스트와-운영-도구) | 66 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **432개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 417개(`frontend` 203개, `backend` 214개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **438개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 423개(`frontend` 206개, `backend` 217개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -593,7 +601,7 @@ npm run test:e2e
 | `/me/applications` | [`me/applications/page.tsx`](./frontend/src/app/me/applications/page.tsx) | 내 지원 현황에서 제출한 지원서와 선정 결과를 확인하는 경로다. |
 | `/me/bookmarks` | [`me/bookmarks/page.tsx`](./frontend/src/app/me/bookmarks/page.tsx) | 사용자가 저장한 공고만 한곳에 모아 보는 주소다. |
 | `/me/recommendations` | [`me/recommendations/page.tsx`](./frontend/src/app/me/recommendations/page.tsx) | 기본 프로필이 있는 회원에게 모집 공고를 최대 10건까지 추천 이유와 함께 보여준다. |
-| `/invitations` | [`invitations/page.tsx`](./frontend/src/app/invitations/page.tsx) | 직접 보낸 의뢰와 받은 의뢰를 확인하는 진입점이다. |
+| `/invitations` | [`invitations/page.tsx`](./frontend/src/app/invitations/page.tsx) | 직접 의뢰의 처리 순서를 안내하고 주소의 조회 조건이 준비되면 내역을 표시한다. |
 | `/notifications` | [`notifications/page.tsx`](./frontend/src/app/notifications/page.tsx) | 헤더에서 알림 전체 보기로 이동했을 때 도착하는 페이지다. |
 | `/messages` | [`messages/page.tsx`](./frontend/src/app/messages/page.tsx) | 내 문의와 계약 대화를 최근 메시지순으로 모은다. |
 | `/messages/[id]` | [`messages/[id]/page.tsx`](./frontend/src/app/messages/%5Bid%5D/page.tsx) | 주소에서 문의 번호를 읽어 해당 대화 화면을 연다. |
@@ -644,7 +652,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 생성한 경로와 자료형이다. 견적 화면에서 미리보기, 새 분석, 이력과 상세의 응답 타입을 가져온다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 생성한 경로와 자료형이다. 견적과 직접 의뢰의 요청 조건, 목록·상세 응답의 타입을 제공한다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -773,8 +781,10 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`DirectInviteButton.tsx`](./frontend/src/features/invitations/DirectInviteButton.tsx) | 프리랜서 프로필에서 모집 중인 내 공고를 선택해 직접 의뢰를 보낼 수 있게 한다. |
-| [`InvitationList.tsx`](./frontend/src/features/invitations/InvitationList.tsx) | 보낸 의뢰와 받은 의뢰를 함께 표시하고 수락·거절·취소 후 관련 화면을 갱신한다. |
+| [`DirectInviteButton.tsx`](./frontend/src/features/invitations/DirectInviteButton.tsx) | 선택한 공고의 버전과 의뢰문을 따로 보관한다. 조건이 바뀌면 재선택을 안내하고 발송 후 내역으로 이동한다. |
+| [`InvitationList.tsx`](./frontend/src/features/invitations/InvitationList.tsx) | 주소에 보관한 방향·상태로 내역을 10건씩 읽고, 알림이나 30초 주기로 갱신한다. |
+| [`InvitationCard.tsx`](./frontend/src/features/invitations/InvitationCard.tsx) | 상대 이름·상태·만료 사유를 표시한다. 응답을 확인받고 수락하면 협상할 계약으로 이동한다. |
+| [`InvitationTerms.tsx`](./frontend/src/features/invitations/InvitationTerms.tsx) | 발송과 응답 화면에 공고 버전, 원화 예산, 기간과 한국 시각 기준 마감을 같은 형식으로 표시한다. |
 
 ### 알림 화면
 
@@ -963,8 +973,8 @@ npm run test:e2e
 | [`project.service.ts`](./backend/src/modules/projects/project.service.ts) | 초안과 게시 상태를 관리한다. 지원 후 예산·마감일 변경과 삭제를 막고, 삭제가 허용되면 삭제 시각을 기록한다. |
 | [`project.permission.ts`](./backend/src/modules/projects/project.permission.ts) | 기본 프로필이 필요한 경로에 공통으로 적용할 Express 미들웨어를 제공한다. |
 | [`project.lock.ts`](./backend/src/modules/projects/project.lock.ts) | 공고 변경 전에 공통으로 사용할 행 잠금과 소유권·모집 상태·게시 가능 여부 검사를 제공한다. |
-| [`project.schedule.ts`](./backend/src/modules/projects/project.schedule.ts) | DB 시각으로 실제 모집 상태를 판단하고, 검색·게시·지원에서 시작일과 마감 시각을 같은 기준으로 비교한다. |
-| [`project.close.ts`](./backend/src/modules/projects/project.close.ts) | 수동 마감과 알림을 처리한다. 서버 시작 시와 이후 매분 예약 게시나 마감이 필요한 공고를 최대 100건씩 확인한다. |
+| [`project.schedule.ts`](./backend/src/modules/projects/project.schedule.ts) | DB 시각으로 모집 기간을 판정한다. 정기 작업과 직접 의뢰가 예약 공고를 게시할 때 같은 함수로 상태와 버전을 바꾼다. |
+| [`project.close.ts`](./backend/src/modules/projects/project.close.ts) | 수동 마감과 알림을 처리한다. 시작 시와 이후 매분 공고를 최대 100건씩 확인해 예약 게시 함수나 마감 처리를 호출한다. |
 
 ### 북마크와 추천 API
 
@@ -1005,7 +1015,7 @@ npm run test:e2e
 | [`application.route.ts`](./backend/src/modules/applications/application.route.ts) | 인증과 프로필 확인을 공통으로 적용하고 지원서 제출과 거절 요청에 각각 알맞은 입력 검사를 연결한다. |
 | [`application.schema.ts`](./backend/src/modules/applications/application.schema.ts) | 지원 금액과 기간, 자기소개, 거절 사유를 검증하고 서비스가 받을 입력 타입을 정의한다. |
 | [`application.controller.ts`](./backend/src/modules/applications/application.controller.ts) | 경로의 공고·지원서 ID와 로그인 정보를 서비스에 넘기고 결과를 HTTP 응답으로 보낸다. |
-| [`application.service.ts`](./backend/src/modules/applications/application.service.ts) | 공고별로 지원 상태와 계약·알림을 함께 저장하고, 저장이 끝난 뒤 소켓으로 결과를 알린다. |
+| [`application.service.ts`](./backend/src/modules/applications/application.service.ts) | 지원 상태와 계약·알림을 함께 저장한다. 직접 거절 시 같은 회원의 대기 의뢰도 취소하고 저장이 끝난 뒤 알린다. |
 | [`application.decision.ts`](./backend/src/modules/applications/application.decision.ts) | 지원 결정을 내리기 전에 공고를 잠그고, 거절 사유와 알림 대상을 구분한다. |
 | [`application.query.ts`](./backend/src/modules/applications/application.query.ts) | 지원자 본인과 공고 소유자가 조회할 수 있는 범위를 정하고 응답에 필요한 필드만 고른다. |
 
@@ -1015,9 +1025,12 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`invitation.route.ts`](./backend/src/modules/invitations/invitation.route.ts) | 직접 의뢰의 목록 조회, 발송, 수락·거절·철회 요청에 인증과 입력 검사를 연결한다. |
-| [`invitation.schema.ts`](./backend/src/modules/invitations/invitation.schema.ts) | 발송에 필요한 공고 ID와 버전, 수신자 ID, 메시지를 검사하고 허용할 답변 종류를 정의한다. |
-| [`invitation.service.ts`](./backend/src/modules/invitations/invitation.service.ts) | 공고와 의뢰의 상태를 대조하고 발송·응답 결과에 맞춰 계약과 알림을 연결한다. |
+| [`invitation.route.ts`](./backend/src/modules/invitations/invitation.route.ts) | 전체 목록·이력·발송·응답 경로를 인증과 캐시 금지 설정, 컨트롤러에 연결한다. |
+| [`invitation.controller.ts`](./backend/src/modules/invitations/invitation.controller.ts) | 세션의 회원 번호를 사용한다. 조회 조건과 의뢰 번호를 확인해 요청을 넘기고 결과와 HTTP 상태를 돌려준다. |
+| [`invitation.schema.ts`](./backend/src/modules/invitations/invitation.schema.ts) | 공고·버전·수신자·문구와 응답 종류, 이력 조회 방향·상태·다음 위치, 만료 사유의 형식을 정한다. |
+| [`invitation.service.ts`](./backend/src/modules/invitations/invitation.service.ts) | 공고 잠금과 소유권을 확인해 발송·응답을 처리하고, 계약 생성 및 알림 저장을 조율한다. |
+| [`invitation.query.ts`](./backend/src/modules/invitations/invitation.query.ts) | 본인 의뢰의 만료 사유를 판정하고 기존 전체 목록 또는 10건씩 나눈 내역을 조회한다. 유효한 대기 건만 조건을 제공한다. |
+| [`invitation.withdrawal.ts`](./backend/src/modules/invitations/invitation.withdrawal.ts) | 일반 지원이 거절된 회원의 대기 의뢰를 같은 거래 안에서 철회하고 상대에게 보낼 알림을 돌려준다. |
 
 ### 알림 저장과 읽음
 
@@ -1170,7 +1183,7 @@ npm run test:e2e
 | [`registry.ts`](./backend/src/openapi/registry.ts) | 각 경로의 요약과 선택 상세 설명, Zod 스키마를 공통 규칙에 따라 OpenAPI 문서 항목으로 변환한다. |
 | [`account.ts`](./backend/src/openapi/account.ts) | 인증 엔드포인트와 본인 전용 정보, 다른 회원에게 공개되는 프로필의 응답 범위를 구분한다. |
 | [`market.ts`](./backend/src/openapi/market.ts) | 공고 탐색부터 지원 결정과 알림까지 마켓 API 규격을 정의한다. 북마크와 추천의 프로필 조건, 추천 건수 제한도 여기서 정한다. |
-| [`invitations.ts`](./backend/src/openapi/invitations.ts) | 공고의 지원 절차와 구분되는 회원 간 직접 의뢰의 통신 규격을 정의한다. |
+| [`invitations.ts`](./backend/src/openapi/invitations.ts) | 직접 의뢰 발송·응답과 목록, 방향·상태별 이력 조회, 공고 조건·만료 사유의 통신 규격을 정의한다. |
 | [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적 미리보기·생성·이력·상세·반영과 거래 API를 정의한다. 계약 서명·PDF와 검수 재요청의 처리 조건도 설명한다. |null
 | [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 API 경로와 데이터 형식을 정의한다. |
 | [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출과 수익, 관리자 정산 대조 및 토스 결제 이벤트를 다루는 API 규격을 정의한다. |
@@ -1210,7 +1223,7 @@ npm run test:e2e
 | [`schema/project.prisma`](./backend/prisma/schema/project.prisma) | `ProjectStatus` · `Project` · `Bookmark` | 공고의 모집 조건, 작성자, 상태, 관심 공고로 저장한 회원과 공고별 문의의 관계를 정의한다. |
 | [`schema/estimate.prisma`](./backend/prisma/schema/estimate.prisma) | `Estimate` | 견적 산출 당시의 작업별 구성과 총액을 공고 버전별로 추적한다. |
 | [`schema/application.prisma`](./backend/prisma/schema/application.prisma) | `ApplicationStatus` · `Application` | 지원자가 제출한 조건과 의뢰인의 결정을 공고에 연결한다. |
-| [`schema/invitation.prisma`](./backend/prisma/schema/invitation.prisma) | `InvitationStatus` · `Invitation` | 의뢰인이 특정 프리랜서에게 공고를 보낸 시점의 조건과 응답을 관리한다. |
+| [`schema/invitation.prisma`](./backend/prisma/schema/invitation.prisma) | `InvitationStatus` · `Invitation` | 발송 시점의 공고 버전, 당사자, 문구, 발송·처리 시각과 응답을 관리한다. |
 | [`schema/notification.prisma`](./backend/prisma/schema/notification.prisma) | `Notification` | 수신자에게 보여줄 알림 내용과 관련 화면으로 가는 링크, 확인 시각을 저장한다. |
 | [`schema/contract.prisma`](./backend/prisma/schema/contract.prisma) | `ContractStatus` · `Contract` · `Offer` · `Signature` · `Delivery` · `RevisionRequest` · `ProgressEntry` | 협상 조건, 서명, 진행 보고와 결과물 검수까지 한 계약에서 이어지는 기록을 정의한다. |
 | [`schema/chat.prisma`](./backend/prisma/schema/chat.prisma) | `ChatMessage` · `ChatAttachment` · `ChatRead` · `Inquiry` · `InquiryMessage` · `InquiryRead` | 계약 대화와 계약 전 문의의 메시지, 첨부 정보와 각 참여자가 마지막으로 읽은 순번을 구분한다. |
@@ -1251,7 +1264,7 @@ npm run test:e2e
 
 ## 테스트와 운영 도구
 
-웹 관련 파일 15개와 서버 관련 파일 50개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
+웹 관련 파일 16개와 서버 관련 파일 50개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
 
 - [브라우저에서 확인하는 동작](#브라우저에서-확인하는-동작) · [거래 검사에 쓰는 도구](#거래-검사에-쓰는-도구) · [회원과 마켓 검사](#회원과-마켓-검사) · [견적과 외부 연동 검사](#견적과-외부-연동-검사)
 - [거래와 운영 기능 검사](#거래와-운영-기능-검사) · [화면 안내와 브라우저 도구](#화면-안내와-브라우저-도구) · [백엔드 기술 문서](#백엔드-기술-문서) · [설치와 실행 도구](#설치와-실행-도구)
@@ -1264,7 +1277,8 @@ npm run test:e2e
 | --- | --- |
 | [`workbridge.spec.ts`](./frontend/e2e/workbridge.spec.ts) | 회원별 브라우저에서 모집부터 후기, 환불과 회원 관리를 검사한다. 분석 응답을 모의로 준비해 실패 후 재시도, 소계와 차액, 모바일 비교, 임시 DB 예산 반영을 확인한다. |
 | [`market.spec.ts`](./frontend/e2e/market.spec.ts) | 모바일에서 공고와 프리랜서를 찾고 포트폴리오를 연 뒤 두 계정으로 진행하는 거래를 검증한다. |
-| [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 첫 활동과 관계없이 같은 회원이 공고 등록과 프리랜서 활동을 이어갈 수 있는지 검사한다. |
+| [`dual-role.spec.ts`](./frontend/e2e/dual-role.spec.ts) | 가입 시 선택과 다른 활동으로 공고를 수정하고 모바일에서 의뢰문 유지, 새 조건 확인, 실시간 수락과 계약 연결을 검사한다. |
+| [`invitations.spec.ts`](./frontend/e2e/invitations.spec.ts) | 두 계정으로 다음 페이지를 읽고 거절·취소 후 목록 갱신, 필터 복원과 마감된 의뢰의 응답 차단을 검사한다. |
 | [`inquiry.spec.ts`](./frontend/e2e/inquiry.spec.ts) | 두 회원의 화면에서 공고 문의, 지원자 답장, 프로필 문의와 계약 대화를 열고 모바일 메시지함의 읽음 수를 확인한다. |
 | [`practice.spec.ts`](./frontend/e2e/practice.spec.ts) | 의뢰인으로 시작한 회원이 추천에서 공고를 저장하고 관심 목록을 통해 지원한다. 지원 후 두 목록의 차이와 직접 의뢰까지 확인한다. |
 | [`google.spec.ts`](./frontend/e2e/google.spec.ts) | Google 인증 응답을 모의로 처리해 인증을 중단한 회원이 가입 또는 로그인 화면에서 계속 진행할 수 있는지 확인한다. |
@@ -1307,7 +1321,7 @@ npm run test:e2e
 | [`project-schedule.test.ts`](./backend/tests/project-schedule.test.ts) | 한국 시간의 모집 시작과 마감 경계, 마감일 검색 범위와 페이지 크기를 검사한다. |
 | [`market-integration.test.ts`](./backend/tests/market-integration.test.ts) | 마켓 API와 PostgreSQL의 접근 정책을 함께 검사한다. 동시 선정, 자동 마감, 소켓 알림까지 연결한다. |
 | [`market-socket.test.ts`](./backend/tests/market-socket.test.ts) | 실제 소켓 연결에서 비회원과 만료된 세션을 거절하고 해당 회원의 여러 탭에만 이벤트가 가는지 확인한다. |
-| [`invitations-integration.test.ts`](./backend/tests/invitations-integration.test.ts) | 직접 의뢰를 보낸 사람과 받은 사람, 제삼자의 권한을 구분하고 중복 수락과 공고 변경을 검증한다. |
+| [`invitations-integration.test.ts`](./backend/tests/invitations-integration.test.ts) | 당사자별 권한과 동시 발송·응답, 예약 게시·만료, 지원 거절과 철회, 같은 시각에 보낸 의뢰의 페이지 경계를 검증한다. |
 | [`market-demo.test.ts`](./backend/tests/market-demo.test.ts) | 임시 DB에서 프로필 등록 전후의 북마크 권한, 일반·마켓 공고의 추천 순위와 개인 지원 이력의 분리, 문의 전후의 원본 보존를 확인한다. 한 회원이 결제와 후기를 마쳐도 다른 회원의 원본은 그대로여야 한다. |
 
 ### 견적과 외부 연동 검사
@@ -1361,8 +1375,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 견적 이력과 예산 반영, 문의와 계약 대화, 서명과 PDF 다운로드, 검수 재요청 등 API별 권한과 응답을 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 견적 목록·상세와 생성·재사용 응답, 채팅, 계약 서명과 검수 등 서버 명세에서 자동 생성한다. 웹의 API 타입을 만들 때 쓴다. |
+| [`api.md`](./backend/docs/api.md) | 직접 의뢰의 조회·만료·응답, 견적 이력과 예산 반영, 문의와 계약 대화, 서명과 PDF 다운로드, 검수 재요청 등 API별 권한과 응답을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 직접 의뢰 이력과 조건, 견적 목록·상세와 생성·재사용 응답, 채팅, 계약 서명과 검수 등 서버 명세에서 자동 생성한다. 웹의 API 타입을 만들 때 쓴다. |
 | [`erd.md`](./backend/docs/erd.md) | 문의 참여자 등 테이블 관계와 행별 접근 정책, SQL 함수의 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 결제와 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 

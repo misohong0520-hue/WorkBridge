@@ -3269,6 +3269,13 @@
             "type": "string",
             "pattern": "^[a-zA-Z0-9_-]{1,128}$"
           },
+          "projectVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "projectAvailable": {
+            "type": "boolean"
+          },
           "title": {
             "type": "string"
           },
@@ -3294,13 +3301,56 @@
             "enum": [
               "PENDING",
               "ACCEPTED",
-              "WITHDRAWN",
               "DECLINED",
+              "WITHDRAWN",
               "EXPIRED"
+            ]
+          },
+          "expirationReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PROJECT_UNAVAILABLE",
+              "PROJECT_CHANGED",
+              "RECRUITMENT_ENDED",
+              "APPLICATION_REJECTED",
+              null
+            ]
+          },
+          "terms": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "budget": {
+                "type": "integer"
+              },
+              "duration": {
+                "type": "integer"
+              },
+              "deadline": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "budget",
+              "duration",
+              "deadline"
             ]
           },
           "createdAt": {
             "type": "string",
+            "format": "date-time"
+          },
+          "respondedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "contractId": {
@@ -3314,6 +3364,8 @@
         "required": [
           "id",
           "projectId",
+          "projectVersion",
+          "projectAvailable",
           "title",
           "clientId",
           "freelancerId",
@@ -3321,8 +3373,33 @@
           "freelancerName",
           "message",
           "status",
+          "expirationReason",
+          "terms",
           "createdAt",
+          "respondedAt",
           "contractId"
+        ]
+      },
+      "InvitationHistory": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ]
       },
       "Practice": {
@@ -9886,6 +9963,83 @@
                   "items": {
                     "$ref": "#/components/schemas/Invitation"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "입력, 인증, 권한, 상태 또는 연동 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/invitations/history": {
+      "get": {
+        "tags": [
+          "직접 의뢰"
+        ],
+        "summary": "보낸 의뢰와 받은 의뢰를 상태별로 최신순 10건씩 조회",
+        "description": "대기 중인 유효한 의뢰에만 공고 조건을 제공합니다. 같은 방향에서 받은 nextCursor로 다음 페이지를 요청합니다.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "secureSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sent",
+                "received"
+              ]
+            },
+            "required": false,
+            "name": "direction",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACCEPTED",
+                "DECLINED",
+                "WITHDRAWN",
+                "EXPIRED"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationHistory"
                 }
               }
             }

@@ -3,38 +3,29 @@
  * 이 파일은 직접 의뢰의 목록 조회, 발송, 수락·거절·철회 요청에 인증과 입력 검사를 연결한다.
  */
 
-import { Router } from 'express';
+import { type RequestHandler, Router } from 'express';
 
 import { requireAuth } from '../../middleware/auth.middleware.js';
 import { validate } from '../../middleware/validate.middleware.js';
 import { requireProfile } from '../projects/project.permission.js';
-import { resourceId } from '../projects/project.schema.js';
+import * as controller from './invitation.controller.js';
 import { invitationDecision, invitationSchema } from './invitation.schema.js';
-import { listInvitations, respondToInvitation, sendInvitation } from './invitation.service.js';
+
+/** 의뢰 내용과 상대방 정보가 브라우저나 중간 서버의 캐시에 남지 않게 한다. */
+const noStore: RequestHandler = (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+};
 
 export const invitationRouter = Router();
-// 로그인한 회원이 보낸 의뢰와 받은 의뢰를 하나의 목록으로 응답한다.
-invitationRouter.get('/me/invitations', requireAuth, async (req, res) => {
-  res.json(await listInvitations(req.user.id));
-});
-// 프로필이 있는 회원만 의뢰를 보낼 수 있다. 공고와 수신자, 메시지를 검증한 뒤 새 의뢰 ID와 201 상태 코드를 반환한다.
-invitationRouter.post(
-  '/invitations',
-  requireAuth,
-  requireProfile,
-  validate(invitationSchema),
-  async (req, res) => {
-    res.status(201).json(await sendInvitation(req.user.id, req.body));
-  },
-);
-// 스키마에 정의된 결정마다 경로를 만든다. 어떤 당사자가 그 결정을 내릴 수 있는지는 서비스에서 검사한다.
+const member = [requireAuth, noStore];
+const participant = [...member, requireProfile];
+
+invitationRouter.get('/me/invitations', member, controller.list);
+invitationRouter.get('/me/invitations/history', member, controller.history);
+invitationRouter.post('/invitations', participant, validate(invitationSchema), controller.send);
+
+// 의뢰를 받은 회원만 수락·거절하고 보낸 회원만 철회할 수 있는지는 서비스에서 다시 확인한다.
 for (const decision of invitationDecision.options) {
-  invitationRouter.post(
-    '/invitations/:id/' + decision,
-    requireAuth,
-    requireProfile,
-    async (req, res) => {
-      res.json(await respondToInvitation(req.user.id, resourceId.parse(req.params.id), decision));
-    },
-  );
+  invitationRouter.post('/invitations/:id/' + decision, participant, controller.respond(decision));
 }

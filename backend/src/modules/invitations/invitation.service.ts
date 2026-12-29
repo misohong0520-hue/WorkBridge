@@ -3,7 +3,7 @@
  * 이 파일은 공고와 의뢰의 상태를 대조하고 발송·응답 결과에 맞춰 계약과 알림을 연결한다.
  */
 
-import type { Invitation, Prisma } from '../../generated/prisma/client.js';
+import type { Invitation, Prisma, Project } from '../../generated/prisma/client.js';
 import { withActor } from '../../lib/prisma.js';
 import { isRestricted } from '../../middleware/admin.middleware.js';
 import { AppError } from '../../middleware/error.middleware.js';
@@ -12,64 +12,40 @@ import { rejectionNotice } from '../applications/application.decision.js';
 import { notify } from '../notifications/notification.service.js';
 import { freelancerProfileFilter, requireCompleteProfile } from '../profile/profile.requirements.js';
 import { assertOpen, assertOwner, lockProject } from '../projects/project.lock.js';
-import { databaseNow, effectiveStatus } from '../projects/project.schedule.js';
+import { activateScheduledProject } from '../projects/project.schedule.js';
 import type { InvitationDecision, InvitationInput } from './invitation.schema.js';
+import { withdrawRejectedInvitation } from './invitation.withdrawal.js';
 
 /** 이미 처리했거나 공고 버전이 달라진 의뢰에 답하려 할 때 사용할 409 오류를 만든다. */
 const conflict = () =>
   new AppError(409, '이미 처리됐거나 공고 조건이 변경된 의뢰입니다.', 'INVITATION_EXPIRED');
 
-/** 본인이 보낸 의뢰와 받은 의뢰를 최신순으로 읽고 양측 이름, 현재 표시 상태와 연결된 계약 ID를 반환한다. */
-export function listInvitations(userId: string) {
-  return withActor(userId, async (tx) => {
-    const entries = await tx.invitation.findMany({
-      where: { OR: [{ clientId: userId }, { freelancerId: userId }] },
-      include: { client: { select: { name: true } }, freelancer: { select: { name: true } } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    });
-    // 삭제된 공고는 수신자에게 권한이 없으므로 필수 관계 조회에서 제외한다.
-    const projects = await tx.project.findMany({
-      where: { id: { in: entries.map((x) => x.projectId) }, deletedAt: null },
-      select: { id: true, title: true, status: true, deadline: true, startsAt: true, version: true },
-    });
-    // 의뢰마다 공고를 다시 조회하지 않도록 ID로 찾는 표를 만든다. 읽을 수 없는 공고는 표에 없어도 의뢰 이력을 남긴다.
-    const byId = new Map(projects.map((p) => [p.id, p]));
-    const now = await databaseNow(tx);
-    return entries.map(
-      ({
-        id,
-        projectId,
-        clientId,
-        freelancerId,
-        client,
-        freelancer,
-        message,
-        status,
-        createdAt,
-        contractId,
-        projectVersion,
-      }) => {
-        const p = byId.get(projectId);
-        // 공고가 사라지거나 조건·모집 상태가 바뀌면 대기 중인 의뢰만 만료로 표시한다. 기존 응답 기록은 유지한다.
-        const expired =
-          status === 'PENDING' &&
-          (!p || p.version !== projectVersion || effectiveStatus(p, now) !== 'OPEN');
-        return {
-          id,
-          projectId,
-          clientId,
-          freelancerId,
-          title: p?.title ?? '삭제된 프로젝트',
-          clientName: client.name,
-          freelancerName: freelancer.name,
-          message,
-          status: expired ? 'EXPIRED' : status,
-          createdAt,
-          contractId,
-        };
-      },
-    );
+/** 같은 조건의 재발송과 동시 의뢰를 구별한다. 이전에 지원이 거절된 채 남은 의뢰만 새 발송과 함께 정리한다. */
+async function prepareInvitation(tx: Prisma.TransactionClient, project: Project, freelancerId: string) {
+  const version = { projectId: project.id, projectVersion: project.version };
+  const previous = await tx.invitation.findUnique({
+    where: { projectId_freelancerId_projectVersion: { ...version, freelancerId } },
+    select: { id: true },
   });
+  if (previous)
+    throw new AppError(
+      409,
+      '이 공고로 이미 의뢰했습니다. 직접 의뢰 내역을 확인해 주세요.',
+      'ALREADY_INVITED',
+    );
+  const pending = await tx.invitation.findFirst({
+    where: { ...version, status: 'PENDING' },
+    select: { freelancerId: true },
+  });
+  if (!pending) return [];
+  const withdrawals = await withdrawRejectedInvitation(tx, project, pending.freelancerId);
+  if (!withdrawals.length)
+    throw new AppError(
+      409,
+      '이미 답변을 기다리는 의뢰가 있습니다. 기존 의뢰를 먼저 취소해 주세요.',
+      'INVITATION_PENDING',
+    );
+  return withdrawals;
 }
 
 /**
@@ -86,7 +62,7 @@ export async function sendInvitation(clientId: string, input: InvitationInput) {
     const { project, now } = await lockProject(tx, projectId);
     assertOwner(project, clientId);
     assertOpen(project, now);
-    if (project.version !== projectVersion || project.status !== 'OPEN')
+    if (project.version !== projectVersion)
       throw new AppError(409, '공고가 변경되었습니다. 목록을 새로고침해 주세요.');
     await requireCompleteProfile(tx, clientId, 'CLIENT');
     const target = await tx.profile.findFirst({
@@ -99,20 +75,15 @@ export async function sendInvitation(clientId: string, input: InvitationInput) {
     if (!target) throw new AppError(404, '의뢰할 수 없는 프리랜서입니다.');
     if (await tx.application.count({ where: { projectId, freelancerId } }))
       throw new AppError(409, '이미 지원한 프리랜서입니다. 지원자 관리에서 확인해 주세요.');
-    // 같은 공고 버전에서 이전에 의뢰한 사람에게 다시 보내거나, 답변을 기다리면서 다른 사람에게 보내는 경우를 구분한다.
-    const duplicate = await tx.invitation.findFirst({
-      where: { projectId, projectVersion, OR: [{ freelancerId }, { status: 'PENDING' }] },
-      select: { freelancerId: true },
+    // 예약 게시 작업보다 먼저 발송되면 여기서 공고를 열고, 실제로 게시된 버전으로 저장한다.
+    const version = await activateScheduledProject(tx, project, now);
+    const withdrawals = await prepareInvitation(tx, { ...project, version }, freelancerId);
+    const { id } = await tx.invitation.create({
+      data: { ...input, clientId, projectVersion: version },
+      select: { id: true },
     });
-    if (duplicate)
-      throw new AppError(
-        409,
-        duplicate.freelancerId === freelancerId
-          ? '이 공고로 이미 의뢰했습니다. 직접 의뢰 내역을 확인해 주세요.'
-          : '이미 답변을 기다리는 의뢰가 있습니다. 기존 의뢰를 먼저 취소해 주세요.',
-      );
-    const { id } = await tx.invitation.create({ data: { ...input, clientId }, select: { id: true } });
     const events = await notify(tx, [
+      ...withdrawals,
       {
         recipientId: freelancerId,
         type: 'INVITATION_SENT',
@@ -175,6 +146,12 @@ export async function respondToInvitation(userId: string, id: string, decision: 
     const invitation = await tx.invitation.findFirst({ where: { ...where, status: 'PENDING' } });
     if (!invitation || project.version !== invitation.projectVersion) throw conflict();
     assertOpen(project, now);
+    // 과거에 일반 지원이 거절되고 의뢰만 대기로 남은 경우에도 조회 결과와 동일하게 응답을 막는다.
+    const rejected = await tx.application.findFirst({
+      where: { projectId: project.id, freelancerId: invitation.freelancerId, status: 'REJECTED' },
+      select: { id: true },
+    });
+    if (rejected) throw conflict();
     if (decision === 'accept') return accept(tx, invitation, project.title);
     // 거절과 철회는 의뢰만 끝낸다. 아직 대기 중인 한 건을 바꾼 경우에만 상대방에게 결과를 보낸다.
     const { count } = await tx.invitation.updateMany({

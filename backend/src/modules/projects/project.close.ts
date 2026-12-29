@@ -12,7 +12,7 @@ import { rejectRemaining } from '../applications/application.decision.js';
 import { notify } from '../notifications/notification.service.js';
 import { assertOwner, lockProject } from './project.lock.js';
 import { presentProject, projectFields } from './project.query.js';
-import { databaseNow, effectiveStatus } from './project.schedule.js';
+import { activateScheduledProject, databaseNow } from './project.schedule.js';
 
 /** 공고를 잠그고 소유자와 현재 상태를 다시 확인한다. 마감하는 경우 지원서 처리, 공고 상태 변경, 알림 저장을 한 번에 확정한다. */
 export async function closeProject(ownerId: string, id: string, expiredOnly = false) {
@@ -22,8 +22,7 @@ export async function closeProject(ownerId: string, id: string, expiredOnly = fa
     const waiting = project.status === 'SCHEDULED';
     // 정기 작업이 예약 공고를 발견하면 시작 시각을 확인한다. 모집 기간 안이면 공개 상태로 바꾸고, 이미 기한이 지났으면 바로 마감한다.
     if (expiredOnly && waiting && project.deadline > now) {
-      if (effectiveStatus(project, now) === 'OPEN')
-        await tx.project.update({ where: { id }, data: { status: 'OPEN', version: { increment: 1 } } });
+      await activateScheduledProject(tx, project, now);
       return null;
     }
     // 직접 마감할 때는 기한이 남아도 닫을 수 있다. 자동 작업은 처음 조회한 뒤 기한이 연장됐다면 건너뛴다.

@@ -1,6 +1,6 @@
 # WorkBridge 서버 인터페이스 명세
 
-이 문서는 격리 개발본의 [OpenAPI 명세](./openapi.json)와 Express 구현을 기준으로 한다. 현재 명세에는 91개 경로가 있으며, 같은 경로의 조회와 등록을 각각 세면 101개 작업이다. AWS에서 검증한 시점과 범위는 [운영 검증 기록](../../README.md#이전-운영-검증-기록-읽기)에서 별도로 확인한다.
+이 문서는 격리 개발본의 [OpenAPI 명세](./openapi.json)와 Express 구현을 기준으로 한다. 현재 명세에는 93개 경로가 있으며, 같은 경로의 조회와 등록을 각각 세면 104개 작업이다. AWS에서 검증한 시점과 범위는 [운영 검증 기록](../../README.md#이전-운영-검증-기록-읽기)에서 별도로 확인한다.
 
 **로컬 API 서버는 `http://localhost:4000`이다.** 인증은 `/api/auth`, 업무 API는 `/api/v1`, 실시간 알림과 대화는 `/socket.io/`를 사용한다. 예를 들어 아래 표의 `GET /projects`는 `GET http://localhost:4000/api/v1/projects`다. 운영 호스트는 [workbridge.hongsik.blog](https://workbridge.hongsik.blog)다.
 
@@ -12,13 +12,24 @@
 
 | 경로 | 처리 기준 |
 | --- | --- |
-| `POST /invitations` | 본인이 게시한 모집 공고의 `projectId`, `projectVersion`, `freelancerId`, `message`를 받는다. 수신자에게 알리고 의뢰 ID를 반환한다. |
-| `GET /me/invitations` | 보낸 의뢰와 받은 의뢰를 조회한다. 마감 또는 조건 변경 시 수락을 차단한다. |
-| `POST /invitations/:id/accept`, `decline`, `withdraw` | 수신자가 수락·거절하고 발신자가 철회한다. 수락 시 공고 잠금 안에서 1인 선정과 계약 생성을 처리한다. |
+| `POST /invitations` | 내 모집 공고의 `projectId`, 확인한 `projectVersion`, 수신자 `freelancerId`, 앞뒤 공백을 뺀 `message`(1~1,000자)를 받는다. 의뢰와 수신자 알림을 저장하고 201과 `{id}`를 반환한다. |
+| `GET /me/invitations` | 기존 클라이언트용으로 본인이 주고받은 내역 전체를 배열로 반환한다. 각 항목은 아래 이력 조회와 같은 정보를 담는다. |
+| `GET /me/invitations/history` | `direction?`, `status?`, `cursor?`로 내 의뢰를 조회한다. 응답은 `{items, nextCursor}`이며 한 번에 최대 10건이다. |
+| `POST /invitations/:id/accept`, `decline`, `withdraw` | 수신자는 수락·거절, 발신자는 취소할 수 있다. 수락하면 `{contractId}`를, 나머지 두 요청에는 `{contractId: null}`을 반환한다. |
 | `POST /practice` | 기존 예시 공고(01~24번) 지원과 예시 프로필(01~20번) 직접 의뢰에 한해 본인 기록을 만든다. 같은 대상에 같은 방식으로 진행 중인 건이 있으면 해당 건을 반환한다. 새 거래를 시작할 때 대상이 DB에 없으면 404를 반환한다. |
 | `GET /practice`, `GET /practice/:id` | 본인 목록 또는 상세만 반환한다. 결제 키는 응답에 포함하지 않는다. |
 | `POST /practice/:id/actions` | 버전과 현재 단계를 대조해 서명, 테스트 결제, 납품 또는 승인, 후기 순서로 진행한다. 수수료는 10%다. |
 | `POST /practice/:id/order`, `confirm`, `reconcile` | 토스 테스트 주문을 발급하고 금액과 주문을 검증한다. 승인 응답이 불명확하면 조회로 복구한다. 개인 거래는 일반 결제 Webhook과 관리자 원장에 합치지 않는다. |
+
+### 직접 의뢰의 조회와 응답
+
+- **발송 조건** · 공고를 잠근 뒤 소유권과 버전, 모집 기간, 의뢰인 프로필과 수신 자격을 확인한다. 본인·예시 계정·예시 공고는 403, 의뢰할 수 없는 프리랜서는 404다. 모집 시작 시각이 지난 예약 공고는 발송 중에 게시하고 새 게시 버전을 의뢰에 저장한다. 시작 전은 409 `NOT_STARTED`다.
+- **중복 방지** · 같은 공고 버전에서 한 명의 답변만 기다릴 수 있다. 같은 회원에게 재발송하면 409 `ALREADY_INVITED`, 다른 사람의 답변을 기다리는 중이면 409 `INVITATION_PENDING`이다. 해당 공고에 이미 지원한 회원도 409로 차단한다. 발송 뒤 지원한 회원의 지원서를 직접 거절하면 현재 버전의 대기 의뢰도 취소하고 두 결과를 함께 알린다.
+- **목록 조회** · `direction`은 `sent` 또는 `received`다. `status`는 `PENDING`, `ACCEPTED`, `DECLINED`, `WITHDRAWN`, `EXPIRED` 중 하나다. 생략한 조건은 전체로 본다. 만료 여부를 계산하고 필터를 적용한 뒤 발송 시각과 의뢰 ID의 내림차순으로 정렬한다. 응답에는 `Cache-Control: private, no-store`를 설정한다.
+- **다음 페이지** · 예를 들어 `GET /me/invitations/history?direction=received&status=PENDING`은 답변을 기다리는 수신 건만 조회한다. 같은 조회 조건에 직전 응답의 `nextCursor`를 `cursor`로 추가한다. 값이 `null`이면 마지막이다. 기준 의뢰가 처리돼도 이어 읽을 수 있다. 타인·반대 방향의 번호는 400 `INVALID_CURSOR`, 잘못된 필터나 임의 회원 지정은 400 `INVALID_INPUT`이다.
+- **표시 정보** · [의뢰 응답 형식](../src/openapi/invitations.ts)은 발송 당시 공고 버전, 당사자 이름, 의뢰문, 발송·처리 시각과 계약 번호를 담는다. `terms`는 유효한 대기 건에만 공고 예산·기간·마감 시각을 담고 나머지는 `null`이다. 공고를 열 수 없으면 `projectAvailable`은 `false`다. 이미 수락·거절·취소한 이력은 공고가 사라져도 그대로 남는다.
+- **만료** · 미처리 건의 `expirationReason`은 공고 접근 불가 `PROJECT_UNAVAILABLE`, 모집 종료 `RECRUITMENT_ENDED`, 버전 변경 `PROJECT_CHANGED`, 과거 지원 거절 `APPLICATION_REJECTED` 순으로 판정한다. 사유가 있으면 표시 상태는 `EXPIRED`이며, 없으면 사유는 `null`이다. 과거 지원 거절로 남은 대기 건은 다른 회원에게 새로 보낼 때 함께 철회한다.
+- **응답 처리** · 당사자가 아니거나 잘못된 쪽에서 답하면 404다. 이미 처리했거나 버전이 바뀌면 409, 공고 삭제는 404다. [수락 함수](../prisma/migrations/202612280021_invitations/migration.sql)는 대기 지원서가 있다면 제안 금액과 기간을 유지하고, 없으면 공고 조건으로 만든다. 한 명을 선정하고 다른 대기자를 거절하며 계약을 한 건만 만든다. 알림은 저장이 확정된 뒤 전송한다.
 
 ## 요청과 응답 규칙
 

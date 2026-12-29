@@ -24,6 +24,21 @@ export function effectiveStatus(project: Recruitment, now: Date) {
   return 'OPEN';
 }
 
+/** 잠근 예약 공고의 모집이 시작됐다면 한 번만 게시한다. 정기 작업과 직접 의뢰 발송은 같은 게시 버전을 사용한다. */
+export async function activateScheduledProject(
+  tx: Prisma.TransactionClient,
+  project: Project,
+  now: Date,
+) {
+  if (project.status !== 'SCHEDULED' || effectiveStatus(project, now) !== 'OPEN') return project.version;
+  const opened = await tx.project.update({
+    where: { id: project.id },
+    data: { status: 'OPEN', version: { increment: 1 } },
+    select: { version: true },
+  });
+  return opened.version;
+}
+
 /** 시작일을 지정했다면 마감 시각이 그보다 뒤여야 한다. 두 시각이 같아 모집 기간이 없는 경우도 거부한다. */
 export function validateSchedule(input: { startsAt?: Date | null; deadline: Date }) {
   if (input.startsAt && input.startsAt >= input.deadline)

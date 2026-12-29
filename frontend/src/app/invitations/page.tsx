@@ -1,8 +1,11 @@
 /*
  * app은 Next.js의 URL 구조를 정의하고 각 주소를 기능별 화면에 연결한다.
- * 직접 보낸 의뢰와 받은 의뢰를 확인하는 진입점이다.
+ * 직접 의뢰의 처리 순서를 안내하고 주소에 저장된 조회 조건을 읽는 동안 로딩 화면을 보여 준다.
  */
 
+import { Suspense } from 'react';
+
+import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { InvitationList } from '@/features/invitations/InvitationList';
 
 export const metadata = { title: '직접 의뢰' };
@@ -16,7 +19,9 @@ export default function InvitationsPage() {
         보낸 의뢰와 받은 의뢰를 확인하세요. 수락 후 계약 조건을 협의하고 양쪽이 서명하면 결제할 수
         있습니다.
       </p>
-      <InvitationList />
+      <Suspense fallback={<LoadingSkeleton />}>
+        <InvitationList />
+      </Suspense>
     </main>
   );
 }

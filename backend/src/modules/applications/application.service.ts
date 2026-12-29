@@ -6,6 +6,7 @@
 import { withActor } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { emitCreated } from '../../realtime/notification.socket.js';
+import { withdrawRejectedInvitation } from '../invitations/invitation.withdrawal.js';
 import { notify } from '../notifications/notification.service.js';
 import { requireCompleteProfile } from '../profile/profile.requirements.js';
 import { assertOpen, lockProject } from '../projects/project.lock.js';
@@ -73,7 +74,9 @@ export async function rejectApplication(ownerId: string, id: string, reason?: st
       select: applicationFields,
     });
     const notice = rejectionNotice(application, project.title, rejectionReason);
-    return { application, notifications: await notify(tx, [notice]) };
+    // 같은 사람에게 먼저 보낸 직접 의뢰도 수락할 수 없으므로, 두 결과와 알림을 함께 저장한다.
+    const withdrawals = await withdrawRejectedInvitation(tx, project, application.freelancerId);
+    return { application, notifications: await notify(tx, [notice, ...withdrawals]) };
   });
   // 화면이 알림을 받고 바로 지원서를 다시 조회해도 새 거절 사유가 보이도록 저장이 끝난 뒤에 전송한다.
   emitCreated(result.notifications);
