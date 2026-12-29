@@ -322,6 +322,8 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 ### 알림 도착과 읽음 처리
 
+[실시간 연결](./backend/src/realtime/socket.ts)은 로그인 쿠키를 확인하기 시작할 때부터 수신 그룹에 들어가기 직전까지 로그아웃이나 이용 제한으로 해당 세션이 폐기됐는지 확인한다. 한 기기에서 로그아웃해도 같은 회원의 다른 유효한 로그인은 유지한다. 접속 후에는 세션 만료 시각과 30초 중 더 가까운 때에 다시 확인한다.
+
 1. 지원·직접 의뢰·계약 등에서 [`notify`](./backend/src/modules/notifications/notification.service.ts)를 호출한다. 같은 회원에게 두 업무가 동시에 알리면 [DB 함수](./backend/prisma/migrations/202612290002_notification_order/migration.sql)가 먼저 저장 중인 업무가 끝난 다음 새 알림 시각을 정한다. 저장이 확정되면 [소켓](./backend/src/realtime/notification.socket.ts)으로 수신자의 탭에 알림 ID만 보낸다.
 2. [헤더와 알림함](./frontend/src/features/notifications/useNotifications.ts)은 같은 회원의 목록과 미확인 수를 공유한다. 서버는 두 값을 같은 시점에 맞춰 돌려준다. 첫 조회 중에 새 알림이 오면 이전 요청을 취소하고 다시 조회한다. 개별·일괄 읽음 후에도 목록을 확인하고, 로그인 만료나 이용 제한으로 조회가 거절되면 기존 내용을 숨긴다.
 3. [알림함](./frontend/src/features/notifications/NotificationInbox.tsx)에서 한 건을 누르면 처음 읽은 시각을 기록하고 [허용된 화면](./frontend/src/features/notifications/notification.utils.ts)으로 이동한다. 직접 의뢰 도착·거절·취소는 의뢰 목록, 수락은 해당 계약으로 이어진다. 후기 알림은 이미 읽었어도 [읽음 응답](./frontend/src/features/notifications/notification.api.ts)의 최신 주소를 따른다. 후기를 받은 역할의 프로필이 닫혀 있다면 본인 계약 상세에서 후기를 본다.
@@ -1094,7 +1096,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`socket.ts`](./backend/src/realtime/socket.ts) | HTTP 서버에 소켓을 연결하고 인증 시점부터 연결이 끊길 때까지 세션의 유효성을 관리한다. |
+| [`socket.ts`](./backend/src/realtime/socket.ts) | 세션 인증이 끝나기 전부터 로그아웃과 이용 제한에 따른 세션 폐기를 확인한다. 유효한 연결만 회원·세션 그룹에 넣고 접속 중에도 재검사한다. |
 | [`notification.socket.ts`](./backend/src/realtime/notification.socket.ts) | 알림은 수신자에게, 계약과 문의 대화에서 발생한 새 메시지·읽음 이벤트는 각 대화의 참여자에게만 보낸다. |
 
 ### 계약과 정산 API
@@ -1377,7 +1379,7 @@ npm run test:e2e
 | [`project-protection-integration.test.ts`](./backend/tests/project-protection-integration.test.ts) | 특수 문자가 있는 분야 검색과 동시 수정 중 목록·전체 건수의 일치, 삭제와 지원 후 거래 조건 보존을 API와 DB 양쪽에서 확인한다. |
 | [`project-schedule.test.ts`](./backend/tests/project-schedule.test.ts) | 한국 시간의 모집 시작과 마감 경계, 마감일·예산 검색 범위와 페이지 크기를 검사한다. |
 | [`market-integration.test.ts`](./backend/tests/market-integration.test.ts) | 마켓 API와 DB 권한, 동시 선정과 자동 마감, 소켓 알림을 검사한다. 목록을 연 뒤 저장이 확정된 알림이 일괄 읽음에서 제외되는지 확인한다. |
-| [`market-socket.test.ts`](./backend/tests/market-socket.test.ts) | 실제 소켓 연결에서 비회원과 만료된 세션을 거절하고 해당 회원의 여러 탭에만 이벤트가 가는지 확인한다. |
+| [`market-socket.test.ts`](./backend/tests/market-socket.test.ts) | 실제 소켓으로 인증 도중과 그룹 가입 직전의 세션 폐기, 이용 제한과 만료를 재현한다. 로그아웃한 기기만 끊고 유효한 다른 기기의 수신은 유지하는지 확인한다. |
 | [`invitations-integration.test.ts`](./backend/tests/invitations-integration.test.ts) | 당사자별 권한과 동시 발송·응답, 예약 게시·만료, 지원 거절과 철회, 같은 시각에 보낸 의뢰의 페이지 경계를 검증한다. |
 | [`market-demo.test.ts`](./backend/tests/market-demo.test.ts) | 임시 DB에서 북마크 권한, 추천 순위와 개인 지원 이력, 문의와 개인 거래 전후의 공개 자료를 대조한다. 중복 승인과 이전 주문의 늦은 응답도 검증한다. |
 
@@ -1432,7 +1434,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 이미지 검사, 후기 공개 범위와 이동 주소, 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
+| [`api.md`](./backend/docs/api.md) | 실시간 연결의 세션 폐기, 이미지 검사, 후기 공개 범위와 이동 주소, 공고 검색과 마감 알림, 개인 거래 승인과 재조회, 결제 대조와 환불 재시도, 신고·회원 관리, 통계, 직접 의뢰, 견적, 대화, 계약과 검수의 권한과 응답을 정리한다. |
 | [`openapi.json`](./backend/docs/openapi.json) | 작업물 등록, 후기 응답과 알림 주소, 공고 검색과 마감 알림, 개인 거래 승인·재조회, 계약의 대조 필요 여부, 환불과 정산, 신고·회원 관리, 기간별 통계, 직접 의뢰, 견적, 채팅 등 서버 API의 명세다. 웹 타입의 원본이다. |
 | [`erd.md`](./backend/docs/erd.md) | 환불 재시도와 정산 불일치 이력, 신고·회원 이력과 문의 참여자 등 테이블 관계와 행별 접근 정책, 기간별 통계 등 SQL 함수의 호출 위치와 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 분석 범위와 결과 재사용, 토스 테스트 승인·전액 환불과 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |

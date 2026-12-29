@@ -1,6 +1,6 @@
 /*
  * realtime은 로그인한 브라우저에 Socket.IO로 변경을 알려 화면이 최신 데이터를 다시 읽게 한다.
- * HTTP 서버에 소켓을 연결하고 인증 시점부터 연결이 끊길 때까지 세션의 유효성을 관리한다.
+ * HTTP 서버에 소켓을 연결하고 인증을 시작한 순간부터 연결이 끊길 때까지 세션의 폐기와 만료를 확인한다.
  */
 
 import type { Server as HttpServer } from 'node:http';
@@ -15,17 +15,25 @@ import { isRestricted } from '../middleware/admin.middleware.js';
 import { bindNotificationServer, userRoom } from './notification.socket.js';
 
 const SESSION_CHECK_INTERVAL = 30_000;
+// 아직 수신 그룹에 들어가지 않은 연결에는 그룹 종료 요청이 닿지 않는다.
+// 쿠키 조회 전부터 각 연결이 기다리는 동안 폐기된 세션 번호만 잠시 기억한다.
+const pendingRevocations = new Map<Socket, Set<string>>();
 let io: Server | undefined;
 
 type Identity = { userId: string; sessionId: string; expiresAt: Date };
 
-/** 로그아웃한 세션에 속한 소켓만 끊어 같은 회원의 다른 로그인은 유지한다. */
+/** 로그아웃이나 이용 제한으로 폐기된 세션은 인증 중이면 입장을 막고 이미 접속했다면 연결을 끊는다. */
 export function disconnectSession(sessionId: string) {
+  for (const revoked of pendingRevocations.values()) revoked.add(sessionId);
   io?.in('session:' + sessionId).disconnectSockets(true);
 }
 
 /** 쿠키로 세션을 조회하고 만료와 이용 제한을 확인한 뒤 서버가 확인한 사용자 정보를 소켓에 기록한다. */
 async function authenticate(socket: Socket, next: (error?: Error) => void) {
+  const revoked = new Set<string>();
+  pendingRevocations.set(socket, revoked);
+  // 인증 중 탭을 닫으면 Socket.IO의 연결 완료나 종료 처리가 실행되지 않으므로 통신 종료 때도 정리한다.
+  socket.conn.once('close', () => pendingRevocations.delete(socket));
   try {
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(socket.request.headers),
@@ -34,9 +42,11 @@ async function authenticate(socket: Socket, next: (error?: Error) => void) {
     });
     if (
       !session ||
-      session.session.expiresAt.getTime() <= Date.now() ||
-      (await isRestricted(session.user.id))
+      (await isRestricted(session.user.id)) ||
+      revoked.has(session.session.id) ||
+      session.session.expiresAt.getTime() <= Date.now()
     ) {
+      pendingRevocations.delete(socket);
       return next(new Error('로그인이 필요합니다.'));
     }
     socket.data.identity = {
@@ -46,6 +56,7 @@ async function authenticate(socket: Socket, next: (error?: Error) => void) {
     } satisfies Identity;
     next();
   } catch {
+    pendingRevocations.delete(socket);
     next(new Error('세션을 확인할 수 없습니다.'));
   }
 }
@@ -99,6 +110,13 @@ export function initSocket(server: HttpServer) {
   // 인증을 통과한 연결만 여기까지 온다. 브라우저가 임의로 지정한 회원 ID로 수신 그룹에 참여할 수 없다.
   sockets.on('connection', (socket) => {
     const identity: Identity = socket.data.identity;
+    // 인증 통과와 연결 완료 사이에도 로그아웃할 수 있다. 수신 그룹에 넣기 직전까지 확인한다.
+    const revoked = pendingRevocations.get(socket);
+    pendingRevocations.delete(socket);
+    if (!revoked || revoked.has(identity.sessionId) || identity.expiresAt.getTime() <= Date.now()) {
+      socket.disconnect(true);
+      return;
+    }
     // 회원 그룹은 여러 기기에 알림을 보낼 때, 세션 그룹은 특정 로그인만 종료할 때 쓴다.
     void socket.join([userRoom(identity.userId), 'session:' + identity.sessionId]);
     watchSession(socket, identity);
