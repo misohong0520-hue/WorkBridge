@@ -65,6 +65,28 @@ WorkBridge는 한 계정으로 공고 등록·지원·직접 의뢰와 계약·�
 
 `data`, `item`, `res`, `flag`는 `projects`, `application`, `paymentResponse`, `isPaymentCompleted`처럼 구체화한다. `checkUser`는 `isProjectOwner`로 구체화하고 `completeContract`, `sendNotification`처럼 동작의 결과를 밝힌다. 컴포넌트·타입은 PascalCase, 함수·변수는 camelCase로 쓴다.
 
+### 폴더 명명 규칙
+
+`frontend/`와 `backend/`에 폴더를 만들거나 이름을 바꿀 때 적용한다. 먼저 [두 앱의 내부 구조](./README.md#두-앱의-내부-구조)에서 위치를 고르고 [기능별 폴더 표](./README.md#같은-기능을-양쪽에서-찾는-법)에서 같은 책임을 맡은 폴더가 있는지 확인한다.
+
+1. **표기** — 직접 짓는 일반 폴더명은 영문 소문자로 시작하고 소문자와 숫자를 쓴다. 여러 단어는 하이픈 하나로 잇는다(`kebab-case`). 예를 들어 `contract-templates`로 쓰고 `ContractTemplates`, `contract_templates`, `contract templates`는 쓰지 않는다. 형식은 `^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`이다.
+2. **기능 이름** — 어떤 업무를 맡는지 드러나는 영어 명사를 쓴다. 여러 건을 다루는 업무는 `projects`, `applications`, `reviews`처럼 복수형으로 쓴다. 계정별 프로필은 `profile`, 활동이나 업무 영역은 `chat`, `practice`, `moderation`처럼 쓴다. 한 단어로 범위가 모호할 때만 대상을 덧붙인다. `misc`, `temp`, `new2`나 임의로 줄인 이름은 피한다. `api`, `ui`, `auth`, `e2e`, `s3`처럼 널리 쓰는 약어는 유지한다.
+3. **두 앱의 일관성** — 같은 업무를 양쪽에서 독립된 폴더로 관리하면 `frontend/src/features/<기능>`과 `backend/src/modules/<기능>`의 마지막 이름과 철자를 일치시킨다. `projects` 옆에 같은 업무를 위한 `project`나 `project-postings`를 추가하지 않는다. 한쪽에서만 폴더가 필요하면 그쪽에만 만든다.
+4. **하위 폴더** — 한 기능에서만 쓰는 코드는 그 기능 안에 둔다. 파일이 늘면 `components`, `hooks`처럼 역할별로 묶거나 `payments/ledger`(거래 내역), `projects/manage`(공고 작성·관리)처럼 세부 업무별로 묶는다. 부모 이름이나 `frontend`, `backend`를 반복하지 않는다. `*.service.ts`, `*.schema.ts` 등 파일명으로 역할이 구분되면 폴더를 더 만들지 않는다.
+
+| 위치 | 이름을 정하는 기준 |
+| --- | --- |
+| 두 앱의 최상위 | 소스는 `src`, 문서는 `docs`, 실행 도구는 `scripts`에 둔다. 두 앱에 공통인 실행 도구는 `backend/scripts`에 둔다. 하위에서 업무별로 나누면 해당 기능명을 재사용한다. |
+| 테스트 | 웹 단위 검사는 `frontend/src`에서 검사 대상 파일 옆에 둔다. 브라우저 시나리오는 `frontend/e2e`, 서버 검사는 `backend/tests`에 둔다. |
+| `frontend/src` | 여러 기능이 쓰는 화면 요소는 `components/ui`, `components/common`, `components/layout` 중 역할에 맞게 둔다. 설정·연결은 `lib`, 공유 상태는 `stores`, 상수는 `constants`, 공용 순수 함수는 `utils`를 쓴다. |
+| `backend/src` | 환경 설정은 `config`, 공용 연결은 `lib`, 요청 전후 처리는 `middleware`, 명세 원본은 `openapi`, 실시간 연결과 전송은 `realtime`에 둔다. `integrations/<연동 대상>`에는 `toss`, `s3`, `ai`처럼 연동 대상을 쓰고 결제·견적 판단은 각각 `modules/payments`, `modules/estimates`에 둔다. |
+| `frontend/src/app` | 일반 주소 구간은 `sign-in`, `projects/new`처럼 사용자에게 보이는 경로와 동작을 기준으로 한다. `[id]`, `[number]` 같은 매개변수와 `(group)`, `_folder`, `@slot` 등 Next.js 전용 문법은 이 위치에서만 예외로 둔다. |
+| `frontend/public` | 공개 파일을 용도별로 묶을 때는 일반 표기 규칙을 따른다. `public/` 아래 경로가 그대로 공개 주소에 쓰이므로 기존 링크를 유지한다. |
+| `backend/prisma` | 모델은 `schema`, DB 변경 이력은 `migrations`에 둔다. 새 이력은 `202612290002_notification_order`처럼 날짜 8자리와 당일 순번 4자리 뒤에 `_`와 변경 내용(`snake_case`)을 붙인다. `202612280007a_authorization`처럼 형식이 다른 기존 이력도 이름과 순서를 유지한다. |
+| 도구가 관리하는 경로 | `frontend/src/generated`, `backend/src/generated/prisma`, `node_modules`, `.next`, `.next-e2e`, `dist`, 검사 결과 등 [자동 생성 경로](./README.md#자동으로-만들어지거나-숨겨지는-파일)는 도구와 설정에서 정한 이름을 따른다. |
+
+**기존 폴더를 바꿀 때**는 [이름 선택 예시](./README.md#새-폴더-이름-정하기)를 확인하고 두 앱의 관련 경로, 상대 경로와 `@/` 가져오기, 설정, 스크립트, 테스트, 주석과 문서 링크를 함께 점검한다. 내부 폴더 정리로 화면·공개 파일 주소, 경로 매개변수, API, 결제 콜백, 소켓 이벤트, DB 이름을 변경하지 않는다. 이동 후 이전 경로 참조를 검색하고 영향받은 앱의 타입 검사와 관련 테스트를 실행한다.
+
 ## 기술과 폴더 경계
 
 | 위치 | 적용 규칙 |
@@ -78,7 +100,7 @@ WorkBridge는 한 계정으로 공고 등록·지원·직접 의뢰와 계약·�
 
 - `npm run dev`로 웹은 `http://localhost:3000` 한 곳에서 실행한다. 내부 API와 Google 콜백은 `http://localhost:4000`을 쓴다. 개발·마켓 공용 DB는 `127.0.0.1:55984/workbridge_market_full`, Windows 저장 위치는 `%LOCALAPPDATA%\WorkBridge\PostgreSQL\market`이다. `.local`에는 비공개 설정과 계정 안내만 둔다.
 - 이메일·Google OAuth는 Better Auth로 통일하고 Express의 `/api/auth/*`를 일반 JSON 파서보다 먼저 연결한다. AWS EC2·비공개 S3·전용 PostgreSQL·Socket.IO·토스 테스트 PG를 유지한다. 단가 분석에는 Codex CLI만 사용한다. Supabase SDK 및 서비스는 도입하지 않고 Vercel로 전환하지 않는다.
-- [기능별 목표 구조](./구현계획서.md#기능별-목표-구조)의 `auth`, `projects`, `applications`, `contracts`, `payments`, `notifications`, `reviews`, `chat`, `recommendations`, `reports`, `admin` 명칭을 양쪽에서 통일한다. 필요한 파일부터 추가한다. 환불은 결제 모듈에서 처리하고 계약·정산 계산과 권한 검사는 여러 화면이 공유한다.
+- [기능별 목표 구조](./구현계획서.md#기능별-목표-구조)에 [폴더 명명 규칙](#폴더-명명-규칙)을 적용한다. `app`의 주소에 `recommendations`, `reports`, `admin`이 있어도 같은 이름의 `features`와 `modules` 폴더는 해당 업무를 독립 기능으로 분리할 때만 만든다. 환불은 결제 모듈에서 처리하고 계약·정산 계산과 권한 검사는 여러 화면이 공유한다.
 
 ### 프론트엔드
 

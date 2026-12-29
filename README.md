@@ -10,7 +10,7 @@
 | --- | --- |
 | 내 PC에서 시작하기 | [설치와 실행](#로컬에서-시작하기) · [데이터 위치](#데이터가-저장되는-곳) · [검증하기](#검증하기) |
 | 최상위 구성 살펴보기 | [폴더 8개](#최상위-폴더) · [파일 12개](#최상위-파일) · [실행 명령 따라가기](#최상위에서-두-앱으로-이어지는-순서) |
-| 소스 구조 이해하기 | [두 앱의 내부 구조](#두-앱의-내부-구조) · [파일 이름 읽기](#파일-이름-읽는-법) · [코드를 읽는 순서](#코드를-읽는-순서) |
+| 소스 구조 이해하기 | [두 앱의 내부 구조](#두-앱의-내부-구조) · [폴더 명명 규칙](./AGENTS.md#폴더-명명-규칙) · [이름 선택 예시](#새-폴더-이름-정하기) · [기능별 폴더 표](#같은-기능을-양쪽에서-찾는-법) · [파일 이름 읽기](#파일-이름-읽는-법) · [코드를 읽는 순서](#코드를-읽는-순서) |
 | 사용자 동작 따라가기 | [가입과 로그인](#로그인한-회원을-확인하는-과정) · [활동별 프로필](#활동별로-필요한-프로필) · [공고와 견적](#공고-작성과-견적-반영) · [계약 전 문의와 메시지함](#계약-전-문의와-메시지함) · [공고 지원](#공고-지원-한-건을-따라-읽는-순서) · [알림과 읽음](#알림-도착과-읽음-처리) · [직접 의뢰와 개인 거래](#지원과-직접-의뢰의-경로-구분) · [개인 거래의 결제](#개인-거래의-결제와-정산) · [계약부터 후기까지](#계약부터-결제와-후기까지) · [내역과 통계](#내-거래-내역과-관리자-통계) · [신고와 회원 관리](#신고-처리와-회원-이용-제한) |
 | 파일 역할 찾아보기 | [전체 색인](#파일별-역할-색인) · [프런트엔드](#프런트엔드-파일-안내) · [백엔드](#백엔드-파일-안내) · [DB 구조와 변경 이력](#db-구조와-변경-이력) · [테스트와 운영 도구](#테스트와-운영-도구) |
 | 기능 사용해 보기 | [회원 간 거래](#회원-간-거래-확인) · [기존 거래 확인](#기존-거래-확인) · [AI 단가 분석](#codex-cli로-단가-분석하기) · [외부 연동](#선택-연동과-사용-범위) |
@@ -109,9 +109,9 @@ project3/
 
 | 파일 | 무엇을 설명하나? | 이런 질문이 있을 때 읽는다 |
 | --- | --- | --- |
-| [`README.md`](./README.md) | 지금 읽고 있는 문서다. 설치·실행 절차와 현재 폴더 구조를 설명하고 실제 코드로 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
-| [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. 폴더별 책임, 한글 주석, README 갱신, 로컬 Git 커밋, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
-| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [알림과 읽음](./구현계획서.md#6-socketio-실시간-알림), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [결제와 환불](./구현계획서.md#결제-webhook과-토스-샌드박스-환불), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
+| [`README.md`](./README.md) | 지금 읽고 있는 문서다. 설치·실행 절차, 현재 폴더 구조와 [폴더 이름을 고르는 예시](#새-폴더-이름-정하기)를 설명하고 실제 코드로 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
+| [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. [두 앱의 폴더 명명 규칙](./AGENTS.md#폴더-명명-규칙), 폴더별 책임, 한글 주석, README 갱신, 로컬 Git 커밋, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
+| [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 [기능별 목표 구조](./구현계획서.md#기능별-목표-구조), 완료 조건으로 정리한다. [문의](./구현계획서.md#계약-전-문의와-메시지함), [알림과 읽음](./구현계획서.md#6-socketio-실시간-알림), [직접 의뢰](./구현계획서.md#직접-의뢰의-발송과-응답), [결제와 환불](./구현계획서.md#결제-webhook과-토스-샌드박스-환불), [관리자 통계와 신고·회원 관리](./구현계획서.md#수익지출과-관리자-기능)의 처리 기준은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
 | [`라이브러리-추천.md`](./라이브러리-추천.md) | 화면, 인증, 데이터 저장과 테스트 등에 어떤 도구를 선택했는지와 그 이유를 설명한다. | “로그인에 Better Auth를 쓰고 실시간 알림에 Socket.IO를 쓰는 이유는 무엇일까?” |
 
 **설치와 실행을 관리하는 파일 2개**
@@ -187,20 +187,44 @@ project3/
 
 한 줄의 `·`는 같은 위치에 있는 여러 파일이나 폴더를 구분한다. 예를 들어 `sign-in/`과 `sign-up/`은 모두 `app/` 바로 아래에 있다. 더 깊은 경로는 [주소별 페이지](#가입과-탐색-주소)와 [파일별 역할 색인](#파일별-역할-색인)에서 파일명과 함께 볼 수 있다.
 
+### 새 폴더 이름 정하기
+
+폴더 이름은 **업무 → 역할** 순서로 읽는다. 예를 들어 `frontend/src/features/projects/hooks`에는 공고 화면에서 쓰는 React 훅이 모여 있다. 서버에서 같은 공고의 등록 조건을 찾을 때는 `backend/src/modules/projects`를 연다.
+
+1. 아래 [기능별 폴더 표](#같은-기능을-양쪽에서-찾는-법)에서 같은 업무를 찾는다. 이미 담당하는 폴더가 있으면 그 안에 파일을 추가한다.
+2. 별도 폴더가 필요하면 [공통 규칙](./AGENTS.md#폴더-명명-규칙)에 따라 짧은 영어 이름을 고른다. 여러 단어는 소문자와 하이픈으로 잇는다. 예를 들어 계약서 양식을 두 앱에서 독립 기능으로 만든다면 양쪽 모두 `contract-templates`를 쓴다. 계약 안에서만 쓰면 `contracts/templates`로 충분하다.
+3. 새 이름을 정한 뒤 상위 폴더까지 읽어 본다. `projects/project-components`는 `projects/components`로 줄이고, `payments/misc`가 수익·지출 내역을 맡는다면 `payments/ledger`로 구체화한다.
+
+| 만들거나 수정할 부분 | 찾아갈 위치 | 이름을 정한 이유 |
+| --- | --- | --- |
+| 공고 등록·수정 폼 | [`features/projects/manage`](./frontend/src/features/projects/manage) | 공고를 작성하고 게시·마감하는 작업을 한곳에 모은다. |
+| 여러 화면의 확인 대화상자 | [`components/common`](./frontend/src/components/common) | 여러 기능이 같은 동작을 공유한다. 공고에서만 쓰는 카드는 [`features/projects/components`](./frontend/src/features/projects/components)에 둔다. |
+| 메시지함 | [`app/messages`](./frontend/src/app/messages) → [`features/chat`](./frontend/src/features/chat) → [`modules/chat`](./backend/src/modules/chat) | 첫 폴더는 화면 주소 `/messages`를 정하고 뒤의 두 폴더는 대화 기능을 맡는다. |
+| 관리자 신고 목록 | [`app/admin/reports`](./frontend/src/app/admin/reports) → [`features/moderation`](./frontend/src/features/moderation) → [`modules/moderation`](./backend/src/modules/moderation) | `/admin/reports`는 관리자가 보는 주소다. 신고 처리와 회원 이용 제한은 `moderation`에서 함께 다룬다. |
+| 결제 금액 확인과 토스 요청 | [`modules/payments`](./backend/src/modules/payments) → [`integrations/toss`](./backend/src/integrations/toss) | 결제 규칙은 업무 이름으로, 외부 서비스와의 통신은 연동 대상 이름으로 찾는다. |
+| API 명세와 실시간 전송 | [`src/openapi`](./backend/src/openapi) · [`src/realtime`](./backend/src/realtime) | `openapi`는 요청·응답 명세 원본을 모은다. `realtime`은 Socket.IO 연결을 인증하고 알림·대화 변경을 전송한다. 두 폴더 모두 여러 기능이 함께 쓴다. |
+
+**이름을 바꾸기 전에** 주소나 도구에서 쓰는 경로인지 확인한다. 예를 들어 `app/projects/[id]`의 `[id]`는 공고마다 달라지는 값을 받는다. `prisma/migrations` 아래 폴더는 DB에 적용한 변경 이력을 식별한다. 일반 폴더의 표기 규칙을 맞추기 위해 이런 이름을 바꾸지 않는다.
+
 ### 같은 기능을 양쪽에서 찾는 법
 
-왼쪽 링크는 `frontend/src/features/`, 오른쪽 링크는 `backend/src/modules/` 아래 폴더다. 공고를 예로 들면 왼쪽은 입력과 표시를, 오른쪽은 공고를 등록·수정할 수 있는 조건을 맡는다.
+웹은 `frontend/src/features/`, 서버는 `backend/src/modules/` 아래에서 같은 기능명을 찾는다. 웹의 `auth`는 서버의 인증 설정과 미들웨어로 이어진다. 서버의 `bookmarks`와 연결되는 화면은 웹의 `projects` 안에 있다. 이처럼 한쪽에만 기능 폴더가 있어도 반대쪽에 빈 폴더를 만들 필요는 없다.
 
 | 관심 있는 기능 | 화면에서 시작 | 서버에서 이어 읽기 |
 | --- | --- | --- |
-| 로그인과 회원 정보 | [auth](./frontend/src/features/auth) · [profile](./frontend/src/features/profile) | [Better Auth 설정](./backend/src/lib/auth.ts) · [profile](./backend/src/modules/profile) |
-| 공고 검색·등록·북마크·추천 | [projects](./frontend/src/features/projects) | [projects](./backend/src/modules/projects) · [bookmarks](./backend/src/modules/bookmarks) |
+| 가입·로그인과 세션 | [auth](./frontend/src/features/auth) | [lib/auth.ts](./backend/src/lib/auth.ts) · [인증 검사](./backend/src/middleware/auth.middleware.ts) |
+| 회원 프로필·포트폴리오·프리랜서 검색 | [profile](./frontend/src/features/profile) | [profile](./backend/src/modules/profile) |
+| 프로젝트 공고 검색·등록·예약·마감 | [projects](./frontend/src/features/projects) | [projects](./backend/src/modules/projects) |
+| 관심 공고와 맞춤 추천 | [projects 안의 SavedProjects](./frontend/src/features/projects/components/SavedProjects.tsx) | [bookmarks](./backend/src/modules/bookmarks) |
 | AI 단가 분석·견적 비교·예산 반영 | [estimates](./frontend/src/features/estimates) | [estimates](./backend/src/modules/estimates) · [AI 연동](./backend/src/integrations/ai) |
-| 지원·직접 의뢰와 답변 | [applications](./frontend/src/features/applications) · [invitations](./frontend/src/features/invitations) | [applications](./backend/src/modules/applications) · [invitations](./backend/src/modules/invitations) |
-| 알림·문의·계약 대화 | [메시지함](./frontend/src/app/messages) · [notifications](./frontend/src/features/notifications) · [chat](./frontend/src/features/chat) | [notifications](./backend/src/modules/notifications) · [chat](./backend/src/modules/chat) · [realtime](./backend/src/realtime) |
+| 공고 지원과 지원자 선택 | [applications](./frontend/src/features/applications) | [applications](./backend/src/modules/applications) |
+| 직접 의뢰와 답변 | [invitations](./frontend/src/features/invitations) | [invitations](./backend/src/modules/invitations) |
+| 알림 목록과 읽음 처리 | [notifications](./frontend/src/features/notifications) | [notifications](./backend/src/modules/notifications) · [realtime](./backend/src/realtime) |
+| 계약 전 문의와 계약 대화 | [메시지함](./frontend/src/app/messages) · [chat](./frontend/src/features/chat) | [chat](./backend/src/modules/chat) · [realtime](./backend/src/realtime) |
 | 협상·서명·납품·정산 | [contracts](./frontend/src/features/contracts) | [contracts](./backend/src/modules/contracts) |
-| 결제·환불과 후기 | [payments](./frontend/src/features/payments) · [reviews](./frontend/src/features/reviews) | [payments](./backend/src/modules/payments) · [reviews](./backend/src/modules/reviews) |
-| 한 회원이 혼자 진행하는 거래 | [practice](./frontend/src/features/practice) | [practice](./backend/src/modules/practice) |
+| 결제·환불 | [payments](./frontend/src/features/payments) | [payments](./backend/src/modules/payments) |
+| 계약 완료 후 상대방에게 남기는 후기 | [reviews](./frontend/src/features/reviews) | [reviews](./backend/src/modules/reviews) |
+| 예시 상대와 혼자 진행하는 개인 거래 | [practice](./frontend/src/features/practice) | [practice](./backend/src/modules/practice) |
 | 내 지출·수익과 관리자 정산 | [payments/ledger](./frontend/src/features/payments/ledger) · [개인 거래 목록](./frontend/src/features/practice/PracticeList.tsx) | [payments/ledger.route.ts](./backend/src/modules/payments/ledger.route.ts) · [practice](./backend/src/modules/practice) |
 | [관리자 통계와 직전 기간 비교](#내-거래-내역과-관리자-통계) | [metrics](./frontend/src/features/metrics) | [metrics](./backend/src/modules/metrics) |
 | [신고 처리와 회원 이용 제한](#신고-처리와-회원-이용-제한) | [moderation](./frontend/src/features/moderation) | [moderation](./backend/src/modules/moderation) |
