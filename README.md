@@ -93,7 +93,7 @@ project3/
 | --- | --- | --- |
 | [`frontend/`](./frontend) | Next.js와 React로 페이지를 구성한다. 검색어와 지원서처럼 사용자가 입력한 값을 서버에 보내고 결과를 화면에 표시한다. | 버튼의 위치나 문구가 궁금하면 [화면 주소](#가입과-탐색-주소)에서 해당 페이지를 찾고, 그 페이지가 불러오는 컴포넌트를 연다. |
 | [`backend/`](./backend) | Express가 요청을 받아 권한과 업무 조건을 확인한다. Prisma로 PostgreSQL에 자료를 저장하고 Socket.IO로 새 알림을 보낸다. | 지원이 거절된 이유나 계약 금액의 저장 위치가 궁금하면 [업무별 API](#백엔드-파일-안내)와 [DB 모델](#db-구조와-모델)을 함께 본다. |
-| `.git/` | Git이 이 프로젝트의 변경 이력, 작업 갈래인 브랜치, 다음 커밋에 담을 파일 정보와 저장소 설정을 관리한다. | 변경 사항은 VS Code의 **소스 제어** 화면이나 `git status`로 확인한다. 내부 파일을 직접 고치거나 지우면 로컬 이력을 잃을 수 있다. |
+| `.git/` | Git이 이 프로젝트의 변경 이력, 작업 갈래인 브랜치, 다음 커밋에 담을 파일 정보와 저장소 설정을 관리한다. | 변경 사항은 VS Code의 **소스 제어** 화면이나 `git status`로 확인한다. `git log --oneline`으로 저장한 버전을 보고 `git show 커밋번호`로 수정한 내용을 비교한다. 내부 파일을 직접 지우면 로컬 이력을 잃을 수 있다. |
 | [`.github/`](./.github) | GitHub가 [저장소 루트의 워크플로 폴더](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows)에서 자동 검사 절차를 읽는다. [`workflows/verify.yml`](./.github/workflows/verify.yml)은 코드 변경을 제안하는 풀 리퀘스트가 올라오거나 `main` 브랜치에 변경이 반영될 때 검사를 실행하도록 설정한다. | GitHub 검사 실패 시 API 명세 비교, 코드·타입 검사, 테스트, 빌드 중 어느 단계에서 멈췄는지 찾는다. 현재 절차에 AWS 배포는 포함되지 않는다. |
 | [`.husky/`](./.husky) | Git이 특정 작업 직전에 실행하는 명령을 **훅**이라고 한다. [`pre-commit`](./.husky/pre-commit)은 [`lint-staged` 규칙](./package.json)에 따라 커밋할 파일 중 TypeScript와 `.mjs`에 ESLint 자동 수정과 Prettier를, JSON과 CSS에 Prettier를 적용한다. | `npm ci`는 훅을 자동으로 설정하지 않는다. 기존에 연결한 훅은 유지된다. 현재 저장소의 연결 경로는 `git config --local --get core.hooksPath`로 확인한다. |
 | [`.vscode/`](./.vscode) | [`settings.json`](./.vscode/settings.json)의 `files.exclude`가 세 공통 설정 폴더와 설치·빌드 결과, 자동 생성 파일 등을 VS Code 탐색기에서 숨긴다. | VS Code에서 [폴더별 설정](https://code.visualstudio.com/docs/configure/settings#_workspace-settings)으로 적용된다. `project3` 전체를 열었을 때와 `frontend`만 열었을 때 보이는 항목이 다를 수 있다. |
@@ -107,7 +107,7 @@ project3/
 | 파일 | 무엇을 설명하나? | 이런 질문이 있을 때 읽는다 |
 | --- | --- | --- |
 | [`README.md`](./README.md) | 지금 읽고 있는 문서다. 설치·실행 절차와 현재 폴더 구조를 설명하고 실제 코드로 연결한다. | “내 PC에서 어떻게 실행하고, 공고 화면은 어디에서 열까?” |
-| [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. 폴더별 책임, 한글 주석, README 갱신, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
+| [`AGENTS.md`](./AGENTS.md) | 이 프로젝트에서 AI 코딩 도우미가 따를 지침이다. 폴더별 책임, 한글 주석, README 갱신, 로컬 Git 커밋, 문의와 계약 대화의 분리, 검사 방법과 운영 데이터 보호 기준을 담는다. | “기능을 수정할 때 어떤 규칙을 지키고 무엇까지 확인해야 할까?” |
 | [`구현계획서.md`](./구현계획서.md) | 사용자 요구사항을 구현 단계와 기능별 완료 조건으로 정리한다. [계약 전 문의의 범위](./구현계획서.md#계약-전-문의와-메시지함) 같은 세부 결정은 관련 코드와 테스트로 확인한다. | “지원자가 생긴 뒤에는 어떤 공고 조건을 바꿀 수 있어야 할까?” |
 | [`라이브러리-추천.md`](./라이브러리-추천.md) | 화면, 인증, 데이터 저장과 테스트 등에 어떤 도구를 선택했는지와 그 이유를 설명한다. | “로그인에 Better Auth를 쓰고 실시간 알림에 Socket.IO를 쓰는 이유는 무엇일까?” |
 
