@@ -212,13 +212,15 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | `POST /projects/:id/estimates` | 초안 소유자. `{version,work?}`. 프리랜서는 403, 다른 의뢰인은 404 | 201, `{id,projectId,projectVersion,source,items,total,createdAt,appliedAt}`. 항목별 기능·수량·단가·근거를 검증하고 단위와 설명을 덧붙인다. 선택한 기능과 수량이 결과와 다르면 저장하지 않는다. 합계는 수량에 단가를 곱해 더한다. 아직 예산은 바뀌지 않는다. |
 | `POST /estimates/:id/apply` | 초안 소유자. 프리랜서는 403, 다른 의뢰인은 404 | `{budget,version}`. 초안 버전이 일치할 때만 합계와 적용 시각을 기록한다. 재적용·버전 충돌은 409다. |
 | `GET /contracts` | 로그인 | 참여 계약 배열. 각 항목은 `id,status,amount,updatedAt,project,client,freelancer`를 포함한다. |
-| `GET /contracts/:id` | 계약 당사자 | 프로젝트·지원서 요약, 당사자, 제안 이력, 현재 버전 서명 정보, 진행 기록, 버전별 납품·수정 요청, 최근 결제, 정산과 리뷰를 포함한 계약. 제3자는 404다. |
+| `GET /contracts/:id` | 계약 당사자 | 프로젝트·지원서 요약, 당사자, 제안 이력, 진행 기록, 버전별 납품·수정 요청, 최근 결제, 정산과 리뷰를 포함한 계약. `signatures`에는 현재 버전의 `signerId,name,signedAt,version`만 담고 자필 그림은 보내지 않는다. 제3자는 404다. |
 | `POST /contracts/:id/offers` | 계약 당사자. `{version,amount,duration,scope}`. 금액은 100원~10억 원의 정수, 작업 범위는 2~4,000자 | 201, 새 제안. 협상·서명 중에만 가능하다. 버전을 올리고 기존 합의 문안을 비운 뒤 상대에게 알린다. 100원 미만 신규 제안은 400, 기존 저액 제안의 수락·서명은 409로 거절하고 재협의로 안내한다. |
 | `POST /offers/:id/accept` | 제안 상대방 | 변경된 계약. 최신안의 금액·기간·범위로 문안을 만들고 서명 단계로 전환한다. 본인 제안이면 403, 예전 제안이면 409다. |
 | `POST /offers/:id/reject` | 최신 제안을 받은 당사자 | 거절 시각을 기록한 제안을 반환하고 상대에게 알린다. 협상은 유지한다. |
 | `POST /contracts/:id/end-negotiation` | 당사자. `{version,reason}`, 사유 2~300자 | 체결 전 계약을 `ENDED`로 바꾸고 선정 지원을 거절해 양측에 알린다. 마감 전이면 재모집하고 기한이 지났으면 마감한다. |
-| `POST /contracts/:id/signatures` | 계약 당사자. `{version,name,consent:true,drawing?}`. 이름 1~60자, 선택 PNG 데이터 URL 최대 70,000자 | 변경된 계약. 같은 버전에 각각 서명하면 `SIGNED`로 바뀐다. 중복·버전 충돌은 409다. |
-| `GET /contracts/:id/pdf` | 서명 완료 계약의 당사자 | 최종 버전과 양측의 서명자·시각을 담은 PDF 파일. 자필 서명이 있으면 원본의 SHA-256 해시를 싣는다. 미체결은 409다. |
+| `POST /contracts/:id/signatures` | 계약 당사자. `{version,name,consent:true,drawing?}`. 이름 1~60자. 자필 서명은 선택이며 Base64 PNG 데이터 URL로 받는다. 최대 70,000자, 가로×세로 200만 픽셀까지 허용한다. | 변경된 계약. 같은 버전에 각각 서명하면 `SIGNED`로 바뀐다. 잘못된 이미지나 허용 범위 초과는 400, 중복·버전 충돌은 409다. |
+| `GET /contracts/:id/pdf` | 서명 완료 계약의 당사자 | `WorkBridge-contract.pdf`에 현재 체결본의 한글 문안, 양측 이름과 서명 시각(KST)을 담는다. 자필로 서명한 사람의 칸에는 그림과 원본 SHA-256도 표시한다. 과거 그림을 읽을 수 없으면 해당 위치에 안내를 표시한다. 제3자는 404, 미체결은 409다. 응답은 `application/pdf`이며 `Cache-Control: private, no-store`를 지정한다. |
+
+**계약 버전과 서명** · [제안 처리](../src/modules/contracts/offer.service.ts)에서 새 조건을 제안하면 계약 버전이 올라간다. 이전 버전의 서명은 보존하되 새 조건에는 양측이 다시 서명해야 한다. [서명 처리](../src/modules/contracts/signature.service.ts)는 첫 서명 뒤 `SIGNING`을 유지하고 상대방에게 알린다. 두 번째 서명 뒤에는 `SIGNED`로 바꾸고 양측에 알린다. [PDF 발급](../src/modules/contracts/contract.pdf.ts)은 현재 버전과 서명자 ID를 함께 대조한다.
 
 ### 계약 대화와 파일
 
@@ -250,7 +252,7 @@ Google 로그인은 서버에 설정된 클라이언트와 상태 검증을 거�
 | `POST /contracts/:id/progress` | 계약 프리랜서. `{percent,note}`, 0~100 정수와 1~500자 | 201, 진행 기록과 상대방 알림. 작업 중이거나 수정 요청을 받은 상태에서 가능하며 100%가 되어도 자동 정산하지 않는다. |
 | `POST /contracts/:id/deliveries` | 계약 프리랜서. `{message,url?,previousVersion?}`, 2~3,000자, 선택 HTTPS 링크 최대 1,500자 | 201, 납품 기록. `ACTIVE` 또는 `REVISION_REQUESTED` 계약을 `DELIVERED`로 바꾸고 알린다. 재납품에는 직전 버전이 필요하며 이전 제출본을 보존한다. |
 | `POST /deliveries/:id/revisions` | 계약 의뢰인. 최신 납품 ID와 `{reason}` 2~1,000자 | 201, 수정 요청. `REVISION_REQUESTED`로 바꾸고 프리랜서에게 알린다. |
-| `POST /contracts/:id/complete` | 계약 의뢰인. `{version?}`은 최신 납품 버전, 생략하면 1 | 완료된 계약. 이전 버전의 승인 요청은 409다. 납품과 보관 금액을 확인하고 계약·공고 완료, 모의 정산·알림을 기록한다. 재호출로 정산을 중복 생성하지 않는다. |
+| `POST /contracts/:id/complete` | 계약 의뢰인. `{version?}`은 납품 버전이며 생략하면 1로 처리한다. | 검수 대기 중에는 최신 납품 버전과 다르면 409다. 승인 시 납품과 보관 금액을 확인하고 계약·공고 완료, 모의 정산·알림을 함께 기록한다. 완료 후 의뢰인이 유효한 형식으로 다시 요청하면 이전 버전을 보내도 기존 완료 계약을 200으로 돌려주며 정산과 알림을 반복하지 않는다. |
 | `POST /contracts/:id/reviews` | 완료 계약 당사자. `{rating,comment,tags?}`, 정수 1~5점, 2~1,000자, 역할별 허용 태그 최대 5개 | 201, 리뷰. 상대방은 서버가 지정한다. 받은 후기와 평균 평점은 상대방의 공개 프로필에 반영된다. 완료 전 또는 같은 작성자의 중복 등록은 409다. |
 
 HTTP 200으로 결제 처리가 끝났다고 판단하면 안 된다. `CONFIRMING` 또는 `UNKNOWN`이면 기존 주문을 조회·대조한다. `FAILED`나 `EXPIRED`이면 새 주문을 요청할 수 있다. `HELD`는 테스트 대금 보관, `RELEASED`는 모의 정산 완료다. 결제창 복귀 여부만으로 승인하지 않는다. 검수 승인 시 신규 계약의 모의 수수료는 총액의 10%에서 원 미만을 버리며 나머지가 순지급액이다. 이전 계약의 0%와 기존 정산 내역은 유지한다.

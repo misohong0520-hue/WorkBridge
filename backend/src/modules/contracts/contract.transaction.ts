@@ -10,6 +10,13 @@ import { emitChat, emitCreated } from '../../realtime/notification.socket.js';
 import { notify } from '../notifications/notification.service.js';
 
 type Transaction = Prisma.TransactionClient;
+
+/** 요청자가 확인한 버전과 저장된 버전이 다르면 409로 중단해 이전 화면의 결정이 새 조건에 적용되는 일을 막는다. */
+export function ensureVersion(contract: Pick<Contract, 'version'>, version: number) {
+  if (contract.version !== version)
+    throw new AppError(409, '계약 조건이 바뀌었습니다. 최신 제안을 확인해 주세요.');
+}
+
 // T는 호출한 곳에서 필요한 결과의 타입이다. 예를 들어 제안 등록은 제안, 서명은 계약을 돌려주면서 알림 처리 방식은 공유한다.
 type Update<T> = {
   result: T;

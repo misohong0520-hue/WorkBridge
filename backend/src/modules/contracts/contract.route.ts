@@ -12,76 +12,59 @@ import { estimateRouter } from '../estimates/estimate.route.js';
 import { paymentRouter } from '../payments/payment.route.js';
 import { reviewRouter } from '../reviews/review.route.js';
 import * as controller from './contract.controller.js';
-import { contractPdf } from './contract.pdf.js';
-import { cancelSchema, endSchema, idSchema } from './contract.schema.js';
-import { deliverySchema, offerSchema, signSchema } from './contract.schema.js';
-import { progressSchema, revisionSchema } from './contract.schema.js';
-import { rejectOffer } from './contract.service.js';
-import { cancelProject, endNegotiation } from './negotiation.service.js';
-import { listProgress, recordProgress, requestRevision } from './progress.service.js';
+import {
+  approvalSchema,
+  cancelSchema,
+  deliverySchema,
+  endSchema,
+  offerSchema,
+  progressSchema,
+  revisionSchema,
+  signSchema,
+} from './contract.schema.js';
 
 export const commerceRouter = Router();
-// 계약 ID로 당사자의 진행 기록을 조회한다. 아래 등록 경로에서는 진행률과 메모도 검사한다.
-commerceRouter.get('/contracts/:id/progress', requireAuth, async (req, res) => {
-  res.json(await listProgress(req.user.id, idSchema.parse(req.params.id)));
-});
-commerceRouter.post(
-  '/contracts/:id/progress',
-  requireAuth,
-  validate(progressSchema),
-  async (req, res) => {
-    res.status(201).json(await recordProgress(req.user.id, idSchema.parse(req.params.id), req.body));
-  },
-);
-// 수정 사유를 특정 버전에 남기기 위해 이 경로에서는 납품본 ID를 받는다.
-commerceRouter.post(
-  '/deliveries/:id/revisions',
-  requireAuth,
-  validate(revisionSchema),
-  async (req, res) => {
-    res
-      .status(201)
-      .json(await requestRevision(req.user.id, idSchema.parse(req.params.id), req.body.reason));
-  },
-);
-commerceRouter.use(chatRouter);
-// 제안 하나를 거절해도 다시 제안할 수 있다. 이 경로의 ID는 해당 제안을 가리킨다.
-commerceRouter.post('/offers/:id/reject', requireAuth, async (req, res) => {
-  res.json(await rejectOffer(req.user.id, idSchema.parse(req.params.id)));
-});
-// 협상 전체를 끝낼 때는 계약 ID와 확인한 버전, 종료 사유를 받아 기한 안에 재모집할 수 있는지 판단한다.
+
+// 같은 거래에서 쓰더라도 대화·견적·결제·후기는 각 기능의 라우터가 입력과 권한을 검사한다.
+commerceRouter.use(chatRouter, estimateRouter, paymentRouter, reviewRouter);
+
+// 계약 목록과 상세를 읽은 뒤 사용자가 확인한 계약 버전으로 새 조건을 제안한다.
+commerceRouter.get('/contracts', requireAuth, controller.getContracts);
+commerceRouter.get('/contracts/:id', requireAuth, controller.getContract);
+commerceRouter.post('/contracts/:id/offers', requireAuth, validate(offerSchema), controller.createOffer);
+
+// 제안 한 건의 거절, 협상 전체 종료, 공고 취소는 각각 다른 요청이다.
+commerceRouter.post('/offers/:id/accept', requireAuth, controller.acceptOffer);
+commerceRouter.post('/offers/:id/reject', requireAuth, controller.rejectOffer);
 commerceRouter.post(
   '/contracts/:id/end-negotiation',
   requireAuth,
   validate(endSchema),
-  async (req, res) => {
-    res.json(await endNegotiation(req.user.id, idSchema.parse(req.params.id), req.body));
-  },
+  controller.endNegotiation,
 );
-// 의뢰인이 공고 자체를 취소하면 진행 중인 협상도 함께 종료할 수 있다.
-commerceRouter.post('/projects/:id/cancel', requireAuth, validate(cancelSchema), async (req, res) => {
-  res.json(await cancelProject(req.user.id, idSchema.parse(req.params.id), req.body));
-});
-// 서명 기록이 담긴 PDF는 캐시 저장을 막고 브라우저에서 파일로 내려받게 한다.
-commerceRouter.get('/contracts/:id/pdf', requireAuth, async (req, res) => {
-  const id = idSchema.parse(req.params.id);
-  const body = await contractPdf(req.user.id, id);
-  res
-    .set('Cache-Control', 'private, no-store')
-    .attachment('WorkBridge-contract.pdf')
-    .type('application/pdf')
-    .send(body);
-});
-commerceRouter.use(estimateRouter, paymentRouter, reviewRouter);
-commerceRouter.get('/contracts', requireAuth, controller.getContracts);
-commerceRouter.get('/contracts/:id', requireAuth, controller.getContract);
-commerceRouter.post('/contracts/:id/offers', requireAuth, validate(offerSchema), controller.createOffer);
-commerceRouter.post('/offers/:id/accept', requireAuth, controller.acceptOffer);
+commerceRouter.post(
+  '/projects/:id/cancel',
+  requireAuth,
+  validate(cancelSchema),
+  controller.cancelProject,
+);
+
+// 서명은 한 사람씩 저장하고 PDF는 양측이 같은 버전에 서명했을 때만 발급한다.
 commerceRouter.post(
   '/contracts/:id/signatures',
   requireAuth,
   validate(signSchema),
   controller.signContract,
+);
+commerceRouter.get('/contracts/:id/pdf', requireAuth, controller.downloadContractPdf);
+
+// 진행률 기록과 실제 납품은 별개다. 수정 요청은 납품 번호로, 검수 승인은 계약 번호와 납품 버전으로 처리한다.
+commerceRouter.get('/contracts/:id/progress', requireAuth, controller.listProgress);
+commerceRouter.post(
+  '/contracts/:id/progress',
+  requireAuth,
+  validate(progressSchema),
+  controller.recordProgress,
 );
 commerceRouter.post(
   '/contracts/:id/deliveries',
@@ -89,4 +72,15 @@ commerceRouter.post(
   validate(deliverySchema),
   controller.createDelivery,
 );
-commerceRouter.post('/contracts/:id/complete', requireAuth, controller.completeContract);
+commerceRouter.post(
+  '/deliveries/:id/revisions',
+  requireAuth,
+  validate(revisionSchema),
+  controller.requestRevision,
+);
+commerceRouter.post(
+  '/contracts/:id/complete',
+  requireAuth,
+  validate(approvalSchema.nullish()),
+  controller.completeContract,
+);

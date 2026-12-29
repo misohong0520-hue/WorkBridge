@@ -3,7 +3,6 @@
  * 이 파일은 현재 계약 버전에 양측이 서명했는지 확인하고 한글 문안과 서명 기록을 담은 PDF를 만든다.
  */
 
-import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 import PDFDocument from 'pdfkit';
@@ -11,6 +10,7 @@ import PDFDocument from 'pdfkit';
 import { withActor } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { participant } from '../chat/chat.service.js';
+import { prepareSignatureImage } from './signature.image.js';
 
 const font = createRequire(import.meta.url).resolve(
   'pretendard/dist/public/static/alternative/Pretendard-Regular.ttf',
@@ -25,33 +25,72 @@ type DocumentData = {
   worker: Signature;
 };
 
-/** 서명자 이름과 한국 시각을 적는다. 자필 서명이 있으면 이미지를 대조할 수 있도록 SHA-256으로 계산한 값을 함께 인쇄한다. */
-function signature(doc: PDFKit.PDFDocument, role: string, signer: Signature) {
-  // 서명자와 서명 시각이 페이지 경계에서 나뉘지 않도록 아래쪽 여백을 먼저 확인한다.
-  if (doc.y > doc.page.height - 180) doc.addPage();
+type PrintedSignature = Signature & {
+  image: Awaited<ReturnType<typeof prepareSignatureImage>>;
+};
+
+/** 서명 그림과 원본 대조 값을 넣을 때만 추가 공간을 확보한다. */
+function signatureHeight(signer: Signature) {
+  return signer.drawing ? 120 : 86;
+}
+
+/** 한 사람의 이름, 한국 시각, 선택한 자필 서명을 한 구역에 그린다. y는 종이 위에서부터 내려온 거리다. */
+function drawSignature(doc: PDFKit.PDFDocument, role: string, signer: PrintedSignature) {
+  const { left, right } = doc.page.margins;
+  const width = doc.page.width - left - right;
+  const y = doc.y;
+  const height = signatureHeight(signer);
   const date = signer.signedAt.toLocaleString('ko-KR', {
     timeZone: 'Asia/Seoul',
     dateStyle: 'long',
     timeStyle: 'medium',
   });
-  doc
-    .moveDown()
-    .fontSize(12)
-    .fillColor('#17355d')
-    .text(role + ' · ' + signer.name);
+  doc.roundedRect(left, y, width, height, 6).lineWidth(0.7).stroke('#bccbdd');
   doc
     .fontSize(10)
+    .fillColor('#2359bf')
+    .text(role, left + 14, y + 12);
+  const nameWidth = signer.drawing ? width - 192 : width - 28;
+  doc
+    .fontSize(12)
+    .fillColor('#14263d')
+    .text(signer.name.replace(/\s+/g, ' '), left + 14, y + 29, { width: nameWidth });
+  doc
+    .fontSize(9)
     .fillColor('#45576a')
-    .text('전자서명 완료 · ' + date + ' (KST)');
-  if (signer.drawing) {
-    // 쉼표 앞은 PNG 형식 안내이고 뒤가 이미지 데이터다. 뒤쪽을 바이트로 복원해 같은 원본인지 대조할 값을 만든다.
-    const image = Buffer.from(signer.drawing.split(',')[1], 'base64');
-    doc.fontSize(8).text('자필 서명 원본 SHA-256 · ' + createHash('sha256').update(image).digest('hex'));
+    .text('전자서명 완료 · ' + date + ' (KST)', left + 14, y + height - (signer.drawing ? 42 : 22));
+  if (signer.image) {
+    doc.image(signer.image.png, left + width - 164, y + 14, {
+      fit: [150, 60],
+      align: 'center',
+      valign: 'center',
+    });
+    doc.fontSize(8).text('자필 서명 원본 SHA-256 · ' + signer.image.hash, left + 14, y + height - 22);
+  } else if (signer.drawing) {
+    // 손상된 과거 서명이 있어도 이름과 시각 및 다른 당사자의 정상 서명은 그대로 제공한다.
+    doc.fontSize(9).text('저장된 자필 서명 이미지를 표시할 수 없습니다.', left + 14, y + height - 22);
   }
+  doc.x = left;
+  doc.y = y + height;
+}
+
+/** 두 사람의 서명이 페이지 경계에서 갈라지지 않도록 먼저 필요한 전체 높이를 확인한다. */
+function drawSignatures(doc: PDFKit.PDFDocument, client: PrintedSignature, worker: PrintedSignature) {
+  const gap = 12;
+  const space = signatureHeight(client) + gap + signatureHeight(worker);
+  const bottom = doc.page.height - doc.page.margins.bottom;
+  if (doc.y + gap + space > bottom) doc.addPage();
+  else doc.y += gap;
+  drawSignature(doc, '의뢰인', client);
+  doc.y += gap;
+  drawSignature(doc, '프리랜서', worker);
 }
 
 /** 계약 번호·버전·조건과 양측 서명 기록을 A4 문서로 작성하고, 생성이 끝나면 PDF 전체를 Buffer로 반환한다. */
-function renderContractPdf(data: DocumentData) {
+export async function renderContractPdf(data: DocumentData) {
+  // 이미지 처리는 당사자·계약 버전을 확인하고 DB 조회를 끝낸 뒤에만 실행한다.
+  const client = data.client.drawing ? await prepareSignatureImage(data.client.drawing) : null;
+  const worker = data.worker.drawing ? await prepareSignatureImage(data.worker.drawing) : null;
   return new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
@@ -68,8 +107,7 @@ function renderContractPdf(data: DocumentData) {
     doc.fontSize(11).text('계약 번호 ' + data.id + '     ·     제' + data.version + '안');
     doc.moveDown().fontSize(14).text(data.title);
     doc.moveDown().fontSize(11).fillColor('#283a4b').text(data.terms, { lineGap: 4 });
-    signature(doc, '의뢰인', data.client);
-    signature(doc, '프리랜서', data.worker);
+    drawSignatures(doc, { ...data.client, image: client }, { ...data.worker, image: worker });
     doc.end();
   });
 }

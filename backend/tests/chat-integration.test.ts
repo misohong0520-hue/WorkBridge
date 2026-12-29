@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import sharp from 'sharp';
 import { io } from 'socket.io-client';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -268,9 +269,18 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')(
       const messages = await client.agent.get(path + '/messages').expect(200);
       expect(messages.body.items).toContainEqual(expect.objectContaining({ offerId: next.body.id }));
       const sign = { name: '서명자', version: 2, consent: true };
+      // 형식만 PNG인 그림을 거절한 뒤 같은 사람의 정상 서명은 그대로 받아야 한다.
       await worker.agent
         .post(path + '/signatures')
-        .send(sign)
+        .send({ ...sign, drawing: 'data:image/png;base64,iVBORw0KGgoAAAAA' })
+        .expect(400);
+      const png = await sharp({ create: { width: 88, height: 12, channels: 4, background: '#234567' } })
+        .png()
+        .toBuffer();
+      const drawing = 'data:image/png;base64,' + png.toString('base64');
+      await worker.agent
+        .post(path + '/signatures')
+        .send({ ...sign, drawing })
         .expect(200);
       await worker.agent.get(path + '/pdf').expect(409);
       await client.agent
@@ -281,8 +291,19 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')(
       const pdf = await worker.agent
         .get(path + '/pdf')
         .expect(200)
+        .expect('Cache-Control', 'private, no-store')
+        .expect('Content-Disposition', 'attachment; filename=WorkBridge-contract.pdf')
         .expect('Content-Type', /pdf/);
       expect(Buffer.from(pdf.body).subarray(0, 5).toString()).toBe('%PDF-');
+      // 이 계약은 한쪽만 자필로 서명했다. 계약 상세 JSON은 원본 그림을 보내지 않는다.
+      expect(
+        Buffer.from(pdf.body)
+          .toString('latin1')
+          .match(/\/Subtype\s*\/Image\b/g),
+      ).toHaveLength(1);
+      const detail = await client.agent.get(path).expect(200);
+      expect(detail.body.signatures).toHaveLength(2);
+      for (const entry of detail.body.signatures) expect(entry).not.toHaveProperty('drawing');
       await client.agent
         .post(path + '/end-negotiation')
         .send({ version: 2, reason: '늦은 요청' })

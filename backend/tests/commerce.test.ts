@@ -7,8 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { sanitizeDescription } from '../src/integrations/ai/estimate.prompt.js';
 import { deliverySchema, signSchema } from '../src/modules/contracts/contract.schema.js';
-import { ensureVersion } from '../src/modules/contracts/contract.service.js';
-import { getCounterparty } from '../src/modules/contracts/contract.transaction.js';
+import { ensureVersion, getCounterparty } from '../src/modules/contracts/contract.transaction.js';
 import { calculateEstimate } from '../src/modules/estimates/estimate.service.js';
 import {
   isExpired,

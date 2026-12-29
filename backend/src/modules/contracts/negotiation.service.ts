@@ -9,8 +9,7 @@ import { AppError } from '../../middleware/error.middleware.js';
 import { emitCreated } from '../../realtime/notification.socket.js';
 import { notify } from '../notifications/notification.service.js';
 import { assertOwner, lockProject } from '../projects/project.lock.js';
-import { ensureVersion } from './contract.service.js';
-import { updateContract } from './contract.transaction.js';
+import { ensureVersion, updateContract } from './contract.transaction.js';
 
 type EndInput = { reason: string; version: number };
 

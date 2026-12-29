@@ -36,6 +36,7 @@ type Endpoint = {
   method: 'get' | 'post' | 'patch' | 'put' | 'delete';
   path: string;
   summary: string;
+  description?: string;
   tag: string;
   params?: z.ZodObject;
   query?: z.ZodObject;
@@ -80,6 +81,7 @@ export function endpoint(info: Endpoint) {
     path: (info.auth ? '/api/auth' : '/api/v1') + info.path,
     tags: [info.tag],
     summary: info.summary,
+    description: info.description,
     // 여기서는 로그인 필요 여부를 문서에 표시한다. 두 항목은 개발·운영 쿠키 중 하나를 뜻한다. 실제 접근은 라우터에서 검사한다.
     security: info.public ? [] : [{ session: [] }, { secureSession: [] }],
     request: { params: info.params, query: info.query, body: requestBody },

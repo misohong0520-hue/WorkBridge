@@ -21,10 +21,25 @@ async function makeOffer(page: Page, amount: number, duration: number) {
   await expect(page.getByText('상대방의 수락을 기다리고 있어요.', { exact: true })).toBeVisible(sync);
 }
 
-/** 서명할 이름을 입력하고 동의를 확인한 뒤 현재 계약 조건에 서명한다. */
-async function sign(page: Page, name: string) {
+/** 실제 서명 대신 꺾은선을 그려 브라우저 캔버스의 PNG가 계약서까지 전달되는지 확인한다. */
+async function drawTestSignature(page: Page) {
+  await button(page, '자필 서명 추가').click();
+  const pad = page.getByLabel('자필 서명란');
+  await pad.scrollIntoViewIfNeeded();
+  const area = await pad.boundingBox();
+  if (!area) throw new Error('자필 서명란을 찾지 못했습니다.');
+  await page.mouse.move(area.x + 25, area.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(area.x + 55, area.y + 90, { steps: 8 });
+  await page.mouse.move(area.x + 120, area.y + 25, { steps: 12 });
+  await page.mouse.up();
+}
+
+/** 이름은 양측 모두 입력하고 자필 서명은 선택한 회원만 추가한다. */
+async function sign(page: Page, name: string, handwritten = false) {
   await expect(page.getByRole('heading', { name: /업무 위탁 계약서/ })).toBeVisible(sync);
   await page.getByLabel('서명자 이름').fill(name);
+  if (handwritten) await drawTestSignature(page);
   await page.getByRole('checkbox', { name: /전자서명에 동의합니다/ }).check();
   await button(page, '계약서 서명').click();
   await expect(page.getByText(name + ' 서명 완료', { exact: false })).toBeVisible(sync);
@@ -107,7 +122,7 @@ export async function payContract(client: Page, freelancer: Page, contractId: st
   await expect(client.getByText('350,000원 · 14일', { exact: true })).toBeVisible(sync);
   await button(client, '제안 수락').click();
   // 수락과 서명은 별개의 단계다. 의뢰인 서명만으로는 결제할 수 없고 상대방도 같은 조건에 서명해야 한다.
-  await sign(client, '의뢰테스터');
+  await sign(client, '의뢰테스터', true);
   await expect(client.getByRole('link', { name: '결제하기' })).toHaveCount(0);
   await sign(freelancer, '개발테스터');
   const checkout = client.getByRole('link', { name: '결제하기' });
@@ -118,6 +133,13 @@ export async function payContract(client: Page, freelancer: Page, contractId: st
   const signed = await download;
   expect(signed.suggestedFilename()).toMatch(/\.pdf$/);
   expect(await signed.failure()).toBeNull();
+  // 이름만 입력한 프리랜서와 달리 의뢰인의 그림 한 장만 PDF 안에 있어야 한다.
+  const pdf = await (await signed.createReadStream()).toArray();
+  expect(
+    Buffer.concat(pdf)
+      .toString('latin1')
+      .match(/\/Subtype\s*\/Image\b/g),
+  ).toHaveLength(1);
   await checkout.click();
   await button(client, '결제 요청').click();
   await expect(client.getByText('350,000원 · 바로 결제', { exact: true })).toBeVisible(sync);

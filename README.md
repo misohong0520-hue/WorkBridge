@@ -357,15 +357,17 @@ VS Code에서 `Ctrl+P`로 파일을 열고, 함수 이름에 커서를 놓은 �
 
 ### 계약부터 결제와 후기까지
 
-두 회원의 거래를 기준으로 읽는다. 각 단계에서 **누가 요청하는가, 서버가 무엇을 확인하는가, 성공하면 어떤 상태로 바뀌는가**를 하나씩 찾는다.
+계약 기록을 처음 만드는 곳은 [지원자 선정](./backend/src/modules/applications/application.service.ts) 또는 [직접 의뢰 수락](./backend/src/modules/invitations/invitation.service.ts)이다. 그다음 계약 화면에서 일어나는 일은 [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts)에서 주소를 찾고 [`contract.controller.ts`](./backend/src/modules/contracts/contract.controller.ts)에서 호출하는 함수를 따라가면 된다. 예를 들어 `/offers/:id/accept`의 번호는 제안, `/contracts/:id/signatures`의 번호는 계약, `/deliveries/:id/revisions`의 번호는 납품본을 가리킨다.
 
 | 단계 | 웹에서 열 파일 | 서버에서 확인할 규칙 |
 | --- | --- | --- |
-| 금액 합의와 서명 | [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx) → [`Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) → [`ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx) | [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts) → [`contract.service.ts`](./backend/src/modules/contracts/contract.service.ts)의 `createOffer`, `acceptOffer`, `signContract`에서 제안·수락·양측 서명과 버전 검사를 읽는다. |
+| 조건 제안과 수락 | [`ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx) → [`Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) | [`offer.service.ts`](./backend/src/modules/contracts/offer.service.ts)의 `createOffer`가 계약 버전을 올리고 채팅에 같은 제안을 연결한다. 상대방이 최신 제안을 수락하면 `acceptOffer`가 [`buildContractTerms`](./backend/src/modules/contracts/contract.terms.ts)로 계약 문안을 만들고 서명 단계로 넘긴다. |
+| 전자서명 | [`ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx)의 `sign` → [`useContractAction`](./frontend/src/features/contracts/hooks/useContracts.ts) → [`submitAction`](./frontend/src/features/contracts/contract.api.ts) | [`signContract`](./backend/src/modules/contracts/signature.service.ts)는 자필 그림이 있으면 저장 전에 검사한다. [`updateContract`](./backend/src/modules/contracts/contract.transaction.ts)가 계약을 잠근 뒤 현재 버전과 중복 여부를 확인한다. 첫 서명은 상대방에게 알리고, 같은 버전에 두 사람이 서명하면 `SIGNED`로 바꿔 양측에 알린다. 알림은 서명과 함께 저장하고 저장이 끝난 뒤 전송한다. |
+| 체결본 다운로드 | 계약서의 **계약서 PDF 다운로드** 링크 → `GET /api/v1/contracts/:id/pdf` | [`downloadContractPdf`](./backend/src/modules/contracts/contract.controller.ts) → [`contractPdf`와 `renderContractPdf`](./backend/src/modules/contracts/contract.pdf.ts) 순서다. 당사자와 현재 버전의 서명 두 건을 확인한 뒤 이름과 한국 시각을 인쇄한다. 자필로 서명한 사람의 칸에만 [인쇄용 그림과 원본 대조 값](./backend/src/modules/contracts/signature.image.ts)을 넣는다. |
 | 주문과 결제창 | [`PaymentPage.tsx`](./frontend/src/features/payments/components/PaymentPage.tsx) → [`payment.api.ts`](./frontend/src/features/payments/payment.api.ts)의 `createOrder` → [`toss.ts`](./frontend/src/features/payments/toss.ts) | [`order.service.ts`](./backend/src/modules/payments/order.service.ts)에서 주문할 수 있는 당사자와 계약 금액을, [`payment.rules.ts`](./backend/src/modules/payments/payment.rules.ts)에서 주문과 승인 값의 비교를 확인한다. |
 | 승인 결과 | [성공 복귀 페이지](./frontend/src/app/payments/success/page.tsx) → [`PaymentCallback.tsx`](./frontend/src/features/payments/components/PaymentCallback.tsx) | [`payment.service.ts`](./backend/src/modules/payments/payment.service.ts)의 `confirmPayment`와 [`toss-approval.ts`](./backend/src/modules/payments/toss-approval.ts)에서 승인 결과를 확인한다. 대금이 보관되면 결제는 `HELD`, 계약은 `ACTIVE`가 된다. |
 | 결제사 통지 | 브라우저 복귀와 별도로 결제사가 서버에 직접 보낸다. | [`ledger.route.ts`](./backend/src/modules/payments/ledger.route.ts)의 `POST /api/v1/webhooks/toss` → [`payment-sync.service.ts`](./backend/src/modules/payments/payment-sync.service.ts)의 `syncToss`에서 주문 정보와 결제사의 최신 상태를 대조한다. |
-| 납품과 검수 | [`WorkProgress.tsx`](./frontend/src/features/contracts/components/WorkProgress.tsx) → [`Delivery.tsx`](./frontend/src/features/contracts/components/Delivery.tsx) → [`DeliveryReview.tsx`](./frontend/src/features/contracts/components/DeliveryReview.tsx) | 진행률 100%만으로 정산되지 않는다. [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts)의 `completeContract`에서 의뢰인의 최신 납품 승인과 수정 요청 여부를 확인한다. |
+| 납품과 검수 | [`WorkProgress.tsx`](./frontend/src/features/contracts/components/WorkProgress.tsx) → [`Delivery.tsx`](./frontend/src/features/contracts/components/Delivery.tsx) → [`DeliveryReview.tsx`](./frontend/src/features/contracts/components/DeliveryReview.tsx) | 진행률 100%만으로 정산되지 않는다. 검수 중 옛 버전 승인은 거절하고 완료 뒤 재요청에는 기존 결과를 돌려준다. [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts)의 `completeContract`에서 의뢰인의 최신 납품 승인과 수정 요청 여부를 확인한다. |
 | 모의 정산 | [`TradeLedger.tsx`](./frontend/src/features/payments/ledger/TradeLedger.tsx)에서 수익과 지출 확인 | [`settlement.ts`](./backend/src/modules/contracts/settlement.ts)의 `settlementAmounts`가 계약의 수수료율로 계산한다. 1,000원에 10%라면 수수료 100원, 순지급액 900원이다. [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts)에서 결제 `RELEASED`와 계약 `COMPLETED`를 기록한다. |
 | 상호 후기 | [`ReviewPanel.tsx`](./frontend/src/features/reviews/components/ReviewPanel.tsx) → [`ReviewForm.tsx`](./frontend/src/features/reviews/components/ReviewForm.tsx) | [`review.service.ts`](./backend/src/modules/reviews/review.service.ts)의 `createReview`에서 계약 완료 여부, 당사자와 중복 작성 여부를 검사한다. |
 
@@ -518,11 +520,11 @@ npm run test:e2e
 | [최상위 파일](#최상위-파일) | 12 | 프로젝트 문서, npm 설치와 실행, Git, 코드 작성 규칙과 테스트 설정 |
 | [최상위 폴더의 공통 설정](#최상위-폴더) | 3 | GitHub 검사 절차, 커밋 전 검사, VS Code 탐색기 설정 |
 | [프런트엔드](#프런트엔드-파일-안내) | 186 | 웹 주소, 기능별 화면과 훅, 공용 도구, 설정과 이미지 |
-| [백엔드](#백엔드-파일-안내) | 122 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
+| [백엔드](#백엔드-파일-안내) | 126 | 서버 시작, 공통 검사, 업무 API, 실시간 통신, 외부 연동, 명세와 설정 |
 | [DB 구조와 변경 이력](#db-구조와-변경-이력) | 35 | Prisma 모델, SQL 변경 이력과 DB 종류 설정 |
-| [테스트와 운영 도구](#테스트와-운영-도구) | 64 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
+| [테스트와 운영 도구](#테스트와-운영-도구) | 65 | 두 앱의 별도 검사 폴더, 문서와 스크립트 |
 
-색인에는 **422개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 407개(`frontend` 201개, `backend` 206개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
+색인에는 **427개 파일**이 있다. 최상위 파일 12개와 공통 설정 폴더 안의 파일 3개, 두 앱의 파일 412개(`frontend` 201개, `backend` 211개)를 합한 수다. 폴더 자체는 파일 수에 포함하지 않는다.
 
 기능 옆에 있는 `*.test.ts`는 해당 기능과 같이 배치했다. 프로젝트에서 관리하는 API 명세와 웹 타입은 포함한다. Git 내부 기록, 설치한 라이브러리, 빌드 결과, Prisma가 생성하는 클라이언트와 비공개 설정은 개별 파일을 세지 않고 [최상위 폴더](#최상위-폴더)와 [자동 생성 파일 안내](#자동으로-만들어지거나-숨겨지는-파일)에서 설명한다.
 
@@ -635,7 +637,7 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`lib/api.ts`](./frontend/src/lib/api.ts) | 서버 렌더링과 브라우저의 API 주소를 구분하고 요청 옵션과 실패 응답을 통일한다. |
-| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 자동 생성한다. `paths`에는 메시지함과 문의를 포함한 경로별 규격이, `components`에는 공통 자료형이 있다. |
+| [`generated/api.d.ts`](./frontend/src/generated/api.d.ts) | 서버의 OpenAPI JSON에서 자동 생성한다. `paths`에는 메시지함·문의·계약을 포함한 경로별 규격이, `components`에는 공통 자료형이 있다. |
 | [`lib/auth-client.ts`](./frontend/src/lib/auth-client.ts) | 브라우저에서 이메일과 Google 인증, 세션 확인과 로그아웃에 사용할 Better Auth 클라이언트를 만든다. |
 | [`lib/useHealth.ts`](./frontend/src/lib/useHealth.ts) | 서버 설정에 맞게 화면에서 견적과 업로드, 결제 기능을 사용할 수 있는지 확인한다. |
 | [`lib/utils.ts`](./frontend/src/lib/utils.ts) | 조건에 맞는 CSS 클래스 선택과 Tailwind 스타일 충돌 처리를 한 곳에서 수행한다. |
@@ -788,7 +790,7 @@ npm run test:e2e
 | [`components/ContractDetails.tsx`](./frontend/src/features/contracts/components/ContractDetails.tsx) | 계약 상세의 진입점으로 현재 단계에 필요한 작업과 대화, 결제 요약을 한곳에 배치한다. |
 | [`components/Offers.tsx`](./frontend/src/features/contracts/components/Offers.tsx) | 최신 제안을 검토하고 새 조건을 작성하는 화면과 이전 협상 기록을 제공한다. |
 | [`components/EndNegotiation.tsx`](./frontend/src/features/contracts/components/EndNegotiation.tsx) | 현재 선정만 끝내는 협상 종료와 공고 전체를 취소하는 작업을 분리한다. |
-| [`components/ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx) | 현재 버전의 계약 문안과 양측 서명을 표시하고 전자서명, 인쇄, PDF 다운로드를 제공한다. |
+| [`components/ContractDocument.tsx`](./frontend/src/features/contracts/components/ContractDocument.tsx) | 현재 문안과 서명자 이름·시각을 표시한다. 서명할 때 자필 그림을 선택해 보낼 수 있다. 화면 인쇄와 양측 서명 후 PDF 다운로드를 제공한다. |
 | [`components/WorkProgress.tsx`](./frontend/src/features/contracts/components/WorkProgress.tsx) | 작업 완료율과 메모를 납품·검수 절차와 별도로 기록하고 보여 준다. |
 | [`components/Delivery.tsx`](./frontend/src/features/contracts/components/Delivery.tsx) | 결과물의 제출·재제출 이력을 보존해 보여 주고 최신본 검수와 정산 내역을 연결한다. |
 | [`components/DeliveryReview.tsx`](./frontend/src/features/contracts/components/DeliveryReview.tsx) | 의뢰인이 납품본을 확인하고 수정을 요청하거나 정산을 승인하도록 돕는다. |
@@ -1031,13 +1033,17 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts) | 거래 관련 라우터를 모으고 로그인·입력 확인을 거친 요청을 계약 단계별 처리 함수에 연결한다. |
+| [`contract.route.ts`](./backend/src/modules/contracts/contract.route.ts) | 로그인과 본문 검사 후 계약 관련 14개 API를 컨트롤러에 연결한다. 채팅·견적·결제·후기는 각 라우터에 연결한다. |
 | [`contract.schema.ts`](./backend/src/modules/contracts/contract.schema.ts) | 계약 버전과 제안 금액, 서명 동의, 진행률, 납품과 수정 요청에 필요한 값의 형식과 범위를 검증한다. |
-| [`contract.controller.ts`](./backend/src/modules/contracts/contract.controller.ts) | 세션과 경로에서 계약 당사자와 처리 대상을 읽고, 서비스가 돌려준 계약·제안·납품 정보를 응답으로 보낸다. |
-| [`contract.service.ts`](./backend/src/modules/contracts/contract.service.ts) | 당사자의 계약을 조회하고 제안·수락·거절·서명에 따라 거래의 다음 단계를 결정한다. |
-| [`contract.transaction.ts`](./backend/src/modules/contracts/contract.transaction.ts) | 여러 계약 변경 작업이 공유하는 당사자 확인, 행 잠금, 알림 저장과 소켓 전송 순서를 관리한다. |
-| [`negotiation.service.ts`](./backend/src/modules/contracts/negotiation.service.ts) | 체결 전 협상 종료와 공고 취소를 구분하고 기존 지원서와 모집 상태를 함께 정리한다. |
-| [`contract.pdf.ts`](./backend/src/modules/contracts/contract.pdf.ts) | 현재 계약 버전에 양측이 서명했는지 확인하고 한글 문안과 서명 기록을 담은 PDF를 만든다. |
+| [`contract.controller.ts`](./backend/src/modules/contracts/contract.controller.ts) | 로그인 회원과 URL의 번호를 확인해 서비스에 전달하고, 처리 결과를 JSON이나 다운로드용 PDF로 보낸다. |
+| [`contract.service.ts`](./backend/src/modules/contracts/contract.service.ts) | 내 계약 목록과 상세 이력을 조회한다. 상세에는 현재 버전의 서명자와 시각만 표시하고 서명 그림 원본은 보내지 않는다. |
+| [`offer.service.ts`](./backend/src/modules/contracts/offer.service.ts) | 계약 금액·기간·작업 범위를 제안하고 같은 제안을 채팅에 연결한다. 상대방만 최신 제안을 수락하거나 거절할 수 있다. |
+| [`contract.terms.ts`](./backend/src/modules/contracts/contract.terms.ts) | 결제 가능한 금액인지 확인하고 수락 당시의 프로젝트명, 양측 이름, 작업 조건과 수수료를 하나의 계약 문안으로 만든다. |
+| [`signature.service.ts`](./backend/src/modules/contracts/signature.service.ts) | 계약 버전과 중복 서명을 확인하고 양쪽이 같은 조건에 서명하면 결제할 수 있는 상태로 전환한다. |
+| [`signature.image.ts`](./backend/src/modules/contracts/signature.image.ts) | 선택한 자필 PNG를 검사하고 인쇄용 그림과 원본 대조 값을 만든다. 손상된 과거 그림은 따로 구분한다. |
+| [`contract.transaction.ts`](./backend/src/modules/contracts/contract.transaction.ts) | 당사자와 버전을 확인하고 같은 계약의 변경 요청을 한 번에 하나씩 처리한다. 알림은 변경과 함께 저장하며 성공한 뒤 소켓으로 보낸다. |
+| [`negotiation.service.ts`](./backend/src/modules/contracts/negotiation.service.ts) | 버전을 확인한 뒤 체결 전 협상 종료와 공고 취소를 구분하고 기존 지원서와 모집 상태를 함께 정리한다. |
+| [`contract.pdf.ts`](./backend/src/modules/contracts/contract.pdf.ts) | 계약 당사자와 같은 버전에 남긴 두 서명을 확인해 한글 문안과 이름·시각·선택 자필 이미지를 PDF로 만든다. 과거 그림이 손상된 경우 해당 칸에 안내한다. |
 | [`progress.service.ts`](./backend/src/modules/contracts/progress.service.ts) | 계약의 작업 기록을 조회·추가하고 최신 납품본에 대한 수정 요청을 처리한다. |
 | [`delivery.service.ts`](./backend/src/modules/contracts/delivery.service.ts) | 납품 버전과 대금 보관 상태를 확인하고 의뢰인이 검수를 승인하면 모의 정산을 확정한다. |
 | [`settlement.ts`](./backend/src/modules/contracts/settlement.ts) | 거래 이력의 순지급액을 읽고 새 정산에 적용할 수수료와 지급액을 원 단위로 계산한다. |
@@ -1149,11 +1155,11 @@ npm run test:e2e
 | 파일 | 역할 |
 | --- | --- |
 | [`index.ts`](./backend/src/openapi/index.ts) | 서비스 상태와 각 기능의 경로를 등록한 뒤 서버 문서 화면과 JSON 내보내기가 공유할 명세를 만든다. |
-| [`registry.ts`](./backend/src/openapi/registry.ts) | 각 기능의 경로 설명과 Zod 스키마를 공통 규칙에 따라 OpenAPI 문서 항목으로 변환한다. |
+| [`registry.ts`](./backend/src/openapi/registry.ts) | 각 경로의 요약과 선택 상세 설명, Zod 스키마를 공통 규칙에 따라 OpenAPI 문서 항목으로 변환한다. |
 | [`account.ts`](./backend/src/openapi/account.ts) | 인증 엔드포인트와 본인 전용 정보, 다른 회원에게 공개되는 프로필의 응답 범위를 구분한다. |
 | [`market.ts`](./backend/src/openapi/market.ts) | 공고 탐색부터 지원 결정과 알림까지 마켓 API 규격을 정의한다. 북마크와 추천의 프로필 조건, 추천 건수 제한도 여기서 정한다. |
 | [`invitations.ts`](./backend/src/openapi/invitations.ts) | 공고의 지원 절차와 구분되는 회원 간 직접 의뢰의 통신 규격을 정의한다. |
-| [`commerce.ts`](./backend/src/openapi/commerce.ts) | 공고 초안의 견적부터 양측 계약, 결제, 납품과 후기까지 거래 단계별 요청과 응답을 모은다. |
+| [`commerce.ts`](./backend/src/openapi/commerce.ts) | 견적부터 계약, 결제, 납품과 후기까지 요청과 응답을 정의한다. 전자서명·PDF와 검수 재요청의 처리 조건도 설명한다. |
 | [`chat.ts`](./backend/src/openapi/chat.ts) | 메시지함, 계약 전 문의, 계약 대화와 비공개 첨부의 API 경로와 데이터 형식을 정의한다. |
 | [`ledger.ts`](./backend/src/openapi/ledger.ts) | 지출과 수익, 관리자 정산 대조 및 토스 결제 이벤트를 다루는 API 규격을 정의한다. |
 | [`practice.ts`](./backend/src/openapi/practice.ts) | 한 회원이 진행하는 개인 거래를 일반 계약 API와 구분해 설명한다. |
@@ -1166,7 +1172,7 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`package.json`](./backend/package.json) | Express 서버의 개발·빌드·시작과 Prisma 관련 명령, 사용 패키지를 선언한다. 테스트 명령은 루트의 `package.json`에 있다. |
+| [`package.json`](./backend/package.json) | Express 서버의 개발·빌드·시작과 Prisma 관련 명령, 자필 서명 처리용 `sharp` 등 사용 패키지를 선언한다. 테스트 명령은 루트의 `package.json`에 있다. |
 | [`tsconfig.json`](./backend/tsconfig.json) | 서버, Prisma, 테스트와 스크립트의 타입 검사 기준과 Node.js 모듈 해석 방식을 정한다. |
 | [`tsconfig.build.json`](./backend/tsconfig.build.json) | 서버 배포용으로 `src/`의 TypeScript만 컴파일해 `dist/`에 자바스크립트를 만든다. |
 | [`.env.example`](./backend/.env.example) | 서버가 읽는 환경 변수의 예시다. 앱이 쓰는 DB 연결과 스키마 변경용 연결을 구분해 둔다. |
@@ -1233,7 +1239,7 @@ npm run test:e2e
 
 ## 테스트와 운영 도구
 
-웹 관련 파일 15개와 서버 관련 파일 49개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
+웹 관련 파일 15개와 서버 관련 파일 50개를 모았다. 실행 전 어떤 DB나 외부 서비스에 연결되는지는 각 파일과 실행 명령에서 확인한다. 각 표의 파일명은 위에 표시한 폴더를 기준으로 읽는다.
 
 - [브라우저에서 확인하는 동작](#브라우저에서-확인하는-동작) · [거래 검사에 쓰는 도구](#거래-검사에-쓰는-도구) · [회원과 마켓 검사](#회원과-마켓-검사) · [견적과 외부 연동 검사](#견적과-외부-연동-검사)
 - [거래와 운영 기능 검사](#거래와-운영-기능-검사) · [화면 안내와 브라우저 도구](#화면-안내와-브라우저-도구) · [백엔드 기술 문서](#백엔드-기술-문서) · [설치와 실행 도구](#설치와-실행-도구)
@@ -1252,7 +1258,7 @@ npm run test:e2e
 | [`google.spec.ts`](./frontend/e2e/google.spec.ts) | Google 인증 응답을 모의로 처리해 인증을 중단한 회원이 가입 또는 로그인 화면에서 계속 진행할 수 있는지 확인한다. |
 | [`portfolio.spec.ts`](./frontend/e2e/portfolio.spec.ts) | 브라우저에서 첨부 요청을 가로채 전송한 파일의 내용과 업로드 가능 여부에 따른 화면을 검사한다. |
 | [`toss.spec.ts`](./frontend/e2e/toss.spec.ts) | 결제사 응답을 모의로 처리해 토스 결제창 복귀 후 취소·실패·승인 대기와 결과 재조회가 화면에 어떻게 나타나는지 검사한다. |
-| [`commerce.ts`](./frontend/e2e/commerce.ts) | 서로 다른 두 브라우저로 조건을 조율하고 서명, 대금 보관, 검수와 후기까지 확인하는 공통 절차다. |
+| [`commerce.ts`](./frontend/e2e/commerce.ts) | 두 브라우저로 조건을 조율하고 자필과 이름 서명을 나눠 입력한다. PDF에 그림이 포함됐는지부터 대금 보관, 검수와 후기까지 확인한다. |
 | [`admin.ts`](./frontend/e2e/admin.ts) | 관리자 화면 검사를 위한 권한을 준비하고 한 거래에서 환불, 신고와 회원 처리 기록을 따라간다. |
 
 ### 거래 검사에 쓰는 도구
@@ -1312,10 +1318,11 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`commerce.test.ts`](./backend/tests/commerce.test.ts) | 거래 단계별 입력 검증과 권한 판정을 독립적으로 검사한다. 견적 합계와 서명 버전도 확인한다. |
-| [`commerce-integration.test.ts`](./backend/tests/commerce-integration.test.ts) | Codex 응답을 모의로 준비해 견적 생성 권한, 수량 검사, 합계 계산과 예산 반영을 검증한다. 계약부터 결제, 재납품, 검수, 환불과 평가까지 여러 계정의 요청과 DB 결과를 대조한다. |
+| [`commerce.test.ts`](./backend/tests/commerce.test.ts) | 거래 단계별 입력과 권한, 견적 합계와 공통 버전 검사를 확인한다. |
+| [`contract-pdf.test.ts`](./backend/tests/contract-pdf.test.ts) | 가상 그림으로 양쪽 서명과 이름 서명, 긴 문안, 손상된 그림, 이미지 크기 제한과 원본 대조 값을 검사한다. |
+| [`commerce-integration.test.ts`](./backend/tests/commerce-integration.test.ts) | Codex 응답을 모의로 준비해 견적 생성 권한, 수량 검사, 합계 계산과 예산 반영을 검증한다. 계약부터 결제, 재납품, 검수, 환불과 평가까지 대조한다. 완료 뒤 이전 버전으로 다시 승인해도 정산이 한 건인지 확인한다. |
 | [`chat.test.ts`](./backend/tests/chat.test.ts) | 대화 입력 규칙을 검증한다. 재전송 식별자와 읽음 위치, 과거 메시지 조회 기준이 유효한지 확인한다. |
-| [`chat-integration.test.ts`](./backend/tests/chat-integration.test.ts) | 공고 선정 전후의 알림, 당사자 대화와 첨부, 협상 종료 후 새 계약의 접근 경계를 검증한다. |
+| [`chat-integration.test.ts`](./backend/tests/chat-integration.test.ts) | 공고 선정 전후의 알림과 대화, 첨부, 계약 접근 범위를 검증한다. 자필 서명 저장과 PDF, 계약 상세에서 원본 제외도 확인한다. |
 | [`inquiry-integration.test.ts`](./backend/tests/inquiry-integration.test.ts) | 공고·프로필·지원자 문의의 권한과 재사용, 중복 발송, 과거 대화와 읽음, 첨부 격리 및 소켓 수신자를 검사한다. |
 | [`settlement.test.ts`](./backend/tests/settlement.test.ts) | 과거 전액 정산 기록과 수수료가 적용된 정산을 구분해 원 단위 차감액과 순지급액을 검증한다. |
 | [`reputation-integration.test.ts`](./backend/tests/reputation-integration.test.ts) | 완료한 계약을 기반으로 양측의 후기 작성 권한, 중복 방지와 프로필에 노출되는 평판을 검증한다. |
@@ -1342,8 +1349,8 @@ npm run test:e2e
 
 | 파일 | 역할 |
 | --- | --- |
-| [`api.md`](./backend/docs/api.md) | 문의와 계약 대화 등 API별 요청과 응답, 필요한 권한과 처리 결과를 정리한다. |
-| [`openapi.json`](./backend/docs/openapi.json) | 메시지함과 채팅 등 서버가 제공하는 경로와 요청·응답 형식의 자동 생성 목록이다. 웹의 API 타입을 만들 때 사용한다. |
+| [`api.md`](./backend/docs/api.md) | 문의와 계약 대화, 서명과 PDF 다운로드, 검수 재요청 등 API별 요청·응답과 권한을 정리한다. |
+| [`openapi.json`](./backend/docs/openapi.json) | 메시지함과 채팅, 계약 서명과 검수 등 서버 경로와 요청·응답 형식의 자동 생성 목록이다. 웹의 API 타입을 만들 때 사용한다. |
 | [`erd.md`](./backend/docs/erd.md) | 문의 참여자 등 테이블 관계와 행별 접근 정책, SQL 함수의 동작을 설명한다. |
 | [`external-services.md`](./backend/docs/external-services.md) | Google 인증, Codex 단가 분석, 결제와 파일 저장 등 외부 서비스의 설정·확인 방법을 설명한다. |
 

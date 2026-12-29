@@ -500,6 +500,10 @@ describe.runIf(process.env.WORKBRIDGE_INTEGRATION === '1')('계약과 테스트 
     await client.post(approve).send({ version: 1 }).expect(409);
     expect(await db.settlement.count({ where: { contractId: id } })).toBe(0);
     await client.post(approve).send({ version: 2 }).expect(200);
+    // 완료 후 이전 탭에서 승인해도 기존 결과만 돌려주고 정산은 한 건으로 유지한다.
+    const repeated = await client.post(approve).send({ version: 1 }).expect(200);
+    expect(repeated.body).toMatchObject({ id, status: 'COMPLETED' });
+    expect(await db.settlement.count({ where: { contractId: id } })).toBe(1);
     await client.post(refunds).send(refundInput).expect(409);
     const result = await worker.get(path).expect(200);
     expect(result.body).toMatchObject({

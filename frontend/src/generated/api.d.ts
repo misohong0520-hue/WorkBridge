@@ -2885,7 +2885,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 체결된 계약서만 PDF로 다운로드 */
+        /**
+         * 양측이 서명한 계약서 PDF 다운로드
+         * @description 당사자만 현재 버전의 체결본을 내려받을 수 있습니다. 서명 시각은 한국 시각입니다.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2897,13 +2900,33 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 전자서명 포함 PDF */
+                /** @description 현재 버전의 양측 이름과 서명 시각, 선택한 자필 서명 이미지와 원본 SHA-256을 포함한 PDF. 이전 그림이 손상된 경우 표시 불가 안내를 포함합니다. */
                 200: {
                     headers: {
+                        "Cache-Control"?: string;
+                        "Content-Disposition"?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/pdf": string;
+                    };
+                };
+                /** @description 계약이 없거나 요청자가 계약 당사자가 아닙니다. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 현재 버전의 계약 문안이나 서명이 누락됐거나 계약이 체결되지 않았습니다. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
@@ -2977,7 +3000,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 당사자 계약 상세 */
+        /**
+         * 당사자 계약 상세
+         * @description 현재 버전의 서명자 ID, 이름, 서명 시각과 버전만 서명 목록에 담습니다. 자필 그림은 보내지 않습니다.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -3129,7 +3155,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 최신 문안에 서명 */
+        /**
+         * 최신 계약 문안에 서명
+         * @description 이름과 동의가 필요합니다. 선택한 자필 서명은 최대 70,000자의 Base64 PNG 데이터 URL입니다. 손상된 이미지나 200만 픽셀 초과는 400, 중복 서명과 버전 충돌은 409입니다.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3158,6 +3187,24 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ContractRecord"];
+                    };
+                };
+                /** @description 입력값이나 자필 서명 이미지가 올바르지 않습니다. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 이미 서명했거나 계약 버전, 상태 또는 금액이 서명 조건에 맞지 않습니다. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description 입력, 인증, 권한, 상태 또는 연동 오류 */
@@ -3242,7 +3289,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 의뢰인 검수 승인과 모의 정산 */
+        /**
+         * 의뢰인 검수 승인과 모의 정산
+         * @description 버전을 생략하면 1로 처리합니다. 검수 중 최신 납품본과 다른 버전은 409입니다. 이미 완료한 의뢰인의 재요청에는 이전 버전이어도 중복 정산 없이 기존 완료 계약을 200으로 반환합니다.
+         */
         post: {
             parameters: {
                 query?: never;
