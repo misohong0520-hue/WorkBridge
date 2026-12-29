@@ -144,13 +144,13 @@ export function ExploreProjects() {
                 ]
               }{' '}
               프로젝트{' '}
-              <span className="text-primary ml-1" aria-live="polite">
+              <span className="ml-1 text-primary" aria-live="polite">
                 {result?.total.toLocaleString('ko-KR')}
               </span>
             </h2>
             {me?.profile && (
               <Link
-                className="text-primary flex items-center gap-1 text-sm font-semibold"
+                className="flex items-center gap-1 text-sm font-semibold text-primary"
                 href="/me/recommendations"
               >
                 <Sparkles size={15} />

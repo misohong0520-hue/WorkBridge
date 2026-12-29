@@ -20,7 +20,7 @@ export function FreelancerCard({ person }: { person: FreelancerSummary }) {
       <div className="flex items-center gap-3">
         <ProfileInitial name={person.name} image={person.image} id={person.id} />
         <div className="min-w-0">
-          <h3 className="group-hover:text-primary text-lg font-bold wrap-anywhere">{person.name}</h3>
+          <h3 className="text-lg font-bold wrap-anywhere group-hover:text-primary">{person.name}</h3>
           <ReviewRating count={person.reviewCount} average={person.averageRating} />
         </div>
       </div>
@@ -32,7 +32,7 @@ export function FreelancerCard({ person }: { person: FreelancerSummary }) {
         <span className="flex items-center gap-1.5 text-slate-600">
           <FolderOpen size={16} aria-hidden /> 포트폴리오 {person.portfolioCount}
         </span>
-        <span className="text-primary flex items-center gap-1 font-semibold">
+        <span className="flex items-center gap-1 font-semibold text-primary">
           프로필 보기 <ArrowUpRight size={16} aria-hidden />
         </span>
       </div>

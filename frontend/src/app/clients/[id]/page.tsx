@@ -36,7 +36,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         <div className="flex items-center gap-4">
           <ProfileInitial name={person.name} id={person.id} image={person.image} />
           <div className="min-w-0">
-            <span className="text-primary text-xs font-bold">의뢰인</span>
+            <span className="text-xs font-bold text-primary">의뢰인</span>
             <h1 className="text-2xl font-bold">{person.name}</h1>
             <ReviewRating count={person.reviewCount} average={person.averageRating} />
           </div>

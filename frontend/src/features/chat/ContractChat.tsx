@@ -54,7 +54,7 @@ function InquiryTitle({ counterpart, project }: InquiryPage) {
         {project ? (
           <Link
             href={'/projects/' + project.id}
-            className="text-primary font-medium wrap-anywhere hover:underline"
+            className="font-medium wrap-anywhere text-primary hover:underline"
           >
             {project.title}
           </Link>

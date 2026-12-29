@@ -129,7 +129,7 @@ export function MetricsFilters({ filters, report, busy, onApply }: FilterProps) 
         <label className="flex items-center gap-2 text-sm font-medium">
           <input
             type="checkbox"
-            className="accent-primary size-4"
+            className="size-4 accent-primary"
             checked={draft.compare === 'previous'}
             onChange={(event) =>
               setDraft({ ...draft, compare: event.target.checked ? 'previous' : null })

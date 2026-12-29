@@ -61,7 +61,7 @@ export default function Guide() {
       <h1 className="mb-3 text-3xl font-extrabold">워크브릿지 이용 가이드</h1>
       <p className="mb-8 text-slate-600">
         누구나 한 계정으로 프로젝트를 의뢰하고 다른 사람의 프로젝트에 지원할 수 있어요. 필요한 정보는{' '}
-        <Link href="/me/profile" className="text-primary font-semibold underline">
+        <Link href="/me/profile" className="font-semibold text-primary underline">
           내 프로필
         </Link>
         에서 작성하세요.
@@ -76,7 +76,7 @@ export default function Guide() {
             <ol className="my-7 grid gap-6">
               {steps.map(([label, description], i) => (
                 <li key={label} className="flex items-start gap-3">
-                  <span className="text-primary grid size-7 shrink-0 place-items-center rounded-full bg-blue-50 text-sm font-bold">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-blue-50 text-sm font-bold text-primary">
                     {i + 1}
                   </span>
                   <div>

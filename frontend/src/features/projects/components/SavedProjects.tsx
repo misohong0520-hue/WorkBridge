@@ -52,7 +52,7 @@ export function SavedProjects({ collection }: { collection: Collection }) {
       <h1 className="mb-5 text-3xl font-bold">{recommended ? '맞춤 추천' : '관심 프로젝트'}</h1>
       {recommended && (
         <p className="mb-6 text-slate-600">
-          <Link href="/me/profile" className="text-primary font-semibold">
+          <Link href="/me/profile" className="font-semibold text-primary">
             내 프로필
           </Link>
           의 분야, 기술, 경력, 시간당 단가에 맞는 모집 공고를 먼저 보여드려요. 이미 지원한 공고는

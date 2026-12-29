@@ -192,7 +192,7 @@ export function AuthForm({ signup = false }: { signup?: boolean }) {
         <p className="mt-6 text-center text-sm text-slate-600">
           {signup ? '이미 계정이 있으신가요?' : '처음 방문하셨나요?'}{' '}
           <Link
-            className="text-primary ml-1 font-semibold"
+            className="ml-1 font-semibold text-primary"
             href={withNext(signup ? '/sign-in' : '/sign-up', next)}
           >
             {signup ? '로그인' : '회원가입'}

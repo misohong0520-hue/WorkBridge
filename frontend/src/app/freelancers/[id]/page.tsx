@@ -26,7 +26,7 @@ export default async function FreelancerPage({ params }: { params: Promise<{ id:
     <main className="mx-auto max-w-4xl px-5 py-10">
       <Link
         href="/freelancers"
-        className="hover:text-primary mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-600"
+        className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-primary"
       >
         <ArrowLeft aria-hidden size={16} /> 프리랜서 목록
       </Link>

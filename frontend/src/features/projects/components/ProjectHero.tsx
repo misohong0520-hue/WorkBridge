@@ -32,7 +32,7 @@ export function ProjectHero({ search, onSearch }: { search: string; onSearch: (t
         <form
           key={search}
           role="search"
-          className="focus-within:ring-primary mt-7 flex h-[58px] max-w-[498px] items-center gap-3 rounded-[14px] bg-white p-1.5 pl-4 shadow-[0_5px_18px_#2763b419] ring-1 ring-[#d1dffc] focus-within:ring-2 sm:h-16 sm:p-2 sm:pl-5"
+          className="mt-7 flex h-[58px] max-w-[498px] items-center gap-3 rounded-[14px] bg-white p-1.5 pl-4 shadow-[0_5px_18px_#2763b419] ring-1 ring-[#d1dffc] focus-within:ring-2 focus-within:ring-primary sm:h-16 sm:p-2 sm:pl-5"
           onSubmit={(event) => {
             event.preventDefault();
             onSearch(String(new FormData(event.currentTarget).get('search')).trim());

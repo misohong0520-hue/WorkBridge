@@ -113,7 +113,7 @@ export function PortfolioForm({ add, onSaved }: PortfolioFormProps) {
             hint="PNG, JPG, WebP, PDF 파일 하나를 5MB까지 등록할 수 있어요."
           >
             <input
-              className="field file:text-primary max-w-full min-w-0 truncate file:mr-3 file:font-semibold"
+              className="field max-w-full min-w-0 truncate file:mr-3 file:font-semibold file:text-primary"
               type="file"
               accept={acceptedTypes}
               onChange={(event) => setValue('file', event.target.files?.[0], { shouldValidate: true })}

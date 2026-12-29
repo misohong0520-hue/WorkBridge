@@ -32,7 +32,7 @@ export default async function PortfolioExample({ params }: { params: Promise<{ n
     <main className="wrap py-9 sm:py-16">
       <div className="mx-auto max-w-3xl">
         <Link
-          className="hover:text-primary inline-flex items-center gap-2 text-sm font-semibold text-slate-600"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-primary"
           href={'/freelancers/' + id}
         >
           <ArrowLeft aria-hidden size={16} />

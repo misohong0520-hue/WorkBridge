@@ -103,7 +103,7 @@ function ContractCounts({ metrics }: { metrics: Metrics }) {
             </p>
             <div aria-hidden className="h-2 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="bg-primary h-full rounded-full"
+                className="h-full rounded-full bg-primary"
                 style={{ width: (total ? (count / total) * 100 : 0) + '%' }}
               />
             </div>

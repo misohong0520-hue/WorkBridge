@@ -30,9 +30,9 @@ export function PortfolioLink({ work }: { work: PortfolioItem }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="group hover:text-primary flex min-w-0 flex-1 items-center gap-3 rounded-xl text-slate-800"
+      className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl text-slate-800 hover:text-primary"
     >
-      <span className="text-primary grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-primary">
         <Icon size={19} aria-hidden />
       </span>
       <span className="min-w-0">

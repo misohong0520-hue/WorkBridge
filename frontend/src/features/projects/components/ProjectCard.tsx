@@ -61,7 +61,7 @@ export function ProjectCard({ project: p }: { project: Project }) {
         </span>
         <BookmarkButton project={p} />
       </div>
-      <h3 className="group-hover:text-primary mt-3 line-clamp-2 text-[19px] leading-[1.45] font-bold tracking-[-.03em]">
+      <h3 className="mt-3 line-clamp-2 text-[19px] leading-[1.45] font-bold tracking-[-.03em] group-hover:text-primary">
         <Link className="after:absolute after:inset-0 after:rounded-2xl" href={'/projects/' + p.id}>
           {p.title}
         </Link>

@@ -61,7 +61,7 @@ export function InvitationCard({ invite, userId }: { invite: Invitation; userId:
   return (
     <li className="panel space-y-3 p-5 wrap-anywhere">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-primary font-semibold">{sent ? '보낸 의뢰' : '받은 의뢰'}</span>
+        <span className="font-semibold text-primary">{sent ? '보낸 의뢰' : '받은 의뢰'}</span>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium">
           {statusLabel[invite.status]}
         </span>

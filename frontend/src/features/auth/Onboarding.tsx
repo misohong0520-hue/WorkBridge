@@ -62,9 +62,9 @@ function ChooseFirstStep({ me }: { me: Me }) {
             key={value}
             disabled={save.isPending}
             onClick={() => save.mutate(value)}
-            className="hover:border-primary flex items-center gap-4 rounded-2xl border p-5 text-left hover:bg-blue-50"
+            className="flex items-center gap-4 rounded-2xl border p-5 text-left hover:border-primary hover:bg-blue-50"
           >
-            <Icon className="text-primary shrink-0" />
+            <Icon className="shrink-0 text-primary" />
             <span>
               <strong className="text-lg">{title}</strong>
               <span className="mt-1 block text-sm text-slate-600">{hint}</span>

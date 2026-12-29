@@ -112,7 +112,7 @@ function NavLinks() {
         href={href}
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'hover:text-primary flex items-center py-3 text-[16px] font-semibold transition-colors md:h-full',
+          'flex items-center py-3 text-[16px] font-semibold transition-colors hover:text-primary md:h-full',
           active ? 'text-primary' : 'text-slate-700',
         )}
         onClick={() => close(false)}
@@ -137,7 +137,7 @@ export function Header() {
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-1 max-[380px]:gap-0 sm:gap-4">
           <Link
-            className="hover:text-primary mr-2 hidden items-center gap-1 border-r pr-6 text-[15px] font-semibold text-slate-700 lg:flex"
+            className="mr-2 hidden items-center gap-1 border-r pr-6 text-[15px] font-semibold text-slate-700 hover:text-primary lg:flex"
             href={addHref}
           >
             <Plus size={17} />
@@ -148,7 +148,7 @@ export function Header() {
               <Link
                 href="/me/bookmarks"
                 aria-label="관심 프로젝트"
-                className="hover:text-primary hidden text-slate-600 sm:block"
+                className="hidden text-slate-600 hover:text-primary sm:block"
               >
                 <Bookmark size={21} />
               </Link>
@@ -160,7 +160,7 @@ export function Header() {
             <>
               <Link
                 href="/sign-in"
-                className="hover:text-primary p-1 text-[14px] font-semibold text-slate-700 sm:text-[15px]"
+                className="p-1 text-[14px] font-semibold text-slate-700 hover:text-primary sm:text-[15px]"
               >
                 로그인
               </Link>

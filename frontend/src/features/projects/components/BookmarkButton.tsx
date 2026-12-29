@@ -45,7 +45,7 @@ export function BookmarkButton({ project }: { project: Project }) {
       aria-label={error ? '회원 정보 다시 확인' : label}
       title={error ? '회원 정보를 확인하지 못했어요. 눌러서 다시 확인하세요.' : undefined}
       aria-pressed={error ? undefined : saved}
-      className="hover:text-primary relative z-10 grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-blue-50 disabled:opacity-50"
+      className="relative z-10 grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-blue-50 hover:text-primary disabled:opacity-50"
       disabled={checkingSession || toggle.isPending}
       onClick={(e) => {
         // 북마크를 누른 동작이 카드의 상세 화면 이동까지 일으키지 않도록 분리한다.
@@ -69,7 +69,7 @@ export function BookmarkButton({ project }: { project: Project }) {
       ) : (
         <Bookmark
           strokeWidth={1.75}
-          className={saved ? 'fill-primary text-primary size-[21px]' : 'size-[21px]'}
+          className={saved ? 'size-[21px] fill-primary text-primary' : 'size-[21px]'}
         />
       )}
     </button>

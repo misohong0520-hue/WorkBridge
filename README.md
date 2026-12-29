@@ -127,7 +127,7 @@ project3/
 | --- | --- |
 | [`.gitignore`](./.gitignore) | Git이 새 파일을 추적할 때 제외할 경로를 정한다. `.env`와 `.env.local`, 이름이 붙은 `*.env` 파일, `.local/`과 빌드 결과를 제외한다. 두 앱의 `.env.example`은 공유한다. 이미 추적 중인 파일의 이력을 지우는 기능은 없다. |
 | [`eslint.config.mjs`](./eslint.config.mjs) | `npm run lint`가 검사할 코드 규칙을 정한다. 사용하지 않는 변수, 잘못된 가져오기 순서, 겹쳐 쓴 삼항 연산자 등을 찾는다. Next.js 규칙은 웹 소스에만 적용하고 검사 결과와 빌드 폴더는 건너뛴다. Express 요청 타입을 확장하는 선언은 인증 미들웨어에서만 허용한다. |
-| [`.prettierrc.json`](./.prettierrc.json) | Prettier가 따옴표, 줄 나눔, 마지막 쉼표 등을 정리하는 기준이다. 현재 작은따옴표를 선호하고 한 줄의 목표 너비는 105자다. Tailwind CSS 클래스 순서도 정리한다. |
+| [`.prettierrc.json`](./.prettierrc.json) | Prettier가 따옴표, 줄 나눔, 마지막 쉼표 등을 정리하는 기준이다. 현재 작은따옴표를 선호하고 한 줄의 목표 너비는 105자다. Tailwind CSS 4의 [웹 테마](./frontend/src/app/globals.css)를 읽어 `text-primary` 같은 사용자 정의 색상을 포함한 클래스 순서를 정리한다. `cn`과 `cva` 호출에도 같은 순서를 쓴다. |
 | [`.prettierignore`](./.prettierignore) | Prettier가 서식을 검사하거나 바꿀 때 건너뛸 파일을 정한다. Markdown 문서, 잠금 파일, 자동 생성 코드, 정적 출력 폴더 `out/`과 검사 결과 등을 건너뛴다. |
 
 **자동 테스트를 설정하는 파일 2개**
@@ -998,7 +998,7 @@ npm run test:e2e
 | [`tsconfig.json`](./frontend/tsconfig.json) | 웹 소스, 브라우저 검사와 루트 Playwright·Vitest 설정을 검사한다. 전역 타입은 Node.js, React와 React DOM으로 한정하고 `@/` 경로는 `src/`에서 찾는다. |
 | [`.env.example`](./frontend/.env.example) | 브라우저용 공개 주소와 Next.js 서버용 내부 주소를 구분한 최초 설치용 예제다. |
 | [`components.json`](./frontend/components.json) | shadcn/ui가 컴포넌트를 추가할 때 사용할 스타일과 파일 위치, 가져오기 경로를 정한다. |
-| [`postcss.config.mjs`](./frontend/postcss.config.mjs) | PostCSS에서 Tailwind CSS를 실행해 화면에 사용한 유틸리티 클래스의 스타일을 생성한다. |
+| [`postcss.config.mjs`](./frontend/postcss.config.mjs) | 웹 빌드에서 Tailwind CSS를 실행해 화면에 쓰는 스타일을 만든다. 클래스 정렬은 루트의 [Prettier 설정](./.prettierrc.json)이 맡는다. |
 | [`public/bridge.png`](./frontend/public/bridge.png) | 프로젝트 탐색 상단의 다리 그림이다. 화면 크기에 따라 같은 파일을 한 번만 배치한다. |
 
 [이 장의 목차](#프런트엔드-파일-안내) · [읽는 순서](#코드를-읽는-순서) · [파일 색인 처음으로](#파일별-역할-색인)

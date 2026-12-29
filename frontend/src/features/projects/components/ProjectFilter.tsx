@@ -75,7 +75,7 @@ export function ProjectFilter({
       <Dialog.Trigger
         className={cn(
           'inline-flex h-10 items-center gap-2 rounded-[10px] border bg-white px-3.5 text-sm font-semibold text-slate-700 hover:border-blue-400',
-          active && 'text-primary border-blue-500',
+          active && 'border-blue-500 text-primary',
         )}
       >
         <SlidersHorizontal size={16} />

@@ -64,7 +64,7 @@ export function DirectInviteButton({ freelancerId }: { freelancerId: string }) {
           <Send aria-hidden />
           {open ? '의뢰 작성 닫기' : '직접 의뢰하기'}
         </Button>
-        <Link className="text-primary text-sm font-semibold hover:underline" href="/invitations">
+        <Link className="text-sm font-semibold text-primary hover:underline" href="/invitations">
           직접 의뢰 내역
         </Link>
       </div>
@@ -217,7 +217,7 @@ function InviteForm({
       {!available.length && (
         <p className="leading-6">
           모집 중인 프로젝트가 있어야 의뢰할 수 있어요.{' '}
-          <Link href="/projects/new" className="text-primary font-semibold underline">
+          <Link href="/projects/new" className="font-semibold text-primary underline">
             프로젝트 등록하기
           </Link>
         </p>
